@@ -67,6 +67,18 @@ export interface NodeRuleVersion {
   createdAt: string;
 }
 
+export type PayoutMode = "AUTO" | "MANUAL";
+
+export interface BonusClaim {
+  id: string; amount: number; status: "PENDING" | "PAID" | "FAILED"; source: "AUTO" | "MANUAL";
+  businessDate: string | null; failReason: string | null; createdAt: string;
+}
+
+export interface BonusWalletData {
+  balance: number; walletBalance: number; linked: boolean; payoutMode: PayoutMode;
+  todayCredited: number; todayPairingEstimate: number; items: BonusClaim[];
+}
+
 export interface NetworkNode {
   userId: string; name: string; side: "LEFT" | "RIGHT" | null; level: number; parentUserId: string | null;
   activeNodes: number; leftMembers: number; rightMembers: number; todayLeft: number; todayRight: number; joinedAt: string;
@@ -119,6 +131,7 @@ export const nodeProgramApi = {
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
   createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode ? { referralCode } : {}) }),
   mySponsor: () => api.get("/node-program/sponsor"),
+  setPayoutMode: (mode: PayoutMode) => api.put("/node-program/payout-mode", { mode }),
   myNetwork: (root?: string, depth = 3) => api.get("/node-program/network", { params: { ...(root ? { root } : {}), depth } }),
   myToday: () => api.get("/node-program/today"),
   myWithdrawals: () => api.get("/node-program/withdrawals"),

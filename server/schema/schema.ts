@@ -858,6 +858,8 @@ export const nodeAccounts = nodeProgramSchema.table("accounts", {
   placementSide: varchar("placement_side", { length: 5 }),
   referralCode: varchar("referral_code", { length: 24 }).notNull().unique(),
   status: varchar("status", { length: 10 }).notNull().default("ACTIVE"),
+  // Cara pencairan bonus pilihan anggota: AUTO = diposting otomatis ke dompet setiap EOD; MANUAL = ditahan, dicairkan sendiri.
+  payoutMode: varchar("payout_mode", { length: 6 }).notNull().default("MANUAL"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -1008,6 +1010,9 @@ export const nodeBonusClaims = nodeProgramSchema.table("bonus_claims", {
   status: varchar("status", { length: 10 }).notNull().default("PENDING"),
   bridgeTxId: varchar("bridge_tx_id", { length: 64 }),
   failReason: text("fail_reason"),
+  // MANUAL = ditekan anggota; AUTO = posting EOD untuk hari bisnis `businessDate`.
+  source: varchar("source", { length: 6 }).notNull().default("MANUAL"),
+  businessDate: date("business_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   settledAt: timestamp("settled_at"),
 }, (t) => [
@@ -1015,4 +1020,6 @@ export const nodeBonusClaims = nodeProgramSchema.table("bonus_claims", {
   index("node_bonus_claims_status_idx").on(t.status, t.createdAt),
   check("node_bonus_claims_amount_ck", sql`${t.amount} > 0`),
   check("node_bonus_claims_status_ck", sql`${t.status} in ('PENDING', 'PAID', 'FAILED')`),
+  // Posting otomatis paling banyak sekali per anggota per hari (yang gagal boleh diulang).
+  uniqueIndex("node_bonus_claims_auto_day_uq").on(t.userId, t.businessDate).where(sql`${t.source} = 'AUTO' and ${t.status} <> 'FAILED'`),
 ]);

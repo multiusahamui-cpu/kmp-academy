@@ -1,12 +1,12 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { nodeAccounts, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
+import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
-import { creditUserPendingLots } from "../lib/node-bonus";
+import { creditUserPendingLots, ensureNodeAccount } from "../lib/node-bonus";
 import { resolveSponsor } from "../lib/node-sponsor";
-import { claimBonus } from "../lib/node-claims";
+import { PAYOUT_MODES, claimBonus, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
 import { DIGITALCOOP_URL, bridge, BridgeError } from "../lib/digitalcoop-bridge";
@@ -166,15 +166,39 @@ export const createNodeTopup = async (req: any, res: any) => {
 export const getMyBonusWallet = async (req: any, res: any) => {
   try {
     const userId = req.user.id as string;
-    const [balance, claims, u] = await Promise.all([
+    const [balance, claims, u, mode, today] = await Promise.all([
       ledgerBalance(db, userId),
-      db.select({ id: nodeBonusLedger.id, amount: nodeBonusLedger.amount, note: nodeBonusLedger.note, createdAt: nodeBonusLedger.createdAt })
-        .from(nodeBonusLedger).where(and(eq(nodeBonusLedger.userId, userId), eq(nodeBonusLedger.direction, "DEBIT"))).orderBy(desc(nodeBonusLedger.createdAt)).limit(20),
-      db.select({ walletBalance: users.walletBalance }).from(users).where(eq(users.id, userId)).limit(1),
+      db.select({ id: nodeBonusClaims.id, amount: nodeBonusClaims.amount, status: nodeBonusClaims.status, source: nodeBonusClaims.source,
+        businessDate: nodeBonusClaims.businessDate, failReason: nodeBonusClaims.failReason, createdAt: nodeBonusClaims.createdAt })
+        .from(nodeBonusClaims).where(eq(nodeBonusClaims.userId, userId)).orderBy(desc(nodeBonusClaims.createdAt)).limit(30),
+      db.select({ walletBalance: users.walletBalance, dc: users.digitalcoopUserId }).from(users).where(eq(users.id, userId)).limit(1),
+      getPayoutMode(userId),
+      loadTodaySummary(userId).catch(() => null),
     ]);
-    successResponse(res, { balance, walletBalance: Number(u[0]?.walletBalance ?? 0), items: claims }, "Saldo bonus node");
+    successResponse(res, {
+      balance, walletBalance: Number(u[0]?.walletBalance ?? 0), linked: Boolean(u[0]?.dc), payoutMode: mode,
+      todayCredited: today ? today.sponsorBonus + today.levelBonus : 0, todayPairingEstimate: today?.pairing?.estimatedAmount ?? 0,
+      items: claims,
+    }, "Saldo bonus node");
   } catch (error) {
     errorResponse(res, "Gagal memuat bonus", 500, error);
+  }
+};
+
+/** Pilihan cara pencairan: AUTO (posting EOD) atau MANUAL (ditahan, dicairkan sendiri). */
+export const setPayoutMode = async (req: any, res: any) => {
+  try {
+    const mode = String(req.body?.mode ?? "");
+    if (!(PAYOUT_MODES as readonly string[]).includes(mode)) return errorResponse(res, "Pilihan tidak valid.", 400);
+    await db.transaction(async (tx) => {
+      await ensureNodeAccount(tx, req.user.id);
+      await tx.update(nodeAccounts).set({ payoutMode: mode }).where(eq(nodeAccounts.userId, req.user.id));
+    });
+    successResponse(res, { payoutMode: mode }, mode === "AUTO"
+      ? "Bonus akan diposting otomatis ke dompet digitalcoop.id setiap hari setelah pukul 00.00 WIB."
+      : "Bonus ditahan sebagai saldo bonus. Cairkan kapan saja lewat tombol Cairkan.");
+  } catch (error) {
+    errorResponse(res, "Gagal menyimpan pilihan pencairan", 500, error);
   }
 };
 
@@ -183,6 +207,7 @@ export const claimBonusToWallet = async (req: any, res: any) => {
   try {
     const parsed = claimSchema.safeParse(req.body);
     if (!parsed.success) return errorResponse(res, "Nominal pencairan harus angka positif.", 400);
+    if ((await getPayoutMode(req.user.id)) === "AUTO") return errorResponse(res, "Anda memilih posting otomatis harian. Ubah ke Manual untuk mencairkan sendiri.", 409);
     const r = await claimBonus(req.user.id, parsed.data.amount);
     if (r.status === "REJECTED") return errorResponse(res, r.message, r.code);
     if (r.status === "PAID") return successResponse(res, { claimId: r.claimId }, "Bonus dicairkan ke dompet digitalcoop.id Anda.", 201);
