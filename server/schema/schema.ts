@@ -66,6 +66,8 @@ export const users = academySchema.table("users", {
   password: text("password").notNull(), // Hashed
   passwordChangedAt: timestamp("password_changed_at"), // sesi lebih lama dari ini ditolak
   role: userRoleEnum("role").default("STUDENT").notNull(),
+  // Peran tambahan yang disetujui (mis. Mentor yang juga Creator). Izin = role + extraRoles; kartu tetap ikut role.
+  extraRoles: text("extra_roles").array().default([]).notNull(),
   status: userStatusEnum("status").default("ACTIVE").notNull(),
   avatar: text("avatar"),
   phone: varchar("phone", { length: 20 }).unique(), // format 62xxxxxxxxxx (lihat shared/phone.ts); unik bila ada

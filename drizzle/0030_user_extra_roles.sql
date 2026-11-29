@@ -1,0 +1,1 @@
+ALTER TABLE "academy"."users" ADD COLUMN "extra_roles" text[] DEFAULT '{}' NOT NULL;

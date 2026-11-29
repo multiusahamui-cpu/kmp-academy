@@ -205,6 +205,7 @@ export const getProfile = async (req: any, res: any) => {
         name: user.name, 
         email: user.email, 
         role: user.role, 
+        extraRoles: user.extraRoles ?? [],
         avatar: user.avatar,
         joinedAt: user.createdAt,
         cardNumber: user.cardNumber,

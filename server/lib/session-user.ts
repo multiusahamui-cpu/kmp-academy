@@ -5,6 +5,8 @@ import { users } from "../schema/schema";
 export interface AuthUser {
   id: string;
   role: string;
+  /** role utama + peran tambahan */
+  roles: string[];
   email: string | null;
 }
 
@@ -20,6 +22,7 @@ interface SessionLike {
 interface DbUserLike {
   id: string;
   role: string;
+  extraRoles?: string[] | null;
   email: string | null;
   status: string;
   passwordChangedAt: Date | null;
@@ -36,14 +39,14 @@ export const evaluateSession = (sess: SessionLike | undefined, user: DbUserLike 
   if (user.passwordChangedAt && (sess.loginAt ?? 0) < user.passwordChangedAt.getTime()) {
     return { ok: false, status: 401, message: "Password telah diganti. Silakan login ulang." };
   }
-  return { ok: true, user: { id: user.id, role: user.role, email: user.email } };
+  return { ok: true, user: { id: user.id, role: user.role, roles: [user.role, ...(user.extraRoles ?? [])], email: user.email } };
 };
 
 export const checkSession = async (req: any): Promise<SessionCheck> => {
   const userId: string | undefined = req.session?.userId;
   if (!userId) return evaluateSession(undefined, undefined);
   const [row] = await db
-    .select({ id: users.id, role: users.role, email: users.email, status: users.status, passwordChangedAt: users.passwordChangedAt })
+    .select({ id: users.id, role: users.role, extraRoles: users.extraRoles, email: users.email, status: users.status, passwordChangedAt: users.passwordChangedAt })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);

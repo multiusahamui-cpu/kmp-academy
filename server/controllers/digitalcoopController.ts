@@ -58,7 +58,7 @@ export const ssoDigitalcoop = async (req: any, res: any) => {
       if (linked.status !== "ACTIVE") {
         return errorResponse(res, linked.status === "ARCHIVED" ? "Akun Academy Anda telah ditutup." : "Akun Academy Anda dibekukan atau diblokir. Hubungi Admin.", 403);
       }
-      const rule = aturanMasuk(linked.role, profil);
+      const rule = aturanMasuk([linked.role, ...(linked.extraRoles ?? [])], profil);
       if (!rule.ok) return errorResponse(res, rule.message, 403);
       if (linked.role !== "SUPERADMIN" && (await getConfigBool("maintenance_mode"))) {
         return errorResponse(res, await getConfigValue("maintenance_message"), 503);
@@ -170,7 +170,7 @@ export const cekAkunTertaut = async (user: typeof users.$inferSelect): Promise<{
   if (!user.digitalcoopUserId) return { ok: true };
   try {
     const profil = await bridge.status(user.digitalcoopUserId);
-    const rule = aturanMasuk(user.role, profil);
+    const rule = aturanMasuk([user.role, ...(user.extraRoles ?? [])], profil);
     if (!rule.ok) return rule;
     await db.update(users).set(patchSinkron(profil, new Date())).where(eq(users.id, user.id));
     return { ok: true };

@@ -211,6 +211,13 @@
       "when": 1795775907954,
       "tag": "0029_node_program_import",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795962179378,
+      "tag": "0030_user_extra_roles",
+      "breakpoints": true
     }
   ]
 }

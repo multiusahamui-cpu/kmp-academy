@@ -38,7 +38,7 @@ const UserManagement: React.FC = () => {
   const { t } = useI18n();
   const { profile } = useProfile();
   // Pengajuan naik peran diputuskan Direktur (penilai kompetensi); Admin hanya mengurus pekerjaan rutin.
-  const isDirector = profile?.role === 'DIRECTOR';
+  const isDirector = ['DIRECTOR', 'SUPERADMIN', 'ADMIN_SYSTEM'].includes(profile?.role ?? ''); // boleh memutuskan Daftar Tunggu
   const canIssueCard = !!profile && CARD_ISSUERS.includes(profile.role);
   const [activeTab, setActiveTab] = useState<Tab>('STUDENT');
   const [searchTerm, setSearchTerm] = useState('');

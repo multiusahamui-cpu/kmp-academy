@@ -102,10 +102,11 @@ export const bridge = createBridge();
  * Aturan masuk untuk akun tertaut (murni, mudah diuji). Pekerja dicabut / akun digitalcoop tidak aktif → ditolak;
  * akun Creator yang role content_creator-nya dicabut/dibekukan → dibekukan (ditolak masuk sampai diurus admin).
  */
-export const aturanMasuk = (role: string, p: ProfilDigitalcoop): { ok: true } | { ok: false; message: string } => {
+export const aturanMasuk = (role: string | string[], p: ProfilDigitalcoop): { ok: true } | { ok: false; message: string } => {
   if (p.statusAkun !== "AKTIF") return { ok: false, message: "Akun digitalcoop.id Anda tidak aktif. Hubungi Helpdesk KMP-ADNG." };
   if (!p.bolehMasuk) return { ok: false, message: "KMP-ADNG Academy khusus role Pihak Pekerja atau Content Creator yang aktif di digitalcoop.id." };
-  if (role === "CREATOR" && !p.contentCreator) {
+  const roles = Array.isArray(role) ? role : [role];
+  if (roles.includes("CREATOR") && !p.contentCreator) {
     return { ok: false, message: "Role Content Creator Anda di digitalcoop.id tidak aktif, akun Creator dibekukan. Hubungi Admin Academy." };
   }
   return { ok: true };

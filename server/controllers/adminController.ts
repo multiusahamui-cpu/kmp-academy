@@ -7,6 +7,7 @@ import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueCard, notifyUser } from "../lib/cards";
 import { cardPrefixFor } from "@shared/card";
+import { bridge } from "../lib/digitalcoop-bridge";
 
 // --- DASHBOARD ---
 // --- USER MANAGEMENT ---
@@ -106,6 +107,19 @@ export const decideRoleApplication = async (req: any, res: any) => {
     const actor = await db.query.users.findFirst({ where: (u, { eq }) => eq(u.id, req.user.id) });
     if (!actor) return errorResponse(res, "Tidak berwenang", 403);
 
+    // Anggota digitalcoop.id yang disetujui jadi Creator wajib memegang role content_creator di sana,
+    // jika tidak login berikutnya diblokir (aturanMasuk). Cek di luar transaksi agar tidak menahan lock.
+    if (action === "APPROVE") {
+      const [pre] = await db.select({ role: roleApplications.requestedRole, dc: users.digitalcoopUserId })
+        .from(roleApplications).innerJoin(users, eq(roleApplications.userId, users.id)).where(eq(roleApplications.id, id)).limit(1);
+      if (pre?.role === "CREATOR" && pre.dc) {
+        let cc: boolean;
+        try { cc = Boolean((await bridge.status(pre.dc)).contentCreator); }
+        catch { return errorResponse(res, "digitalcoop.id tidak dapat dihubungi untuk memeriksa role Content Creator. Coba lagi.", 502); }
+        if (!cc) return errorResponse(res, "Anggota ini belum memegang role Content Creator di digitalcoop.id. Minta anggota mengajukan role itu di digitalcoop.id lebih dulu.", 409);
+      }
+    }
+
     const outcome = await db.transaction(async (tx) => {
       const [app] = await tx.select().from(roleApplications).where(eq(roleApplications.id, id)).for("update");
       if (!app) return { error: "Pengajuan tidak ditemukan", status: 404 } as const;
@@ -121,7 +135,18 @@ export const decideRoleApplication = async (req: any, res: any) => {
       }
 
       const role = app.requestedRole === "MENTOR" ? "MENTOR" : "CREATOR";
-      await tx.update(users).set({ role, updatedAt: now }).where(eq(users.id, app.userId));
+      const [target] = await tx.select({ role: users.role, extraRoles: users.extraRoles, status: users.status }).from(users).where(eq(users.id, app.userId)).for("update");
+      if (!target || target.status !== "ACTIVE") return { error: "Akun pemohon tidak aktif", status: 409 } as const;
+      const held = [target.role, ...(target.extraRoles ?? [])];
+      if (target.role === "STUDENT") {
+        // Peran pertama yang disetujui menjadi role utama (menentukan prefix kartu).
+        await tx.update(users).set({ role, updatedAt: now }).where(eq(users.id, app.userId));
+      } else if ((target.role === "MENTOR" || target.role === "CREATOR") && !held.includes(role)) {
+        // Peran kedua: izin digabung, kartu tidak berubah.
+        await tx.update(users).set({ extraRoles: [...(target.extraRoles ?? []), role], updatedAt: now }).where(eq(users.id, app.userId));
+      } else if (!held.includes(role)) {
+        return { error: `Pemohon kini berperan ${target.role}; pengajuan tidak dapat disetujui.`, status: 409 } as const;
+      }
       await tx.update(roleApplications)
         .set({ status: "APPROVED", decidedBy: actor.id, decidedAt: now, decisionNote: note ?? null })
         .where(eq(roleApplications.id, id));

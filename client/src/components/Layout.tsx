@@ -87,13 +87,13 @@ export const Layout: React.FC<LayoutProps> = ({
   onRemoveFromWishlist = (_: string) => {},
   onOpenAuth,
 }) => {
-  const [me, setMe] = useState<{ name?: string; avatar?: string | null }>({});
+  const [me, setMe] = useState<{ name?: string; avatar?: string | null; extraRoles?: string[] }>({});
   const t = useT();
   useEffect(() => {
     if (currentRole === UserRole.PUBLIC) { setMe({}); return; }
     let off = false;
     authApi.getProfile()
-      .then((res) => { if (!off) setMe({ name: res.data?.data?.name, avatar: res.data?.data?.avatar }); })
+      .then((res) => { if (!off) setMe({ name: res.data?.data?.name, avatar: res.data?.data?.avatar, extraRoles: res.data?.data?.extraRoles ?? [] }); })
       .catch(() => {});
     return () => { off = true; };
   }, [currentRole]);
@@ -170,6 +170,23 @@ export const Layout: React.FC<LayoutProps> = ({
       { id: "bonus-withdrawal", label: "Cairkan Bonus", icon: Wallet },
     ];
 
+    // Mentor sekaligus Creator: menu kedua area digabung.
+    const dualItems = (): MenuItem[] => [
+      dashboardItem,
+      { isDivider: true, sectionTitle: "Area Mentor" },
+      { id: "explore-content", label: "Workshop", icon: Compass },
+      { id: "my-classes", label: "Rombongan Belajar", icon: Users },
+      { isDivider: true, sectionTitle: "Area Creator" },
+      { id: "my-courses", label: "Kursus Saya", icon: BookOpen },
+      { id: "create-course", label: "Buat Materi", icon: GraduationCap },
+      { id: "my-payouts", label: "Bagi Hasil Saya", icon: Banknote },
+      { isDivider: true, sectionTitle: "Area Student" },
+      ...studentItems,
+      { isDivider: true },
+      { id: "support", label: "Bantuan", icon: LifeBuoy },
+      profileItem,
+    ];
+
     switch (role) {
       case UserRole.SUPERADMIN:
         return [
@@ -236,7 +253,8 @@ export const Layout: React.FC<LayoutProps> = ({
         ];
 
       case UserRole.CREATOR:
-        // Hybrid: Creator + Student
+        // Hybrid: Creator + Student (+ Mentor bila peran tambahan disetujui)
+        if (me.extraRoles?.includes("MENTOR")) return dualItems();
         return [
           dashboardItem,
           { isDivider: true, sectionTitle: "Area Creator" }, // Separator
@@ -253,7 +271,8 @@ export const Layout: React.FC<LayoutProps> = ({
         ];
 
       case UserRole.MENTOR:
-        // Hybrid: Mentor + Student
+        // Hybrid: Mentor + Student (+ Creator bila peran tambahan disetujui)
+        if (me.extraRoles?.includes("CREATOR")) return dualItems();
         return [
           dashboardItem,
           { isDivider: true, sectionTitle: "Area Mentor" }, // Separator

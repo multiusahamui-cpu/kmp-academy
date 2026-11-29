@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiMessage } from "../../services/classes";
 import { roleApplicationsApi, type MyApplication } from "../../services/roleApplications";
+import { authApi } from "../../services/api";
 import type { ApplyRole } from "@shared/roleApplication";
 import TalentProfileEditor from "../../components/TalentProfileEditor";
 import KycPanel from "../../components/KycPanel";
@@ -57,14 +58,25 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
   }, [activeTab]);
 
   // Pengajuan naik peran (nyata, lewat backend)
-  const [application, setApplication] = useState<{ last: MyApplication | null; kycOk: boolean } | null>(null);
+  const [application, setApplication] = useState<{ last: MyApplication | null; byRole?: Partial<Record<ApplyRole, MyApplication | null>>; kycOk: boolean } | null>(null);
+  const [extraRoles, setExtraRoles] = useState<string[]>([]);
   const [applyRole, setApplyRole] = useState<ApplyRole | null>(null);
   const [applyForm, setApplyForm] = useState({ profile: "", experience: "" });
   const [applyMsg, setApplyMsg] = useState("");
   const [applyBusy, setApplyBusy] = useState(false);
-  const loadApplication = async () => { try { setApplication(await roleApplicationsApi.mine()); } catch { setApplication(null); } };
+  const loadApplication = async () => {
+    try { setApplication(await roleApplicationsApi.mine()); } catch { setApplication(null); }
+    try { setExtraRoles((await authApi.getProfile()).data?.data?.extraRoles ?? []); } catch { /* biarkan */ }
+  };
   useEffect(() => { if (activeTab === "roles") void loadApplication(); }, [activeTab]);
-  const requestStatus: "NONE" | "PENDING" = application?.last?.status === "PENDING" ? "PENDING" : "NONE";
+  // Mentor dan Creator diajukan terpisah, boleh bersamaan.
+  const heldRoles: string[] = [currentRole, ...extraRoles];
+  const canApplyBase = ["STUDENT", "MENTOR", "CREATOR"].includes(currentRole);
+  const appFor = (r: ApplyRole) => application?.byRole?.[r] ?? null;
+  const pendingFor = (r: ApplyRole) => appFor(r)?.status === "PENDING";
+  const canApply = (r: ApplyRole) => canApplyBase && !heldRoles.includes(r) && !pendingFor(r);
+  const btnLabel = (r: ApplyRole) => heldRoles.includes(r) ? t("profile.btnActive") : pendingFor(r) ? t("profile.pendingTitle") : canApplyBase ? t("profile.btnApply") : t("profile.btnUnavailable");
+  const rejected = (["MENTOR", "CREATOR"] as ApplyRole[]).map(appFor).filter((a): a is MyApplication => a?.status === "REJECTED");
 
   const handleApplyRole = (role: ApplyRole) => {
     if (!application?.kycOk) {
@@ -234,8 +246,17 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
               </div>
 
               {applyMsg && <p role="alert" className="mb-4 text-sm text-red-600">{applyMsg}</p>}
-              {application?.last?.status === "REJECTED" && requestStatus === "NONE" && (
-                <p className="mb-4 text-sm text-red-700 dark:text-red-300">{t("profile.rejectedNote", { note: application.last.decisionNote ?? "" })}</p>
+              {rejected.map((a) => (
+                <p key={a.requestedRole} className="mb-4 text-sm text-red-700 dark:text-red-300">{a.requestedRole === "MENTOR" ? "Mentor" : "Creator"}: {t("profile.rejectedNote", { note: a.decisionNote ?? "" })}</p>
+              ))}
+              {(pendingFor("MENTOR") || pendingFor("CREATOR")) && (
+                <div className="mb-6 p-4 border border-dashed border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-900/10 rounded-lg flex items-start gap-3">
+                  <Clock size={24} className="text-yellow-500 shrink-0" />
+                  <div>
+                    <p className="font-bold text-gray-900 dark:text-white">{t("profile.pendingTitle")} ({[pendingFor("MENTOR") && "Mentor", pendingFor("CREATOR") && "Creator"].filter(Boolean).join(", ")})</p>
+                    <p className="text-sm text-gray-600 dark:text-slate-400">{t("profile.pendingDesc")}</p>
+                  </div>
+                </div>
               )}
               {applyRole && (
                 <form onSubmit={submitApplication} className="mb-6 border border-gray-200 dark:border-slate-800 rounded-lg p-5 space-y-4 bg-white dark:bg-slate-900">
@@ -255,17 +276,6 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                 </form>
               )}
 
-              {requestStatus === "PENDING" ? (
-                <div className="p-8 border border-dashed border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-900/10 rounded-lg text-center">
-                  <Clock size={48} className="mx-auto text-yellow-500 mb-4" />
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-                    {t("profile.pendingTitle")}
-                  </h3>
-                  <p className="text-gray-600 dark:text-slate-400">
-                    {t("profile.pendingDesc")}
-                  </p>
-                </div>
-              ) : (
                 <div className="grid md:grid-cols-2 gap-6">
                   {/* Mentor Card */}
                   <div className="border border-gray-200 dark:border-slate-800 rounded-lg p-6 hover:shadow-md transition bg-white dark:bg-slate-900">
@@ -303,10 +313,10 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                     </ul>
                     <button
                       onClick={() => handleApplyRole("MENTOR")}
-                      disabled={currentRole !== "STUDENT"}
-                      className={`w-full py-2 border rounded font-bold transition ${currentRole !== "STUDENT" ? "bg-gray-100 dark:bg-slate-800 text-gray-400 cursor-not-allowed" : "border-purple-600 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20"}`}
+                      disabled={!canApply("MENTOR")}
+                      className={`w-full py-2 border rounded font-bold transition ${!canApply("MENTOR") ? "bg-gray-100 dark:bg-slate-800 text-gray-400 cursor-not-allowed" : "border-purple-600 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20"}`}
                     >
-                      {currentRole === "MENTOR" ? t("profile.btnActive") : currentRole === "STUDENT" ? t("profile.btnApply") : t("profile.btnUnavailable")}
+                      {btnLabel("MENTOR")}
                     </button>
                   </div>
 
@@ -346,14 +356,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                     </ul>
                     <button
                       onClick={() => handleApplyRole("CREATOR")}
-                      disabled={currentRole !== "STUDENT"}
-                      className={`w-full py-2 border rounded font-bold transition ${currentRole !== "STUDENT" ? "bg-gray-100 dark:bg-slate-800 text-gray-400 cursor-not-allowed" : "border-orange-600 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20"}`}
+                      disabled={!canApply("CREATOR")}
+                      className={`w-full py-2 border rounded font-bold transition ${!canApply("CREATOR") ? "bg-gray-100 dark:bg-slate-800 text-gray-400 cursor-not-allowed" : "border-orange-600 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20"}`}
                     >
-                      {currentRole === "CREATOR" ? t("profile.btnActive") : currentRole === "STUDENT" ? t("profile.btnApply") : t("profile.btnUnavailable")}
+                      {btnLabel("CREATOR")}
                     </button>
                   </div>
                 </div>
-              )}
             </div>
           )}
 

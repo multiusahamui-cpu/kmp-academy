@@ -8,6 +8,7 @@ import { PRICE_CHANGED, PROMO_INVALID, fulfillCourse, reservePrice } from "../li
 import { PAYMENTS_ENABLED, PAYMENTS_CLOSED_MESSAGE } from "../lib/payments";
 import { normalizeCode } from "@shared/pricing";
 import { PROMO_INVALID_MESSAGE } from "./pricingController";
+import { bridge } from "../lib/digitalcoop-bridge";
 
 // --- ENROLLMENT ---
 export const enrollCourse = async (req: any, res: any) => {
@@ -157,9 +158,14 @@ export const getWallet = async (req: any, res: any) => {
     // Anggota digitalcoop.id: dompet = Simpanan Sukarela (saldo asli disinkronkan dari digitalcoop.id).
     // Non-anggota: pembayaran kursus langsung lewat Virtual Account setelah payment gateway aktif.
     const isMember = Boolean(user?.digitalcoopUserId);
+    let balance = Number(user?.walletBalance ?? 0);
+    if (user?.digitalcoopUserId) {
+      try { const sal = await bridge.saldo(user.digitalcoopUserId); balance = Number(sal.saldo ?? 0); }
+      catch { /* bridge tak terjangkau: pakai saldo lokal sebagai perkiraan */ }
+    }
 
     successResponse(res, { 
-        balance: user?.walletBalance || 0, 
+        balance, 
         isMember,
         mode: isMember ? "SIMPANAN_SUKARELA" : "VA_INFO",
         paymentsEnabled: PAYMENTS_ENABLED,

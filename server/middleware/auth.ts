@@ -25,7 +25,8 @@ export const requireRole = (allowedRoles: string[]) => {
       return errorResponse(res, "Unauthorized.", 401);
     }
 
-    if (!allowedRoles.includes(req.user.role)) {
+    const held: string[] = req.user.roles ?? [req.user.role];
+    if (!held.some((r) => allowedRoles.includes(r))) {
       return errorResponse(res, "Forbidden. You do not have permission.", 403);
     }
 
