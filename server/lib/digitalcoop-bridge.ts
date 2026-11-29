@@ -15,6 +15,8 @@ export interface ProfilDigitalcoop {
   pekerja: boolean;
   contentCreator: boolean;
   bolehMasuk: boolean;
+  /** Perujuk saat mendaftar di digitalcoop.id (users.referred_by). Kosong/absen = tanpa perujuk. */
+  perujukDigitalcoopUserId?: string | null;
 }
 
 /** Data KYC anggota (spesifikasi: docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md). Berkas dikirim server-ke-server, tidak lewat browser. */

@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { nodeAccounts, nodeBinaryTree, nodeLots } from "../schema/schema";
 import { chooseLeg, type TreeSide } from "@shared/node-program";
+import { ensureNodeAccount } from "./node-bonus";
 
 // Kunci transaksi bersama untuk semua penulisan ke matriks binary,
 // agar penetapan root dan penempatan anggota tidak saling berbalapan.
@@ -44,6 +45,7 @@ const outermostOnSide = async (tx: any, startUserId: string, side: TreeSide): Pr
  */
 export const placeMemberInTree = async (tx: any, userId: string, placedBy: string | null): Promise<Placement | null> => {
   await lockNodeTree(tx);
+  await ensureNodeAccount(tx, userId);
   const [already] = await tx.select({ userId: nodeBinaryTree.userId }).from(nodeBinaryTree).where(eq(nodeBinaryTree.userId, userId)).limit(1);
   if (already) return null;
   const [root] = await tx.select({ userId: nodeBinaryTree.userId }).from(nodeBinaryTree).where(isNull(nodeBinaryTree.parentUserId)).limit(1);

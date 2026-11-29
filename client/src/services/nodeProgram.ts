@@ -67,8 +67,15 @@ export interface NodeRuleVersion {
   createdAt: string;
 }
 
+export interface NodeSponsorInfo {
+  required: boolean;
+  sponsorName: string | null;
+  source: "EXISTING" | "DIGITALCOOP" | "REFERRAL" | null;
+  myReferralCode: string | null;
+}
+
 export interface NodeTreeOverview {
-  root: { userId: string; name: string; email: string | null; placedAt: string; placedByName: string | null } | null;
+  root: { userId: string; name: string; email: string | null; placedAt: string; placedByName: string | null; referralCode: string | null } | null;
   locked: boolean;
   stats: { members: number; downlineMembers: number; hasLeftChild: boolean; hasRightChild: boolean; maxDepth: number; activeNodes: number };
   candidates: { id: string; name: string; email: string | null }[];
@@ -87,7 +94,8 @@ export const nodeProgramApi = {
   me: () => api.get("/node-program/me"),
   listTopups: () => api.get("/node-program/topups"),
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
-  createTopup: (nodeCount: number, pin: string) => api.post("/node-program/topups", { nodeCount, pin }),
+  createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode ? { referralCode } : {}) }),
+  mySponsor: () => api.get("/node-program/sponsor"),
   myWithdrawals: () => api.get("/node-program/withdrawals"),
   claimBonus: (amount: number) => api.post("/node-program/withdrawals", { amount }),
   adminListTopups: (status = "VERIFYING", page = 1) => api.get("/admin/node-topups", { params: { status, page } }),

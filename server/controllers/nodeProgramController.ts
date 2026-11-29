@@ -4,11 +4,13 @@ import { db } from "../db";
 import { nodeAccounts, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
+import { creditUserPendingLots } from "../lib/node-bonus";
+import { resolveSponsor } from "../lib/node-sponsor";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
 import { bridge, BridgeError } from "../lib/digitalcoop-bridge";
 
 const quoteSchema = z.object({ nodeCount: z.number().int().min(1).max(100_000) });
-const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12) });
+const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12), referralCode: z.string().trim().max(24).optional() });
 // Status bridge yang pasti gagal (uang tidak terpotong): tolak order. Selain ini: tak pasti, biarkan CONFIRMING.
 const DEFINITE_FAIL = new Set([400, 401, 403, 404, 409, 423, 503]);
 const claimSchema = z.object({ amount: z.number().int().positive().max(2_000_000_000) });
@@ -112,6 +114,11 @@ export const createNodeTopup = async (req: any, res: any) => {
     const [u] = await db.select({ dcId: users.digitalcoopUserId, name: users.name }).from(users).where(eq(users.id, req.user.id)).limit(1);
     if (!u?.dcId) return errorResponse(res, "Pembelian node memakai dompet Simpanan Sukarela digitalcoop.id. Fitur ini untuk anggota tertaut (SSO).", 400);
 
+    // Sponsor: dari riwayat pendaftaran digitalcoop.id; bila kosong, kode referral wajib pada pembelian pertama.
+    const sponsor = await resolveSponsor(req.user.id, parsed.data.referralCode, true);
+    if (sponsor.status === "REQUIRED") return res.status(400).json({ success: false, code: "REFERRAL_REQUIRED", message: "Masukkan kode referral sponsor Anda untuk pembelian node pertama." });
+    if (sponsor.status === "INVALID") return res.status(400).json({ success: false, code: "REFERRAL_INVALID", message: sponsor.message });
+
     // Order sebagai jangkar idempotensi; id-nya dipakai sebagai idempotencyKey bridge.
     const [order] = await db.insert(nodeTopupOrders).values({
       userId: req.user.id, ruleVersionId: rule.id, nodeCount: quote.nodeCount, nodePrice: quote.nodePrice,
@@ -132,6 +139,7 @@ export const createNodeTopup = async (req: any, res: any) => {
         });
         await tx.update(nodeAccounts).set({ status: "ACTIVE" }).where(eq(nodeAccounts.userId, req.user.id));
         await placeMemberInTree(tx, req.user.id, null);
+        await creditUserPendingLots(tx, req.user.id);
         await tx.insert(transactions).values({
           userId: req.user.id, amount: quote.total, type: "DEBIT", status: "SUCCESS",
           description: `Beli ${quote.nodeCount} Node`, referenceId: order.id, paymentMethod: "DC_WALLET",
@@ -200,4 +208,18 @@ export const claimBonusToWallet = async (req: any, res: any) => {
   } catch (error) {
     errorResponse(res, "Gagal mencairkan bonus", 500, error);
   }
+};
+
+/** Status sponsor untuk layar pembelian: apakah kode referral perlu diminta. */
+export const getMySponsor = async (req: any, res: any) => {
+  try {
+    const r = await resolveSponsor(req.user.id, null, false);
+    const [mine] = await db.select({ referralCode: nodeAccounts.referralCode }).from(nodeAccounts).where(eq(nodeAccounts.userId, req.user.id)).limit(1);
+    successResponse(res, {
+      required: r.status === "REQUIRED",
+      sponsorName: r.status === "SET" ? r.sponsorName : null,
+      source: r.status === "SET" ? r.source : null,
+      myReferralCode: mine?.referralCode ?? null,
+    }, "Sponsor Program Node");
+  } catch (error) { errorResponse(res, "Gagal memuat sponsor", 500, error); }
 };

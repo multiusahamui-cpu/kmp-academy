@@ -876,6 +876,8 @@ export const nodeLots = nodeProgramSchema.table("node_lots", {
   activeNodes: integer("active_nodes").notNull(),
   status: varchar("status", { length: 12 }).notNull().default("ACTIVE"),
   activatedAt: timestamp("activated_at").notNull(),
+  // Diisi setelah Bonus Sponsor & Bonus Level lot ini dikreditkan (penanda sapuan idempoten).
+  bonusCreditedAt: timestamp("bonus_credited_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [
   index("node_lots_user_status_idx").on(t.userId, t.status),
@@ -934,6 +936,11 @@ export const nodeDailySummaries = nodeProgramSchema.table("daily_summaries", {
   availablePoints: integer("available_points").notNull().default(0),
   paidPoints: integer("paid_points").notNull().default(0),
   expiredPoints: integer("expired_points").notNull().default(0),
+  // Volume node baru per kaki pada hari itu dan sisa kaki kuat yang dibawa ke hari berikutnya.
+  leftVolume: integer("left_volume").notNull().default(0),
+  rightVolume: integer("right_volume").notNull().default(0),
+  carryLeft: integer("carry_left").notNull().default(0),
+  carryRight: integer("carry_right").notNull().default(0),
   sponsorBonus: bigint("sponsor_bonus", { mode: "number" }).notNull().default(0),
   levelBonus: bigint("level_bonus", { mode: "number" }).notNull().default(0),
   pairingBonus: bigint("pairing_bonus", { mode: "number" }).notNull().default(0),
@@ -965,3 +972,14 @@ export const nodeBinaryTree = nodeProgramSchema.table("binary_tree", {
   check("node_tree_side_ck", sql`${t.side} in ('LEFT', 'RIGHT')`),
   check("node_tree_shape_ck", sql`(${t.parentUserId} is null and ${t.side} is null and ${t.depth} = 0) or (${t.parentUserId} is not null and ${t.side} is not null and ${t.depth} > 0)`),
 ]);
+
+// Satu baris per hari bisnis (WIB) yang sudah ditutup oleh job Bonus Pairing harian.
+export const nodePairingRuns = nodeProgramSchema.table("pairing_runs", {
+  businessDate: date("business_date").primaryKey(),
+  ruleVersionId: uuid("rule_version_id").references(() => nodeRuleVersions.id).notNull(),
+  members: integer("members").notNull().default(0),
+  paidPoints: integer("paid_points").notNull().default(0),
+  expiredPoints: integer("expired_points").notNull().default(0),
+  totalAmount: bigint("total_amount", { mode: "number" }).notNull().default(0),
+  processedAt: timestamp("processed_at").defaultNow().notNull(),
+});

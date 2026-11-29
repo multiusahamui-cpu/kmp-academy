@@ -5,6 +5,7 @@ import { expireStaleOrders, reconcileConfirming, reconcileVaOrders } from "./ord
 import { sendPendingNotificationEmails } from "./notification-mail";
 import { postBatch } from "./payout-service";
 import { isPostingDay } from "@shared/payout";
+import { runDailyPairing, sweepLotBonuses } from "./node-bonus";
 
 export interface JobDef {
   id: string;
@@ -21,6 +22,8 @@ export const JOBS: JobDef[] = [
   { id: "reconcile-debit", label: "Rekonsiliasi debit dompet", description: "Memeriksa debit dompet digitalcoop.id yang statusnya belum pasti.", everyMinutes: 1, run: () => reconcileConfirming() },
   { id: "reconcile-va", label: "Rekonsiliasi Virtual Account", description: "Menyamakan pesanan VA yang tertunda dengan status di Midtrans.", everyMinutes: 5, run: () => reconcileVaOrders() },
   { id: "payout-posting", label: "Posting bagi hasil bulanan", description: "Setiap tanggal 25 (WIB) memposting bagi hasil transaksi sebelum tanggal itu menjadi batch pencairan yang menunggu persetujuan Direktur.", everyMinutes: 30, run: async () => (isPostingDay(new Date()) && (await postBatch(null)).status === "CREATED" ? 1 : 0) },
+  { id: "node-lot-bonus", label: "Bonus Sponsor & Level Node", description: "Mengkreditkan Bonus Sponsor dan Bonus Level untuk node aktif yang belum diproses (mis. aktif sebelum anggotanya punya posisi di matriks).", everyMinutes: 5, run: () => sweepLotBonuses() },
+  { id: "node-pairing-daily", label: "Bonus Pairing harian Node", description: "Menutup Bonus Pairing setiap hari bisnis WIB yang sudah lewat: memasangkan volume kaki kiri dan kanan, membayar sesuai kapasitas, dan membawa sisa kaki kuat.", everyMinutes: 30, run: () => runDailyPairing() },
   { id: "notification-mail", label: "Kirim email notifikasi", description: "Mengirim email untuk notifikasi yang pengguna aktifkan lewat email.", everyMinutes: 1, run: () => sendPendingNotificationEmails() },
 ];
 

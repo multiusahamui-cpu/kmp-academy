@@ -55,6 +55,9 @@ export default function NodeTreeManager() {
                   <p className="text-xs text-gray-500 dark:text-slate-400">
                     {t("ntree.placedAt")}: {dateTimeId(data.root.placedAt)}{data.root.placedByName ? ` • ${t("ntree.placedBy")}: ${data.root.placedByName}` : ""}
                   </p>
+                  {data.root.referralCode && (
+                    <p className="text-sm text-gray-700 dark:text-slate-300">{t("ntree.rootCode")}: <code className="font-mono font-bold">{data.root.referralCode}</code></p>
+                  )}
                   <p className="flex items-start gap-2 text-xs text-gray-500 dark:text-slate-400"><Lock size={14} className="mt-0.5 shrink-0" /> {t("ntree.lockedNote")}</p>
                 </div>
               ) : (

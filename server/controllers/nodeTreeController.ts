@@ -5,6 +5,8 @@ import { db } from "../db";
 import { nodeBinaryTree, nodeLots, users } from "../schema/schema";
 import { errorResponse, successResponse } from "../utils/response";
 import { lockNodeTree, placePendingMembers } from "../lib/node-tree";
+import { ensureNodeAccount } from "../lib/node-bonus";
+import { nodeAccounts } from "../schema/schema";
 
 const setRootSchema = z.object({ userId: z.string().uuid(), confirm: z.literal("TETAPKAN ROOT") });
 
@@ -36,8 +38,15 @@ const loadOverview = async () => {
   const candidates = root ? [] : await db.select({ id: users.id, name: users.name, email: users.email })
     .from(users).where(and(eq(users.role, "SUPERADMIN"), eq(users.status, "ACTIVE"))).orderBy(asc(users.name));
 
+  // Root selalu punya kode referral (kode jaringan perusahaan), termasuk root yang ditetapkan sebelum fitur ini.
+  let rootReferralCode: string | null = null;
+  if (root) {
+    await ensureNodeAccount(db, root.userId);
+    rootReferralCode = (await db.select({ c: nodeAccounts.referralCode }).from(nodeAccounts).where(eq(nodeAccounts.userId, root.userId)).limit(1))[0]?.c ?? null;
+  }
+
   return {
-    root: root ?? null,
+    root: root ? { ...root, referralCode: rootReferralCode } : null,
     locked: Boolean(root),
     stats: {
       members: Number(tree?.members ?? 0),
@@ -73,6 +82,7 @@ export const setNodeTreeRoot = async (req: any, res: any) => {
       if (!candidate) return { code: 404 as const, message: "Akun tidak ditemukan." };
       if (candidate.role !== "SUPERADMIN" || candidate.status !== "ACTIVE") return { code: 400 as const, message: "Root harus akun Superadmin yang aktif." };
       await tx.insert(nodeBinaryTree).values({ userId: candidate.id, parentUserId: null, side: null, depth: 0, sponsorUserId: null, placedBy: req.user.id });
+      await ensureNodeAccount(tx, candidate.id); // kode referral root = kode jaringan perusahaan
       // Pemilik node yang aktif sebelum root ada langsung ditempatkan, urut aktivasi pertama.
       const placed = await placePendingMembers(tx, req.user.id);
       return { code: 201 as const, message: `${candidate.name} ditetapkan sebagai root matriks binary.${placed ? ` ${placed} anggota ditempatkan.` : ""}` };

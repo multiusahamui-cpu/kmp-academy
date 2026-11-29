@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Coins, Loader2, Wallet } from "lucide-react";
-import { nodeProgramApi, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
+import { nodeProgramApi, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
 import { useT } from "../i18n";
 
@@ -15,10 +15,12 @@ export default function NodeTopUp() {
   const [ordering, setOrdering] = useState(false);
   const [pin, setPin] = useState("");
   const [orders, setOrders] = useState<NodeTopupOrder[]>([]);
+  const [sponsor, setSponsor] = useState<NodeSponsorInfo | null>(null);
+  const [referral, setReferral] = useState("");
 
   const reload = async () => {
-    const [s, o] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.listTopups()]);
-    setSummary(s.data.data); setOrders(o.data.data);
+    const [s, o, sp] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.listTopups(), nodeProgramApi.mySponsor()]);
+    setSummary(s.data.data); setOrders(o.data.data); setSponsor(sp.data.data);
   };
 
   useEffect(() => {
@@ -39,9 +41,10 @@ export default function NodeTopUp() {
 
   const buy = async () => {
     if (pin.length < 4) { toast.error(t('wal.nuPinReq')); return; }
+    if (sponsor?.required && !referral.trim()) { toast.error(t('wal.nuRefReq')); return; }
     setOrdering(true);
     try {
-      const r = await nodeProgramApi.createTopup(count, pin);
+      const r = await nodeProgramApi.createTopup(count, pin, sponsor?.required ? referral.trim() : undefined);
       toast.success(r.data.message ?? t('wal.nuBought'));
       setPin("");
       await reload();
@@ -110,12 +113,22 @@ export default function NodeTopUp() {
       {active && !enough && total > 0 && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotEnough')}</p>}
       {summary?.isMember === false && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
       {summary?.pinSet === false && <p className="mt-2 text-sm text-gold-700 dark:text-gold-300">{t('wal.nuNoPin')}</p>}
+      {sponsor?.required ? (
+        <div className="mt-4">
+          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuRefLabel')}</label>
+          <input value={referral} onChange={(e) => setReferral(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={24} autoComplete="off" placeholder="KMP…" className="mt-1 w-full rounded-xl border p-3 font-mono dark:border-slate-700 dark:bg-slate-800" />
+          <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuRefHint')}</p>
+        </div>
+      ) : sponsor?.sponsorName ? (
+        <p className="mt-4 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuSponsor', { name: sponsor.sponsorName })}</p>
+      ) : null}
       <div className="mt-4">
         <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuPinLabel')}</label>
         <input type="password" inputMode="numeric" autoComplete="off" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••••" className="mt-1 w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
       </div>
-      <button disabled={!active || !enough || ordering || pin.length < 4} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
+      <button disabled={!active || !enough || ordering || pin.length < 4 || (!!sponsor?.required && !referral.trim())} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
       <p className="mt-2 text-center text-xs text-gray-500 dark:text-slate-400">{t('wal.nuBuyNote')}</p>
+      {sponsor?.myReferralCode && <p className="mt-3 text-center text-sm text-gray-600 dark:text-slate-300">{t('wal.nuMyCode')}: <code className="font-mono font-bold">{sponsor.myReferralCode}</code></p>}
     </div>
 
     {/* Riwayat */}
