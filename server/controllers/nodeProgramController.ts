@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { nodeAccounts, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
+import { placeMemberInTree } from "../lib/node-tree";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
 import { bridge, BridgeError } from "../lib/digitalcoop-bridge";
 
@@ -130,6 +131,7 @@ export const createNodeTopup = async (req: any, res: any) => {
           issuedNodes: quote.nodeCount, activeNodes: quote.nodeCount, status: "ACTIVE", activatedAt: now,
         });
         await tx.update(nodeAccounts).set({ status: "ACTIVE" }).where(eq(nodeAccounts.userId, req.user.id));
+        await placeMemberInTree(tx, req.user.id, null);
         await tx.insert(transactions).values({
           userId: req.user.id, amount: quote.total, type: "DEBIT", status: "SUCCESS",
           description: `Beli ${quote.nodeCount} Node`, referenceId: order.id, paymentMethod: "DC_WALLET",

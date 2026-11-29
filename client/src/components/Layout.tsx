@@ -37,6 +37,7 @@ import {
   Archive,
   Coins,
   CircleDollarSign,
+  Network,
 } from "lucide-react";
 import { CONTACT_INFO } from "../constants";
 import CartDrawer from "./CartDrawer";
@@ -195,6 +196,7 @@ export const Layout: React.FC<LayoutProps> = ({
           { id: "users", label: "Manajemen User", icon: Users },
           { id: "system-config", label: "Konfigurasi Sistem", icon: SlidersHorizontal },
           { id: "node-rules", label: "Aturan Program Node", icon: Coins },
+          { id: "node-tree", label: "Matriks Binary Node", icon: Network },
           { id: "settings", label: "Pengangkatan Jabatan", icon: Settings },
           { id: "policy", label: "Dokumen Hukum", icon: ShieldAlert },
           { isDivider: true },

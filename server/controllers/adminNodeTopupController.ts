@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { nodeAccounts, nodeLots, nodeTopupOrders, users } from "../schema/schema";
 import { errorResponse, successResponse } from "../utils/response";
+import { placeMemberInTree } from "../lib/node-tree";
 
 const decisionSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("APPROVE"), reference: z.string().trim().min(3).max(100), note: z.string().trim().max(500).optional() }),
@@ -62,6 +63,7 @@ export const decideNodeTopup = async (req: any, res: any) => {
         issuedNodes: order.nodeCount, activeNodes: order.nodeCount, status: "ACTIVE", activatedAt: now,
       });
       await tx.update(nodeAccounts).set({ status: "ACTIVE" }).where(eq(nodeAccounts.userId, order.userId));
+      await placeMemberInTree(tx, order.userId, req.user.id);
       return { code: 200 as const, message: `${order.nodeCount} node berhasil diaktifkan.` };
     });
     if (outcome.code !== 200) return errorResponse(res, outcome.message, outcome.code);

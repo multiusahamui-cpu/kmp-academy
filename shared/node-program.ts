@@ -63,3 +63,9 @@ export const topupQuote = (nodeCount: number, nodePrice: number = NODE_RULE_DEFA
   if (!Number.isSafeInteger(total)) throw new Error("Nilai top up melebihi batas aman.");
   return { nodeCount, nodePrice, total };
 };
+
+export type TreeSide = "LEFT" | "RIGHT";
+
+/** Kaki tujuan anggota baru: kaki dengan anggota lebih sedikit; bila seimbang, kiri. */
+export const chooseLeg = (leftMembers: number, rightMembers: number): TreeSide =>
+  rightMembers < leftMembers ? "RIGHT" : "LEFT";

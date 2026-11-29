@@ -1,5 +1,5 @@
 
-import { pgSchema, uuid, varchar, timestamp, text, integer, bigint, jsonb, boolean, unique, uniqueIndex, date, index, check } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, pgSchema, uuid, varchar, timestamp, text, integer, bigint, jsonb, boolean, unique, uniqueIndex, date, index, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 // --- 1. Define Custom Schema 'academy' ---
@@ -944,4 +944,24 @@ export const nodeDailySummaries = nodeProgramSchema.table("daily_summaries", {
   uniqueIndex("node_daily_summary_user_date_uq").on(t.userId, t.businessDate),
   index("node_daily_user_date_idx").on(t.userId, t.businessDate),
   check("node_daily_values_ck", sql`${t.activeNodes} >= 0 and ${t.capacityPoints} >= 0 and ${t.availablePoints} >= 0 and ${t.paidPoints} >= 0 and ${t.expiredPoints} >= 0 and ${t.sponsorBonus} >= 0 and ${t.levelBonus} >= 0 and ${t.pairingBonus} >= 0 and ${t.totalBonus} >= 0`),
+]);
+
+// Matriks binary Program Node. Satu baris = satu posisi anggota di pohon.
+// Root (parent kosong) adalah akun SUPERADMIN, hanya boleh satu, dan dikunci
+// oleh trigger database: tidak dapat diubah/dihapus kecuali lewat prosedur reset.
+// Penempatan anggota baru: otomatis ke posisi kosong terluar di kaki sponsor.
+export const nodeBinaryTree = nodeProgramSchema.table("binary_tree", {
+  userId: uuid("user_id").primaryKey().references(() => users.id),
+  parentUserId: uuid("parent_user_id").references((): AnyPgColumn => nodeBinaryTree.userId),
+  side: varchar("side", { length: 5 }),
+  depth: integer("depth").notNull().default(0),
+  sponsorUserId: uuid("sponsor_user_id").references(() => users.id),
+  placedBy: uuid("placed_by").references(() => users.id, { onDelete: "set null" }),
+  placedAt: timestamp("placed_at").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("node_tree_single_root_uq").on(sql`(true)`).where(sql`${t.parentUserId} is null`),
+  uniqueIndex("node_tree_parent_side_uq").on(t.parentUserId, t.side),
+  index("node_tree_sponsor_idx").on(t.sponsorUserId),
+  check("node_tree_side_ck", sql`${t.side} in ('LEFT', 'RIGHT')`),
+  check("node_tree_shape_ck", sql`(${t.parentUserId} is null and ${t.side} is null and ${t.depth} = 0) or (${t.parentUserId} is not null and ${t.side} is not null and ${t.depth} > 0)`),
 ]);

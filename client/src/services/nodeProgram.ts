@@ -67,6 +67,13 @@ export interface NodeRuleVersion {
   createdAt: string;
 }
 
+export interface NodeTreeOverview {
+  root: { userId: string; name: string; email: string | null; placedAt: string; placedByName: string | null } | null;
+  locked: boolean;
+  stats: { members: number; downlineMembers: number; hasLeftChild: boolean; hasRightChild: boolean; maxDepth: number; activeNodes: number };
+  candidates: { id: string; name: string; email: string | null }[];
+}
+
 export interface NodeRuleInput {
   nodePrice: number;
   sponsorPercent: number;
@@ -92,4 +99,6 @@ export const nodeProgramApi = {
   superListRules: () => api.get("/superadmin/node-rules"),
   superCreateRule: (data: NodeRuleInput) => api.post("/superadmin/node-rules", data),
   superActivateRule: (id: string) => api.post(`/superadmin/node-rules/${id}/activate`),
+  superTreeOverview: () => api.get("/superadmin/node-tree"),
+  superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),
 };

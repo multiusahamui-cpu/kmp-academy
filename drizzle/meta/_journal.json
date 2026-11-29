@@ -218,6 +218,13 @@
       "when": 1795962179378,
       "tag": "0030_user_extra_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795971934774,
+      "tag": "0031_node_binary_tree",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { authenticateToken, requireRole } from "../middleware/auth";
 import { listSystemConfig, updateSystemConfig, getSystemConfigHistory } from "../controllers/systemConfigController";
 import * as appointments from "../controllers/appointmentController";
 import * as nodeRule from "../controllers/nodeRuleController";
+import * as nodeTree from "../controllers/nodeTreeController";
 
 const router = Router();
 
@@ -18,6 +19,10 @@ router.put("/config/:key", updateSystemConfig);
 router.get("/node-rules", nodeRule.listNodeRules);
 router.post("/node-rules", nodeRule.createNodeRule);
 router.post("/node-rules/:id/activate", nodeRule.activateNodeRule);
+
+// Matriks binary Program Node: root ditetapkan sekali dan permanen
+router.get("/node-tree", nodeTree.getNodeTreeOverview);
+router.post("/node-tree/root", nodeTree.setNodeTreeRoot);
 
 // Pengangkatan Direktur / Admin Sistem
 router.get("/staff", appointments.listStaff);
