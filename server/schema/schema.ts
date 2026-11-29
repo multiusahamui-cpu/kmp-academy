@@ -998,3 +998,21 @@ export const nodePairingRuns = nodeProgramSchema.table("pairing_runs", {
   totalAmount: bigint("total_amount", { mode: "number" }).notNull().default(0),
   processedAt: timestamp("processed_at").defaultNow().notNull(),
 });
+
+// Pencairan Bonus Node ke dompet digitalcoop.id anggota, dibayar dari dompet NODE POOL lewat bridge.
+// PENDING = debit bonus sudah dicatat, menunggu kepastian bridge; FAILED = dikembalikan ke saldo bonus.
+export const nodeBonusClaims = nodeProgramSchema.table("bonus_claims", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  amount: bigint("amount", { mode: "number" }).notNull(),
+  status: varchar("status", { length: 10 }).notNull().default("PENDING"),
+  bridgeTxId: varchar("bridge_tx_id", { length: 64 }),
+  failReason: text("fail_reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  settledAt: timestamp("settled_at"),
+}, (t) => [
+  index("node_bonus_claims_user_idx").on(t.userId, t.createdAt),
+  index("node_bonus_claims_status_idx").on(t.status, t.createdAt),
+  check("node_bonus_claims_amount_ck", sql`${t.amount} > 0`),
+  check("node_bonus_claims_status_ck", sql`${t.status} in ('PENDING', 'PAID', 'FAILED')`),
+]);

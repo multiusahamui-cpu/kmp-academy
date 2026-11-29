@@ -1,11 +1,12 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db";
-import { nodeAccounts, nodeBinaryTree, nodeBonusLedger, nodeLots, nodePairingRuns, nodeRuleVersions, nodeTopupOrders } from "../schema/schema";
+import { nodeAccounts, nodeBinaryTree, nodeBonusLedger, nodeLots, nodePairingRuns, nodeRuleVersions, nodeTopupOrders, users } from "../schema/schema";
 import { percentOf, settlePairingDay } from "@shared/node-program";
 
 /**
  * Mesin Bonus Program Node.
  * - Bonus Sponsor : sponsor_percent × nilai top up, ke sponsor langsung (accounts.sponsor_user_id).
+ * - Penerima berstatus BANNED (blokir tetap) tidak menerima bonus apa pun; SUSPENDED tetap menerima.
  * - Bonus Level   : level_percent × nilai top up, ke setiap upline matriks binary s.d. max_levels tingkat
  *   yang punya node aktif (upline tanpa node aktif dilewati, tingkatnya tetap dihitung).
  *   Keduanya dikreditkan sekali per lot node (penanda node_lots.bonus_credited_at).
@@ -49,7 +50,11 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
 
   const [account] = await tx.select({ sponsorUserId: nodeAccounts.sponsorUserId }).from(nodeAccounts).where(eq(nodeAccounts.userId, lot.userId)).limit(1);
   const sponsorAmount = percentOf(base, rule.sponsorPercent);
-  if (account?.sponsorUserId && account.sponsorUserId !== lot.userId && sponsorAmount > 0) {
+  // Akun yang diblokir tetap (BANNED) tidak menerima bonus; akun yang di-suspend tetap menerima.
+  const sponsorBanned = account?.sponsorUserId
+    ? (await tx.select({ s: users.status }).from(users).where(eq(users.id, account.sponsorUserId)).limit(1))[0]?.s === "BANNED"
+    : false;
+  if (account?.sponsorUserId && account.sponsorUserId !== lot.userId && sponsorAmount > 0 && !sponsorBanned) {
     await credit(tx, {
       userId: account.sponsorUserId, ruleVersionId: rule.id, kind: "SPONSOR", amount: sponsorAmount,
       sourceType: "NODE_LOT", sourceId: lot.id, key: `NODE-SPONSOR:${lot.id}`,
@@ -68,7 +73,8 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
       )
       -- Syarat penerima: upline yang punya node aktif. Upline tanpa node aktif dilewati (tingkat tetap dihitung).
       select up.user_id, up.level from up
-      where exists (select 1 from academy_node.node_lots l where l.user_id = up.user_id and l.status = 'ACTIVE' and l.active_nodes > 0)`));
+      where exists (select 1 from academy_node.node_lots l where l.user_id = up.user_id and l.status = 'ACTIVE' and l.active_nodes > 0)
+        and not exists (select 1 from academy.users u where u.id = up.user_id and u.status = 'BANNED')`));
     for (const u of uplines) {
       await credit(tx, {
         userId: u.user_id, ruleVersionId: rule.id, kind: "LEVEL", amount: levelAmount,
@@ -163,6 +169,10 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
         and user_id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
       group by user_id`));
     for (const a of active) activeByUser.set(a.user_id, Number(a.n));
+    // Akun BANNED: kapasitas pairing 0, jadi pasangannya hangus dan tidak dibayar.
+    const banned = rowsOf(await tx.execute(sql`
+      select id from academy.users where status = 'BANNED' and id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`));
+    for (const b of banned) activeByUser.set(b.id, 0);
   }
 
   let paidPoints = 0, expiredPoints = 0, totalAmount = 0;

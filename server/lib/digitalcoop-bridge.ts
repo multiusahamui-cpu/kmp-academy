@@ -17,6 +17,8 @@ export interface ProfilDigitalcoop {
   bolehMasuk: boolean;
   /** Perujuk saat mendaftar di digitalcoop.id (users.referred_by). Kosong/absen = tanpa perujuk. */
   perujukDigitalcoopUserId?: string | null;
+  /** Kode referral pribadi anggota di digitalcoop.id (untuk link /register?ref=). */
+  kodeReferral?: string | null;
 }
 
 /** Data KYC anggota (spesifikasi: docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md). Berkas dikirim server-ke-server, tidak lewat browser. */
@@ -91,10 +93,16 @@ export const createBridge = (env: NodeJS.ProcessEnv = process.env, fetchImpl: Fe
     saldo: (digitalcoopUserId: string) =>
       call<{ saldo: number; pinSet: boolean }>("GET", `/api/bridge/academy/saldo/${encodeURIComponent(digitalcoopUserId)}`),
     /** PIN hanya diteruskan, tidak disimpan dan tidak dicatat di Academy. */
-    debit: (input: { digitalcoopUserId: string; amount: number; pin: string; idempotencyKey: string; description: string }) =>
+    debit: (input: { digitalcoopUserId: string; amount: number; pin: string; idempotencyKey: string; description: string; tujuan?: "NODE_POOL" }) =>
       call<{ status: string; txId: string; saldoBaru: number }>("POST", "/api/bridge/academy/debit", input),
     statusDebit: (idempotencyKey: string) =>
       call<{ status: "SUCCESS" | "NOT_FOUND"; txId?: string; amount?: number }>("GET", `/api/bridge/academy/debit/${encodeURIComponent(idempotencyKey)}`),
+    // Program Node: Bonus dibayar dari dompet NODE POOL ke dompet anggota (idempoten per idempotencyKey).
+    bonusPayout: (input: { digitalcoopUserId: string; amount: number; idempotencyKey: string; description: string }) =>
+      call<{ status: string; txId: string; saldoBaru: number }>("POST", "/api/bridge/academy/bonus-payout", input),
+    statusBonusPayout: (idempotencyKey: string) =>
+      call<{ status: "SUCCESS" | "NOT_FOUND"; txId?: string; amount?: number }>("GET", `/api/bridge/academy/bonus-payout/${encodeURIComponent(idempotencyKey)}`),
+    nodePool: () => call<{ saldo: number }>("GET", "/api/bridge/academy/node-pool"),
   };
 };
 

@@ -128,8 +128,19 @@ export default function NodeTopUp() {
       </div>
       <button disabled={!active || !enough || ordering || pin.length < 4 || (!!sponsor?.required && !referral.trim())} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
       <p className="mt-2 text-center text-xs text-gray-500 dark:text-slate-400">{t('wal.nuBuyNote')}</p>
-      {sponsor?.myReferralCode && <p className="mt-3 text-center text-sm text-gray-600 dark:text-slate-300">{t('wal.nuMyCode')}: <code className="font-mono font-bold">{sponsor.myReferralCode}</code></p>}
     </div>
+
+    {/* Referral pribadi: link untuk mendaftar di digitalcoop.id, kode untuk diisi saat beli node pertama */}
+    {sponsor?.myReferralCode && (
+      <div className="card-surface p-6">
+        <h2 className="font-bold text-gray-900 dark:text-white">{t('wal.nuRefTitle')}</h2>
+        <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">{t('wal.nuRefSub')}</p>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <CopyBox label={t('wal.nuRefLinkLabel')} hint={t('wal.nuRefLinkHint')} value={sponsor.referralLink} empty={t('wal.nuRefLinkNone')} t={t} />
+          <CopyBox label={t('wal.nuMyCode')} hint={t('wal.nuRefCodeHint')} value={sponsor.myReferralCode} mono t={t} />
+        </div>
+      </div>
+    )}
 
     {/* Riwayat */}
     <div className="card-surface p-6">
@@ -137,4 +148,25 @@ export default function NodeTopUp() {
       {orders.length === 0 ? <p className="text-sm text-gray-500 dark:text-slate-400">{t('wal.nuNone')}</p> : <div className="space-y-3">{orders.map((o) => <div key={o.id} className="flex flex-wrap justify-between gap-3 rounded-xl border p-3 dark:border-slate-700"><div><p className="font-semibold">{t('wal.nuNodeUnit', { n: o.nodeCount })} • {rupiah(o.amount)}</p><p className="text-xs text-gray-500">{new Date(o.createdAt).toLocaleString("id-ID")}</p></div><span className="h-fit rounded bg-digitalcoop-100 px-2 py-1 text-xs font-bold text-digitalcoop-800 dark:bg-slate-800 dark:text-digitalcoop-200">{o.status}</span></div>)}</div>}
     </div>
   </div>;
+}
+
+function CopyBox({ label, hint, value, empty, mono, t }: { label: string; hint: string; value: string | null; empty?: string; mono?: boolean; t: (k: string, v?: any) => string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!value) return;
+    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch { toast.error(t('wal.nuCopyFail')); }
+  };
+  return (
+    <div className="rounded-xl border border-gray-200 p-4 dark:border-slate-700">
+      <p className="text-sm font-semibold text-gray-700 dark:text-slate-300">{label}</p>
+      {value ? (
+        <div className="mt-2 flex items-center gap-2">
+          <code className={`min-w-0 flex-1 truncate rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-slate-800 ${mono ? "font-mono font-bold" : ""}`} title={value}>{value}</code>
+          <button type="button" onClick={() => void copy()} className="btn-ghost shrink-0 text-xs">{copied ? t('wal.nuCopied') : t('wal.nuCopy')}</button>
+        </div>
+      ) : <p className="mt-2 text-sm text-gray-400">{empty}</p>}
+      <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{hint}</p>
+    </div>
+  );
 }

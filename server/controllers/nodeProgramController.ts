@@ -6,9 +6,10 @@ import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
 import { creditUserPendingLots } from "../lib/node-bonus";
 import { resolveSponsor } from "../lib/node-sponsor";
+import { claimBonus } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
-import { bridge, BridgeError } from "../lib/digitalcoop-bridge";
+import { DIGITALCOOP_URL, bridge, BridgeError } from "../lib/digitalcoop-bridge";
 
 const quoteSchema = z.object({ nodeCount: z.number().int().min(1).max(100_000) });
 const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12), referralCode: z.string().trim().max(24).optional() });
@@ -129,7 +130,7 @@ export const createNodeTopup = async (req: any, res: any) => {
     try {
       const r = await bridge.debit({
         digitalcoopUserId: u.dcId, amount: quote.total, pin: parsed.data.pin,
-        idempotencyKey: order.id, description: `Beli ${quote.nodeCount} node KMP-ADNG Academy`,
+        idempotencyKey: order.id, description: `Beli ${quote.nodeCount} node KMP-ADNG Academy`, tujuan: "NODE_POOL",
       });
       const now = new Date();
       await db.transaction(async (tx) => {
@@ -182,30 +183,10 @@ export const claimBonusToWallet = async (req: any, res: any) => {
   try {
     const parsed = claimSchema.safeParse(req.body);
     if (!parsed.success) return errorResponse(res, "Nominal pencairan harus angka positif.", 400);
-    const { rule } = await currentRule();
-    const result = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${req.user.id}))`);
-      const balance = await ledgerBalance(tx, req.user.id);
-      if (parsed.data.amount > balance) return { ok: false as const, balance, norule: false };
-      const rvId = rule?.id ?? (await tx.select({ id: nodeBonusLedger.ruleVersionId }).from(nodeBonusLedger).where(eq(nodeBonusLedger.userId, req.user.id)).limit(1))[0]?.id;
-      if (!rvId) return { ok: false as const, balance, norule: true };
-      await tx.insert(nodeBonusLedger).values({
-        userId: req.user.id, ruleVersionId: rvId, kind: "WITHDRAWAL", direction: "DEBIT",
-        amount: parsed.data.amount, points: 0, sourceType: "WALLET_CLAIM",
-        idempotencyKey: `NODE-CLAIM:${req.user.id}:${Date.now()}`, note: "Pencairan bonus ke dompet Academy",
-      });
-      await tx.update(users).set({ walletBalance: sql`${users.walletBalance} + ${parsed.data.amount}` }).where(eq(users.id, req.user.id));
-      await tx.insert(transactions).values({
-        userId: req.user.id, amount: parsed.data.amount, type: "CREDIT", status: "SUCCESS",
-        description: "Pencairan Bonus Node ke Dompet", paymentMethod: "NODE_BONUS",
-      });
-      return { ok: true as const, balance, norule: false };
-    });
-    if (!result.ok) {
-      if (result.norule) return errorResponse(res, "Belum ada aturan node aktif.", 400);
-      return errorResponse(res, `Saldo bonus tersedia hanya Rp ${new Intl.NumberFormat("id-ID").format(result.balance)}.`, 400);
-    }
-    successResponse(res, null, "Bonus dicairkan ke dompet Academy. Tarik ke bank lewat menu Dompet.", 201);
+    const r = await claimBonus(req.user.id, parsed.data.amount);
+    if (r.status === "REJECTED") return errorResponse(res, r.message, r.code);
+    if (r.status === "PAID") return successResponse(res, { claimId: r.claimId }, "Bonus dicairkan ke dompet digitalcoop.id Anda.", 201);
+    return res.status(202).json({ success: true, message: "Pencairan sedang dikonfirmasi. Saldo diperbarui otomatis bila berhasil.", data: { claimId: r.claimId } });
   } catch (error) {
     errorResponse(res, "Gagal mencairkan bonus", 500, error);
   }
@@ -216,7 +197,18 @@ export const getMySponsor = async (req: any, res: any) => {
   try {
     const r = await resolveSponsor(req.user.id, null, false);
     const [mine] = await db.select({ referralCode: nodeAccounts.referralCode }).from(nodeAccounts).where(eq(nodeAccounts.userId, req.user.id)).limit(1);
+    // Link referral menunjuk ke pendaftaran digitalcoop.id: perujuk tercatat di sana lalu dibaca Academy sebagai sponsor.
+    // Hanya untuk anggota yang sudah punya posisi di matriks (sponsor yang sah).
+    let referralLink: string | null = null;
+    const [u] = await db.select({ dc: users.digitalcoopUserId }).from(users).where(eq(users.id, req.user.id)).limit(1);
+    if (mine && u?.dc) {
+      try {
+        const kode = (await bridge.status(u.dc)).kodeReferral;
+        if (kode) referralLink = `${DIGITALCOOP_URL}/register?ref=${encodeURIComponent(kode)}`;
+      } catch (e: any) { console.warn(`[node-sponsor] kode referral digitalcoop.id tidak terbaca: ${e?.message}`); }
+    }
     successResponse(res, {
+      referralLink,
       required: r.status === "REQUIRED",
       sponsorName: r.status === "SET" ? r.sponsorName : null,
       source: r.status === "SET" ? r.source : null,
@@ -246,7 +238,9 @@ export const getMyToday = async (req: any, res: any) => {
     if (req.user.role === "SUPERADMIN") {
       const root = await treeRootId();
       const own = root ? await loadTodaySummary(root) : null;
-      return successResponse(res, { ...(own ?? await loadTodaySummary(req.user.id)), network: await loadNetworkToday() }, "Bonus hari berjalan (root)");
+      const network = await loadNetworkToday();
+      try { network.poolBalance = (await bridge.nodePool()).saldo; } catch (e: any) { console.warn(`[node-pool] saldo tidak terbaca: ${e?.message}`); }
+      return successResponse(res, { ...(own ?? await loadTodaySummary(req.user.id)), network }, "Bonus hari berjalan (root)");
     }
     successResponse(res, await loadTodaySummary(req.user.id), "Bonus hari berjalan");
   } catch (error) { errorResponse(res, "Gagal memuat bonus hari ini", 500, error); }

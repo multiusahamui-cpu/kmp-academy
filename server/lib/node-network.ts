@@ -32,12 +32,20 @@ export const loadNetworkToday = async () => {
   const [y] = rowsOf(await db.execute(sql`
     select business_date::text as d, members, paid_points, expired_points, total_amount from academy_node.pairing_runs
     order by business_date desc limit 1`));
+  // Kewajiban bonus: saldo bonus semua anggota yang belum dicairkan (dibayar NODE POOL saat dicairkan).
+  const [l] = rowsOf(await db.execute(sql`
+    select coalesce(sum(case when direction = 'CREDIT' then amount else -amount end), 0)::bigint as outstanding
+    from academy_node.bonus_ledger`));
+  const [pc] = rowsOf(await db.execute(sql`select count(*)::int as n, coalesce(sum(amount), 0)::bigint as amt from academy_node.bonus_claims where status = 'PENDING'`));
   const sales = Number(m?.sales ?? 0);
   const paidToday = Number(b?.sponsor ?? 0) + Number(b?.level ?? 0) + Number(b?.pairing ?? 0);
   return {
     members: Number(m?.members ?? 0), newMembers: Number(m?.new_members ?? 0),
     activeNodes: Number(m?.active_nodes ?? 0), newNodes: Number(m?.new_nodes ?? 0), sales,
     bonusCredited: { sponsor: Number(b?.sponsor ?? 0), level: Number(b?.level ?? 0), pairing: Number(b?.pairing ?? 0), total: paidToday },
+    outstandingBonus: Number(l?.outstanding ?? 0),
+    pendingClaims: { count: Number(pc?.n ?? 0), amount: Number(pc?.amt ?? 0) },
+    poolBalance: null as number | null,
     payoutRatio: sales > 0 ? Math.round((paidToday / sales) * 1000) / 10 : null,
     lastPairingRun: y ? { date: y.d, members: Number(y.members), paidPoints: Number(y.paid_points), expiredPoints: Number(y.expired_points), totalAmount: Number(y.total_amount) } : null,
   };

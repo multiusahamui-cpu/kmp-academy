@@ -84,6 +84,7 @@ export interface NodeToday {
     members: number; newMembers: number; activeNodes: number; newNodes: number; sales: number;
     bonusCredited: { sponsor: number; level: number; pairing: number; total: number };
     payoutRatio: number | null;
+    outstandingBonus: number; pendingClaims: { count: number; amount: number }; poolBalance: number | null;
     lastPairingRun: { date: string; members: number; paidPoints: number; expiredPoints: number; totalAmount: number } | null;
   };
 }
@@ -93,6 +94,7 @@ export interface NodeSponsorInfo {
   sponsorName: string | null;
   source: "EXISTING" | "DIGITALCOOP" | "REFERRAL" | null;
   myReferralCode: string | null;
+  referralLink: string | null;
 }
 
 export interface NodeTreeOverview {
