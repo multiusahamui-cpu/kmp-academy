@@ -14,7 +14,7 @@ import { percentOf, settlePairingDay } from "@shared/node-program";
  */
 
 const rowsOf = (result: any): any[] => (Array.isArray(result) ? result : result?.rows ?? []);
-// Catatan: kolom timestamp tanpa zona diisi Drizzle dalam jam UTC; tanggal bisnis dihitung dalam WIB.
+// Catatan: koneksi aplikasi memakai timezone=UTC (server/db), jadi kolom timestamp tersimpan dalam jam UTC; tanggal bisnis dihitung dalam WIB.
 const PAIRING_LOCK_KEY = "academy_node.pairing";
 /** Batas hari yang ditutup per sekali jalan, agar satu job tidak berjalan terlalu lama. */
 const MAX_DAYS_PER_RUN = 31;

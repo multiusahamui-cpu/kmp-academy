@@ -67,6 +67,27 @@ export interface NodeRuleVersion {
   createdAt: string;
 }
 
+export interface NetworkNode {
+  userId: string; name: string; side: "LEFT" | "RIGHT" | null; level: number; parentUserId: string | null;
+  activeNodes: number; leftMembers: number; rightMembers: number; todayLeft: number; todayRight: number; joinedAt: string;
+}
+
+export interface NodeToday {
+  businessDate: string; placed: boolean; activeNodes: number; sponsorBonus: number; levelBonus: number;
+  pairing: null | {
+    carryLeft: number; carryRight: number; newLeft: number; newRight: number; leftTotal: number; rightTotal: number;
+    matchedPoints: number; capacityPoints: number; paidPoints: number; expiredPoints: number; pointValue: number;
+    estimatedAmount: number; carryLeftAfter: number; carryRightAfter: number;
+  };
+  estimatedTotal: number; lastClosedDate: string | null;
+  network?: {
+    members: number; newMembers: number; activeNodes: number; newNodes: number; sales: number;
+    bonusCredited: { sponsor: number; level: number; pairing: number; total: number };
+    payoutRatio: number | null;
+    lastPairingRun: { date: string; members: number; paidPoints: number; expiredPoints: number; totalAmount: number } | null;
+  };
+}
+
 export interface NodeSponsorInfo {
   required: boolean;
   sponsorName: string | null;
@@ -96,6 +117,8 @@ export const nodeProgramApi = {
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
   createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode ? { referralCode } : {}) }),
   mySponsor: () => api.get("/node-program/sponsor"),
+  myNetwork: (root?: string, depth = 3) => api.get("/node-program/network", { params: { ...(root ? { root } : {}), depth } }),
+  myToday: () => api.get("/node-program/today"),
   myWithdrawals: () => api.get("/node-program/withdrawals"),
   claimBonus: (amount: number) => api.post("/node-program/withdrawals", { amount }),
   adminListTopups: (status = "VERIFYING", page = 1) => api.get("/admin/node-topups", { params: { status, page } }),

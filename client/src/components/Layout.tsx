@@ -168,6 +168,7 @@ export const Layout: React.FC<LayoutProps> = ({
       { isDivider: true, sectionTitle: "Program Node" },
       { id: "node-topup", label: "Beli / Top Up Node", icon: Coins },
       { id: "daily-bonus", label: "Bonus Harian Saya", icon: CircleDollarSign },
+      { id: "node-network", label: "Jaringan Saya", icon: Network },
       { id: "bonus-withdrawal", label: "Cairkan Bonus", icon: Wallet },
     ];
 
@@ -197,6 +198,7 @@ export const Layout: React.FC<LayoutProps> = ({
           { id: "system-config", label: "Konfigurasi Sistem", icon: SlidersHorizontal },
           { id: "node-rules", label: "Aturan Program Node", icon: Coins },
           { id: "node-tree", label: "Matriks Binary Node", icon: Network },
+          { id: "node-network", label: "Analisa Jaringan", icon: BarChart },
           { id: "settings", label: "Pengangkatan Jabatan", icon: Settings },
           { id: "policy", label: "Dokumen Hukum", icon: ShieldAlert },
           { isDivider: true },

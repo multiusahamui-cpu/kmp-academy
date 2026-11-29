@@ -37,6 +37,7 @@ import NodeTopupVerification from './views/admin/NodeTopupVerification';
 import NodeBonusWithdrawals from './views/admin/NodeBonusWithdrawals';
 import NodeRuleManager from './views/admin/NodeRuleManager';
 import NodeTreeManager from './views/admin/NodeTreeManager';
+import NodeNetwork from './views/NodeNetwork';
 import WalletSettings from './views/settings/WalletSettings';
 import ProfileSettings from './views/settings/ProfileSettings';
 import DirectorDashboard from './views/director/DirectorDashboard'; 
@@ -458,6 +459,8 @@ const App: React.FC = () => {
         return <NodeTopUp />;
       case 'daily-bonus':
         return <MyDailyBonus />;
+      case 'node-network':
+        return <NodeNetwork />;
       case 'bonus-withdrawal':
         return <BonusWithdrawal />;
       // Program Node (admin)

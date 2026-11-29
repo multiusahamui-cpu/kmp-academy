@@ -6,6 +6,7 @@ import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
 import { creditUserPendingLots } from "../lib/node-bonus";
 import { resolveSponsor } from "../lib/node-sponsor";
+import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
 import { bridge, BridgeError } from "../lib/digitalcoop-bridge";
 
@@ -222,4 +223,31 @@ export const getMySponsor = async (req: any, res: any) => {
       myReferralCode: mine?.referralCode ?? null,
     }, "Sponsor Program Node");
   } catch (error) { errorResponse(res, "Gagal memuat sponsor", 500, error); }
+};
+
+/** Pohon pairing dari posisi anggota (atau salah satu downline-nya) ke bawah. */
+export const getMyNetwork = async (req: any, res: any) => {
+  try {
+    // Superadmin memantau seluruh jaringan: titik awalnya root matriks, dan boleh menelusuri anggota mana pun.
+    const isSuper = req.user.role === "SUPERADMIN";
+    const me: string = isSuper ? (await treeRootId()) ?? req.user.id : req.user.id;
+    const root = typeof req.query.root === "string" && z.string().uuid().safeParse(req.query.root).success ? req.query.root : me;
+    if (!isSuper && !(await isInDownline(me, root))) return errorResponse(res, "Anggota ini bukan bagian dari jaringan Anda.", 403);
+    const depth = Number.parseInt(String(req.query.depth ?? "3"), 10) || 3;
+    const nodes = await loadTree(root, depth);
+    if (!nodes.length) return successResponse(res, { placed: false, rootUserId: root, nodes: [], maxDepth: MAX_TREE_DEPTH }, "Belum punya posisi di matriks");
+    successResponse(res, { placed: true, rootUserId: root, nodes, maxDepth: MAX_TREE_DEPTH }, "Jaringan saya");
+  } catch (error) { errorResponse(res, "Gagal memuat jaringan", 500, error); }
+};
+
+/** Ringkasan bonus hari berjalan (perkiraan pairing sampai hari ditutup). */
+export const getMyToday = async (req: any, res: any) => {
+  try {
+    if (req.user.role === "SUPERADMIN") {
+      const root = await treeRootId();
+      const own = root ? await loadTodaySummary(root) : null;
+      return successResponse(res, { ...(own ?? await loadTodaySummary(req.user.id)), network: await loadNetworkToday() }, "Bonus hari berjalan (root)");
+    }
+    successResponse(res, await loadTodaySummary(req.user.id), "Bonus hari berjalan");
+  } catch (error) { errorResponse(res, "Gagal memuat bonus hari ini", 500, error); }
 };
