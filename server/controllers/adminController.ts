@@ -8,6 +8,8 @@ import { z } from "zod";
 import { issueCard, notifyUser } from "../lib/cards";
 import { cardPrefixFor } from "@shared/card";
 import { bridge } from "../lib/digitalcoop-bridge";
+import { isDigitalcoopKycComplete, validateDecisionReason } from "@shared/kyc";
+import { kycSatisfied } from "./roleApplicationController";
 
 // --- DASHBOARD ---
 // --- USER MANAGEMENT ---
@@ -46,6 +48,7 @@ export const getAllUsers = async (req: any, res: any) => {
         avatar: users.avatar,
         cardNumber: users.cardNumber,
         linked: sql<boolean>`${users.digitalcoopUserId} is not null`,
+        statusReason: sql<string | null>`(select e.reason from academy.user_status_events e where e.user_id = academy.users.id order by e.created_at desc limit 1)`,
         joinedAt: users.createdAt,
         enrolledCount: sql<number>`(select count(*)::int from academy.enrollments e where e.user_id = academy.users.id)`,
       })
@@ -80,29 +83,61 @@ export const listRoleApplications = async (req: any, res: any) => {
         decidedAt: roleApplications.decidedAt,
         decisionNote: roleApplications.decisionNote,
         kycStatus: kycRecords.status,
+        kycRejectNote: kycRecords.rejectNote,
         dcKycStatus: users.kycStatus,
+        linked: sql<boolean>`${users.digitalcoopUserId} is not null`,
+        accountStatus: users.status,
     })
     .from(roleApplications)
     .innerJoin(users, eq(roleApplications.userId, users.id))
     .leftJoin(kycRecords, eq(kycRecords.userId, users.id))
     .where(eq(roleApplications.status, status as "PENDING" | "APPROVED" | "REJECTED"))
     .orderBy(desc(roleApplications.createdAt));
-    successResponse(res, rows, "Daftar tunggu");
+    successResponse(res, rows.map((r) => ({ ...r, checks: applicationChecks(r) })), "Daftar tunggu");
   } catch (error) {
     errorResponse(res, "Gagal memuat daftar tunggu", 500, error);
   }
 };
 
 const decisionSchema = z.object({
-  action: z.enum(["APPROVE", "REJECT"]),
+  action: z.enum(["APPROVE", "REJECT", "FORCE_APPROVE"]),
   note: z.string().trim().max(500).optional(),
 });
+
+export interface ApplicationCheck { code: "KYC" | "ACCOUNT" | "CREATOR"; ok: boolean; blocking: boolean; message: string }
+
+/** Pemeriksaan kesiapan pemohon, ditampilkan apa adanya kepada Admin agar alasan gagal jelas. */
+export const applicationChecks = (r: { kycStatus: string | null; kycRejectNote?: string | null; dcKycStatus: string | null; linked: boolean; accountStatus: string; requestedRole: string }): ApplicationCheck[] => {
+  const dcOk = r.linked && isDigitalcoopKycComplete(r.dcKycStatus);
+  const kycOk = r.kycStatus === "VERIFIED" || dcOk;
+  const kycMsg = kycOk
+    ? (r.kycStatus === "VERIFIED" ? "KYC Academy terverifikasi." : "KYC digitalcoop.id sudah lulus.")
+    : r.kycStatus === "PENDING" ? "KYC masih menunggu tinjauan Admin (menu Verifikasi KYC)."
+    : r.kycStatus === "REJECTED" ? `KYC ditolak${r.kycRejectNote ? `: ${r.kycRejectNote}` : ""}. Pemohon harus mengirim ulang KYC.`
+    : r.linked ? `KYC digitalcoop.id belum lulus (status: ${r.dcKycStatus ?? "kosong"}) dan belum ada KYC di Academy.`
+    : "Pemohon belum mengirim KYC.";
+  const checks: ApplicationCheck[] = [
+    { code: "KYC", ok: kycOk, blocking: false, message: kycMsg },
+    { code: "ACCOUNT", ok: r.accountStatus === "ACTIVE", blocking: true, message: r.accountStatus === "ACTIVE" ? "Akun aktif." : `Akun berstatus ${r.accountStatus}; aktifkan dulu di Manajemen User.` },
+  ];
+  if (r.requestedRole === "CREATOR" && r.linked) {
+    checks.push({ code: "CREATOR", ok: true, blocking: true, message: "Role Content Creator di digitalcoop.id diperiksa saat disetujui (wajib; tanpa itu login pemohon akan diblokir)." });
+  }
+  return checks;
+};
 
 export const decideRoleApplication = async (req: any, res: any) => {
   try {
     const parsed = decisionSchema.safeParse(req.body);
     if (!parsed.success) return errorResponse(res, "Aksi tidak valid", 400);
-    const { action, note } = parsed.data;
+    const { note } = parsed.data;
+    const forced = parsed.data.action === "FORCE_APPROVE";
+    const action = forced ? "APPROVE" : parsed.data.action;
+    // Penolakan dan terima paksa wajib beralasan agar pemohon/auditor tahu sebabnya.
+    if (parsed.data.action !== "APPROVE") {
+      const r = validateDecisionReason(note);
+      if (!r.ok) return errorResponse(res, parsed.data.action === "REJECT" ? "Tulis alasan penolakan (10-500 karakter) agar pemohon tahu apa yang harus dilengkapi." : "Tulis alasan menerima paksa (10-500 karakter).", 400);
+    }
     const { id } = req.params;
     const actor = await db.query.users.findFirst({ where: (u, { eq }) => eq(u.id, req.user.id) });
     if (!actor) return errorResponse(res, "Tidak berwenang", 403);
@@ -110,13 +145,16 @@ export const decideRoleApplication = async (req: any, res: any) => {
     // Anggota digitalcoop.id yang disetujui jadi Creator wajib memegang role content_creator di sana,
     // jika tidak login berikutnya diblokir (aturanMasuk). Cek di luar transaksi agar tidak menahan lock.
     if (action === "APPROVE") {
-      const [pre] = await db.select({ role: roleApplications.requestedRole, dc: users.digitalcoopUserId })
+      const [pre] = await db.select({ role: roleApplications.requestedRole, dc: users.digitalcoopUserId, userId: roleApplications.userId })
         .from(roleApplications).innerJoin(users, eq(roleApplications.userId, users.id)).where(eq(roleApplications.id, id)).limit(1);
+      if (pre && !forced && !(await kycSatisfied(pre.userId))) {
+        return res.status(409).json({ success: false, code: "KYC_NOT_VERIFIED", message: "KYC pemohon belum terverifikasi. Tolak dan minta pemohon melengkapi KYC lalu mengajukan ulang, atau terima paksa dengan alasan." });
+      }
       if (pre?.role === "CREATOR" && pre.dc) {
         let cc: boolean;
         try { cc = Boolean((await bridge.status(pre.dc)).contentCreator); }
         catch { return errorResponse(res, "digitalcoop.id tidak dapat dihubungi untuk memeriksa role Content Creator. Coba lagi.", 502); }
-        if (!cc) return errorResponse(res, "Anggota ini belum memegang role Content Creator di digitalcoop.id. Minta anggota mengajukan role itu di digitalcoop.id lebih dulu.", 409);
+        if (!cc) return errorResponse(res, "Anggota ini belum memegang role Content Creator di digitalcoop.id. Tidak dapat diterima paksa karena login pemohon akan diblokir. Tolak dan minta pemohon mengajukan role itu di digitalcoop.id, lalu mengajukan ulang.", 409);
       }
     }
 
@@ -130,7 +168,7 @@ export const decideRoleApplication = async (req: any, res: any) => {
         await tx.update(roleApplications)
           .set({ status: "REJECTED", decidedBy: actor.id, decidedAt: now, decisionNote: note ?? null })
           .where(eq(roleApplications.id, id));
-        await notifyUser(tx, app.userId, "Pengajuan ditolak", note ? `Pengajuan Anda ditolak. Catatan: ${note}` : "Pengajuan Anda ditolak.", "AKUN");
+        await notifyUser(tx, app.userId, "Pengajuan ditolak", `Pengajuan Anda ditolak. Alasan: ${note}. Lengkapi yang diminta, lalu ajukan ulang.`, "AKUN");
         return { cardNumber: null } as const;
       }
 
@@ -148,7 +186,7 @@ export const decideRoleApplication = async (req: any, res: any) => {
         return { error: `Pemohon kini berperan ${target.role}; pengajuan tidak dapat disetujui.`, status: 409 } as const;
       }
       await tx.update(roleApplications)
-        .set({ status: "APPROVED", decidedBy: actor.id, decidedAt: now, decisionNote: note ?? null })
+        .set({ status: "APPROVED", decidedBy: actor.id, decidedAt: now, decisionNote: forced ? `[DITERIMA PAKSA] ${note}` : note ?? null })
         .where(eq(roleApplications.id, id));
       // Bulan pada nomor kartu = bulan pengangkatan (saat disetujui).
       const card = await issueCard(tx, app.userId, { id: actor.id, name: actor.name }, now);

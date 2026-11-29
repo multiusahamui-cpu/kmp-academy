@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, Loader2, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import ReasonDialog, { type ReasonRequest } from '../../components/ReasonDialog';
 import { adminApi } from '../../services/api';
 import { useI18n } from '../../i18n';
 
@@ -13,7 +14,10 @@ interface Application {
   createdAt: string;
   kycStatus?: string | null;
   dcKycStatus?: string | null;
+  checks?: { code: string; ok: boolean; blocking: boolean; message: string }[];
 }
+
+type Action = 'APPROVE' | 'REJECT' | 'FORCE_APPROVE';
 
 
 // Daftar tunggu calon Mentor/Creator (diajukan Student dari Profil > Upgrade Role; diputuskan Direktur).
@@ -25,6 +29,7 @@ const RoleApplications: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [ask, setAsk] = useState<{ item: Application; action: Action; req: ReasonRequest } | null>(null);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -42,14 +47,26 @@ const RoleApplications: React.FC = () => {
     load();
   }, [load]);
 
-  const decide = async (item: Application, action: 'APPROVE' | 'REJECT') => {
-    const note = action === 'REJECT' ? window.prompt(t('adm2.raReason')) ?? undefined : undefined;
+  const failing = (item: Application) => (item.checks ?? []).filter((c) => !c.ok);
+  // Gagal non-blokir (mis. KYC belum lulus) boleh diterima paksa dengan alasan; gagal blokir (akun tidak aktif) tidak.
+  const forceable = (item: Application) => failing(item).length > 0 && failing(item).every((c) => !c.blocking);
+
+  const askAction = (item: Application, action: Action) => {
+    if (action === 'APPROVE') { void decide(item, 'APPROVE'); return; }
+    const fails = failing(item).map((c) => `• ${c.message}`).join('\n');
+    setAsk({ item, action, req: action === 'REJECT'
+      ? { title: t('adm2.raRejectTitle', { n: item.name }), description: t('adm2.raRejectDesc'), confirmLabel: t('adm2.raRejectBtn'), danger: true }
+      : { title: t('adm2.raForceTitle', { n: item.name }), description: fails, confirmLabel: t('adm2.raForce') } });
+  };
+
+  const decide = async (item: Application, action: Action, note?: string) => {
+    setAsk(null);
     setBusyId(item.id);
     try {
       const res = await adminApi.decideApplication(item.id, action, note);
       const card: string | null = res.data?.data?.cardNumber ?? null;
       setMessage(
-        action === 'APPROVE'
+        action !== 'REJECT'
           ? t('adm2.raApproved', { n: item.name, r: roleLabel(item.requestedRole) }) + (card ? t('adm2.raCard', { c: card }) : '')
           : t('adm2.raRejected', { n: item.name }),
       );
@@ -70,6 +87,7 @@ const RoleApplications: React.FC = () => {
           {t('adm2.raSub')}
         </p>
       </div>
+      <ReasonDialog request={ask?.req ?? null} busy={!!ask && busyId === ask.item.id} onCancel={() => setAsk(null)} onConfirm={(r) => ask && void decide(ask.item, ask.action, r)} />
       {message && <div className="px-4 py-3 text-sm bg-blue-50 dark:bg-blue-900/20 text-blue-800 dark:text-blue-300">{message}</div>}
       {isLoading ? (
         <div className="p-8 text-center text-gray-500"><Loader2 className="animate-spin inline" /></div>
@@ -89,22 +107,42 @@ const RoleApplications: React.FC = () => {
                 <p className="text-xs font-bold uppercase text-digitalcoop-600">{t('adm2.raApplying', { r: roleLabel(item.requestedRole) })}</p>
                 <p className="text-gray-700 dark:text-slate-300"><strong>{t('adm2.raProfile')}</strong> {item.profile}</p>
                 <p className="text-gray-700 dark:text-slate-300"><strong>{t('adm2.raExp')}</strong> {item.experience}</p>
+                {(item.checks ?? []).length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {item.checks!.map((c) => (
+                      <li key={c.code} className={`flex items-start gap-1.5 text-xs ${c.ok ? 'text-green-700 dark:text-green-400' : c.blocking ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-300'}`}>
+                        {c.ok ? <CheckCircle2 size={14} className="mt-0.5 shrink-0" /> : <AlertTriangle size={14} className="mt-0.5 shrink-0" />}
+                        <span>{c.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US')}</p>
               </div>
-              <div className="flex gap-2 shrink-0">
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {forceable(item) ? (
+                  <button
+                    disabled={busyId === item.id}
+                    onClick={() => askAction(item, 'FORCE_APPROVE')}
+                    className="px-3 py-2 bg-amber-600 text-white rounded text-xs font-bold flex items-center hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    <ShieldAlert size={14} className="mr-1" /> {t('adm2.raForce')}
+                  </button>
+                ) : (
                 <button
-                  disabled={busyId === item.id}
-                  onClick={() => decide(item, 'APPROVE')}
+                  disabled={busyId === item.id || failing(item).length > 0}
+                  onClick={() => askAction(item, 'APPROVE')}
                   className="px-3 py-2 bg-green-600 text-white rounded text-xs font-bold flex items-center hover:bg-green-700 disabled:opacity-50"
                 >
                   <CheckCircle size={14} className="mr-1" /> {t('adm2.approve')}
                 </button>
+                )}
                 <button
                   disabled={busyId === item.id}
-                  onClick={() => decide(item, 'REJECT')}
+                  onClick={() => askAction(item, 'REJECT')}
                   className="px-3 py-2 bg-red-600 text-white rounded text-xs font-bold flex items-center hover:bg-red-700 disabled:opacity-50"
                 >
-                  <XCircle size={14} className="mr-1" /> {t('adm2.reject')}
+                  <XCircle size={14} className="mr-1" /> {t('adm2.raRejectBtn')}
                 </button>
               </div>
             </li>

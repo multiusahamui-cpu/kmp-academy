@@ -101,10 +101,12 @@ export const userApi = {
 export const adminApi = {
   // Daftar tunggu calon mentor/creator (Admin/Superadmin)
   listApplications: (status = 'PENDING') => api.get('/admin/applications', { params: { status } }),
-  decideApplication: (id: string, action: 'APPROVE' | 'REJECT', note?: string) =>
+  decideApplication: (id: string, action: 'APPROVE' | 'REJECT' | 'FORCE_APPROVE', note?: string) =>
     api.post(`/admin/applications/${id}/decision`, { action, note }),
   listUsers: (tab: string, q = '', page = 1) => api.get('/admin/users', { params: { tab, q, page } }),
   issueCard: (userId: string) => api.post(`/admin/users/${userId}/card`),
+  changeUserStatus: (userId: string, action: 'SUSPEND' | 'BAN' | 'ACTIVATE', reason: string) => api.post(`/admin/users/${userId}/status`, { action, reason }),
+  userStatusHistory: (userId: string) => api.get(`/admin/users/${userId}/status-history`),
   // Penghapusan akun individual (Admin/Direktur)
   listDeletions: (status = 'PENDING') => api.get('/admin/account-deletions', { params: { status } }),
   decideDeletion: (id: string, decision: 'APPROVE' | 'REJECT', note: string) =>

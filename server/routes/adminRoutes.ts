@@ -12,6 +12,7 @@ import * as report from "../controllers/reportController";
 import * as mgmt from "../controllers/managementController";
 import * as partner from "../controllers/partnerController";
 import * as nodeTopupAdmin from "../controllers/adminNodeTopupController";
+import * as userStatus from "../controllers/userStatusController";
 import * as nodeWithdrawalAdmin from "../controllers/adminNodeWithdrawalController";
 
 const router = Router();
@@ -28,6 +29,8 @@ router.get("/users", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), ad
 router.get("/applications", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), admin.listRoleApplications);
 router.post("/applications/:id/decision", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), admin.decideRoleApplication);
 router.post("/users/:id/card", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), admin.issueUserCard);
+router.post("/users/:id/status", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), userStatus.changeUserStatus);
+router.get("/users/:id/status-history", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), userStatus.getUserStatusHistory);
 
 // Verifikasi pembayaran transfer manual (Admin Sistem)
 router.get("/payment-orders", requireRole(["ADMIN_SYSTEM"]), payAdmin.listPaymentOrders);

@@ -1,12 +1,12 @@
 import crypto from "node:crypto";
 import multer from "multer";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { kycAccessLog, kycRecords, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { deletePrivate, privateAccess, putPrivate } from "../lib/storage";
 import { PROOF_MAX_BYTES, detectProofType } from "@shared/account-deletion";
-import { KYC_IMAGE_MIMES, isDigitalcoopKycComplete, maskNik, normalizeNik, validateKycInput, validateRejectNote } from "@shared/kyc";
+import { KYC_IMAGE_MIMES, isDigitalcoopKycComplete, kycReviewChecks, maskNik, normalizeNik, validateDecisionReason, validateKycInput, validateRejectNote, type KycSource } from "@shared/kyc";
 import { decryptNik, encryptNik, kycCryptoConfigured, nikFingerprint } from "../lib/kyc-crypto";
 import { BridgeError, bridge } from "../lib/digitalcoop-bridge";
 import { notifyUser } from "../lib/cards";
@@ -145,9 +145,14 @@ export const adminList = async (req: any, res: any) => {
     const status = ["PENDING", "VERIFIED", "REJECTED"].includes(String(req.query.status)) ? String(req.query.status) : "PENDING";
     const rows = await db.select({
       id: kycRecords.id, status: kycRecords.status, source: kycRecords.source, fullName: kycRecords.fullName, nikLast4: kycRecords.nikLast4,
-      submittedAt: kycRecords.submittedAt, reviewedAt: kycRecords.reviewedAt, rejectNote: kycRecords.rejectNote, userName: users.name, userEmail: users.email, userRole: users.role,
+      submittedAt: kycRecords.submittedAt, reviewedAt: kycRecords.reviewedAt, rejectNote: kycRecords.rejectNote, reviewNote: kycRecords.reviewNote,
+      userName: users.name, userEmail: users.email, userRole: users.role, linked: sql<boolean>`${users.digitalcoopUserId} is not null`,
     }).from(kycRecords).innerJoin(users, eq(users.id, kycRecords.userId)).where(eq(kycRecords.status, status)).orderBy(desc(kycRecords.submittedAt)).limit(200);
-    successResponse(res, rows.map((r) => ({ ...r, nikMasked: `${"*".repeat(12)}${r.nikLast4}` })), "Antrean KYC");
+    successResponse(res, rows.map((r) => ({
+      ...r,
+      nikMasked: `${"*".repeat(12)}${r.nikLast4}`,
+      checks: kycReviewChecks({ accountName: r.userName, ktpName: r.fullName, linked: Boolean(r.linked), source: r.source as KycSource }),
+    })), "Antrean KYC");
   } catch (error) {
     errorResponse(res, "Gagal memuat antrean KYC", 500, error);
   }
@@ -192,6 +197,7 @@ export const adminNik = async (req: any, res: any) => {
 const decide = async (req: any, res: any, approve: boolean) => {
   try {
     let note: string | null = null;
+    let reviewNote: string | null = null;
     if (!approve) {
       const n = validateRejectNote(req.body?.note);
       if (!n.ok) return errorResponse(res, n.message, 400);
@@ -199,11 +205,23 @@ const decide = async (req: any, res: any, approve: boolean) => {
     }
     const rec = await loadRecord(req.params.id);
     if (!rec) return errorResponse(res, "Data tidak ditemukan", 404);
+    if (approve) {
+      // Pemeriksaan yang tidak lolos tidak memblokir, tetapi menyetujuinya (terima paksa) wajib disertai alasan.
+      const [owner] = await db.select({ name: users.name, dc: users.digitalcoopUserId }).from(users).where(eq(users.id, rec.userId)).limit(1);
+      const failed = kycReviewChecks({ accountName: owner?.name ?? "", ktpName: rec.fullName, linked: Boolean(owner?.dc), source: rec.source as KycSource })
+        .filter((c) => !c.ok && c.code !== "LINK");
+      const given = String(req.body?.note ?? "").trim();
+      if (failed.length || given) {
+        const r = validateDecisionReason(given);
+        if (!r.ok) return errorResponse(res, `${failed.map((c) => c.message).join(" ")} Untuk tetap menyetujui, isi alasan (10-500 karakter).`, 400);
+        reviewNote = r.value;
+      }
+    }
     const out = await db.transaction(async (tx) => {
-      const [done] = await tx.update(kycRecords).set({ status: approve ? "VERIFIED" : "REJECTED", rejectNote: note, reviewedAt: new Date(), reviewedBy: req.user.id })
+      const [done] = await tx.update(kycRecords).set({ status: approve ? "VERIFIED" : "REJECTED", rejectNote: note, reviewNote, reviewedAt: new Date(), reviewedBy: req.user.id })
         .where(and(eq(kycRecords.id, rec.id), eq(kycRecords.status, "PENDING"))).returning({ userId: kycRecords.userId });
       if (!done) return false;
-      await notifyUser(tx, done.userId, approve ? "Identitas terverifikasi" : "KYC ditolak", approve ? "Verifikasi identitas Anda disetujui." : `Pengajuan KYC ditolak: ${note}. Silakan kirim ulang.`, "AKUN");
+      await notifyUser(tx, done.userId, approve ? "Identitas terverifikasi" : "KYC ditolak", approve ? "Verifikasi identitas Anda disetujui." : `Pengajuan KYC ditolak: ${note}. Lengkapi atau perbaiki data, lalu kirim ulang dari menu Profil.`, "AKUN");
       return true;
     });
     if (!out) return errorResponse(res, "Pengajuan ini sudah diputuskan.", 409);

@@ -3,6 +3,7 @@ import { adminApi } from '../../services/api';
 import { useProfile } from '../../services/profile';
 import { useI18n } from '../../i18n';
 import RoleApplications from './RoleApplications';
+import ReasonDialog, { type ReasonRequest } from '../../components/ReasonDialog';
 import { Search, Shield, User as UserIcon, Star, GraduationCap, Plus, Loader2 } from 'lucide-react';
 
 type Tab = 'INTERNAL' | 'MENTOR' | 'CREATOR' | 'STUDENT' | 'DAFTAR_TUNGGU';
@@ -17,6 +18,7 @@ interface Row {
   avatar: string | null;
   cardNumber: string | null;
   linked: boolean;
+  statusReason: string | null;
   joinedAt: string | null;
   enrolledCount: number;
 }
@@ -30,6 +32,9 @@ interface Page {
 
 const KNOWN_STATUS = ['ACTIVE', 'SUSPENDED', 'BANNED', 'ARCHIVED'];
 const CARD_ISSUERS = ['SUPERADMIN', 'ADMIN_SYSTEM']; // yang boleh menerbitkan kartu manual
+const STATUS_ACTORS = ['SUPERADMIN', 'ADMIN_SYSTEM']; // yang boleh suspend/blokir/aktifkan
+type StatusAction = 'SUSPEND' | 'BAN' | 'ACTIVATE';
+interface StatusEvent { id: string; fromStatus: string; toStatus: string; reason: string; createdAt: string; actorName: string | null }
 
 const errText = (err: unknown, fallback: string): string =>
   (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
@@ -48,6 +53,9 @@ const UserManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ user: Row; action: StatusAction; req: ReasonRequest } | null>(null);
+  const [history, setHistory] = useState<{ user: Row; rows: StatusEvent[] } | null>(null);
+  const canChangeStatus = !!profile && STATUS_ACTORS.includes(profile.role);
 
   // Pencarian ditunda 300 ms agar tidak memanggil server pada setiap ketikan.
   useEffect(() => {
@@ -95,12 +103,70 @@ const UserManagement: React.FC = () => {
     }
   };
 
+  // Aksi status hanya untuk akun yang boleh ditindak peran ini (Superadmin tidak pernah; staf hanya oleh Superadmin).
+  const canActOn = (u: Row) => canChangeStatus && u.id !== profile?.id && u.role !== 'SUPERADMIN'
+    && (!['ADMIN_SYSTEM', 'DIRECTOR'].includes(u.role) || profile?.role === 'SUPERADMIN');
+
+  const askStatus = (user: Row, action: StatusAction) => {
+    const key = action === 'SUSPEND' ? 'Suspend' : action === 'BAN' ? 'Ban' : 'Activate';
+    setPending({ user, action, req: {
+      title: t(`adm4.um${key}Title`, { n: user.name }),
+      description: t(`adm4.um${key}Desc`),
+      confirmLabel: t(`adm4.um${key}`),
+      danger: action !== 'ACTIVATE',
+    } });
+  };
+
+  const confirmStatus = async (reason: string) => {
+    if (!pending) return;
+    setBusyId(pending.user.id);
+    setMessage(null);
+    try {
+      const res = await adminApi.changeUserStatus(pending.user.id, pending.action, reason);
+      setMessage({ ok: true, text: res.data?.message ?? t('adm4.umStatusOk') });
+      setPending(null);
+      await load();
+    } catch (err) {
+      setMessage({ ok: false, text: errText(err, t('adm4.umStatusFail')) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openHistory = async (user: Row) => {
+    try {
+      const res = await adminApi.userStatusHistory(user.id);
+      setHistory({ user, rows: res.data?.data ?? [] });
+    } catch (err) {
+      setMessage({ ok: false, text: errText(err, t('adm4.umStatusFail')) });
+    }
+  };
+
   const pages = Math.max(1, Math.ceil(data.total / data.size));
   const from = data.total === 0 ? 0 : (data.page - 1) * data.size + 1;
   const to = Math.min(data.page * data.size, data.total);
 
   return (
     <div>
+      <ReasonDialog request={pending?.req ?? null} busy={!!pending && busyId === pending.user.id} onCancel={() => setPending(null)} onConfirm={(r) => void confirmStatus(r)} />
+      {history && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" onClick={() => setHistory(null)}>
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('adm4.umHistTitle', { n: history.user.name })}</h3>
+            <ul className="mt-4 max-h-80 space-y-3 overflow-y-auto">
+              {history.rows.length === 0 && <li className="text-sm text-gray-500">{t('adm4.umHistNone')}</li>}
+              {history.rows.map((e) => (
+                <li key={e.id} className="rounded-xl border p-3 text-sm dark:border-slate-700">
+                  <p className="font-semibold">{e.fromStatus} → {e.toStatus}</p>
+                  <p className="mt-1 text-gray-700 dark:text-slate-300">{e.reason}</p>
+                  <p className="mt-1 text-xs text-gray-400">{new Date(e.createdAt).toLocaleString('id-ID')}{e.actorName ? ` · ${e.actorName}` : ''}</p>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 text-right"><button type="button" onClick={() => setHistory(null)} className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700">{t('adm.close')}</button></div>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
         <div>
            <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{t('adm4.umTitle')}</h2>
@@ -227,8 +293,23 @@ const UserManagement: React.FC = () => {
                     <span className={`text-sm font-bold ${user.status === 'ACTIVE' ? 'text-green-600' : 'text-red-500'}`}>
                       {KNOWN_STATUS.includes(user.status) ? t(`adm4.um${user.status}`) : user.status}
                     </span>
+                    {user.status !== 'ACTIVE' && user.statusReason && (
+                      <button type="button" onClick={() => void openHistory(user)} className="block max-w-[220px] truncate text-left text-xs text-gray-500 underline decoration-dotted dark:text-slate-400" title={user.statusReason}>
+                        {user.statusReason}
+                      </button>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                    {canActOn(user) && user.status === 'ACTIVE' && (
+                      <button onClick={() => askStatus(user, 'SUSPEND')} disabled={busyId === user.id} className="px-3 py-1 text-xs rounded border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 disabled:opacity-50">{t('adm4.umSuspend')}</button>
+                    )}
+                    {canActOn(user) && (user.status === 'ACTIVE' || user.status === 'SUSPENDED') && (
+                      <button onClick={() => askStatus(user, 'BAN')} disabled={busyId === user.id} className="px-3 py-1 text-xs rounded border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 disabled:opacity-50">{t('adm4.umBan')}</button>
+                    )}
+                    {canActOn(user) && user.status === 'SUSPENDED' && (
+                      <button onClick={() => askStatus(user, 'ACTIVATE')} disabled={busyId === user.id} className="px-3 py-1 text-xs rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">{t('adm4.umActivate')}</button>
+                    )}
                     {canIssueCard && !user.cardNumber && user.role !== 'STUDENT' && user.status === 'ACTIVE' && (
                       <button
                         onClick={() => issueCard(user)}
@@ -238,6 +319,7 @@ const UserManagement: React.FC = () => {
                         {busyId === user.id ? t('adm4.umBusy') : t('adm4.umIssue')}
                       </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -14,6 +14,7 @@ import { percentOf, settlePairingDay } from "@shared/node-program";
  */
 
 const rowsOf = (result: any): any[] => (Array.isArray(result) ? result : result?.rows ?? []);
+// Catatan: kolom timestamp tanpa zona diisi Drizzle dalam jam UTC; tanggal bisnis dihitung dalam WIB.
 const PAIRING_LOCK_KEY = "academy_node.pairing";
 /** Batas hari yang ditutup per sekali jalan, agar satu job tidak berjalan terlalu lama. */
 const MAX_DAYS_PER_RUN = 31;
@@ -121,7 +122,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
     with recursive lots_d as (
       select l.user_id, l.issued_nodes as n from academy_node.node_lots l
       join academy_node.binary_tree t on t.user_id = l.user_id
-      where l.activated_at::date = ${day}::date
+      where ((l.activated_at at time zone 'UTC') at time zone 'Asia/Jakarta')::date = ${day}::date
     ), walk as (
       select user_id as child, n from lots_d
       union all
@@ -145,7 +146,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
       coalesce(sum(b.amount) filter (where b.kind = 'SPONSOR'), 0)::bigint as sponsor,
       coalesce(sum(b.amount) filter (where b.kind = 'LEVEL'), 0)::bigint as level
     from academy_node.bonus_ledger b join academy_node.node_lots l on l.id = b.source_id
-    where b.source_type = 'NODE_LOT' and l.activated_at::date = ${day}::date group by b.user_id`));
+    where b.source_type = 'NODE_LOT' and ((l.activated_at at time zone 'UTC') at time zone 'Asia/Jakarta')::date = ${day}::date group by b.user_id`));
 
   const members = new Map<string, { newLeft: number; newRight: number; carryLeft: number; carryRight: number; sponsor: number; level: number }>();
   const get = (id: string) => members.get(id) ?? members.set(id, { newLeft: 0, newRight: 0, carryLeft: 0, carryRight: 0, sponsor: 0, level: 0 }).get(id)!;
@@ -158,7 +159,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
   if (ids.length) {
     const active = rowsOf(await tx.execute(sql`
       select user_id, coalesce(sum(active_nodes), 0)::int as n from academy_node.node_lots
-      where status = 'ACTIVE' and activated_at::date <= ${day}::date
+      where status = 'ACTIVE' and ((activated_at at time zone 'UTC') at time zone 'Asia/Jakarta')::date <= ${day}::date
         and user_id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
       group by user_id`));
     for (const a of active) activeByUser.set(a.user_id, Number(a.n));
@@ -206,7 +207,7 @@ export const runDailyPairing = async (): Promise<number> => {
   const [range] = rowsOf(await db.execute(sql`
     select
       coalesce((select max(business_date) + 1 from academy_node.pairing_runs),
-               (select min(activated_at)::date from academy_node.node_lots)) as start_day,
+               (select min((activated_at at time zone 'UTC') at time zone 'Asia/Jakarta')::date from academy_node.node_lots)) as start_day,
       ((now() at time zone 'Asia/Jakarta')::date - 1) as last_day`));
   if (!range?.start_day) return 0;
   const toIso = (d: any) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(d).slice(0, 10));

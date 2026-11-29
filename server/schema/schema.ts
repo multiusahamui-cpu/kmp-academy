@@ -629,6 +629,19 @@ export const partnerSanctions = academySchema.table("partner_sanctions", {
   userIdx: index("partner_sanctions_user_idx").on(t.userId, t.createdAt),
 }));
 
+// Riwayat perubahan status akun (Suspend / Blokir tetap / Aktifkan kembali) beserta alasannya.
+export const userStatusEvents = academySchema.table("user_status_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  fromStatus: varchar("from_status", { length: 12 }).notNull(),
+  toStatus: varchar("to_status", { length: 12 }).notNull(),
+  reason: text("reason").notNull(),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => ({
+  userIdx: index("user_status_events_user_idx").on(t.userId, t.createdAt),
+}));
+
 // Dokumen hukum berversi. Versi berlaku = versi PUBLISHED tertinggi per jenis. Draf awal dibuat dari kode.
 export const legalDocuments = academySchema.table("legal_documents", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -760,6 +773,8 @@ export const kycRecords = academySchema.table("kyc_records", {
   selfieKey: text("selfie_key").notNull(),
   selfieMime: varchar("selfie_mime", { length: 40 }).notNull(),
   rejectNote: text("reject_note"),
+  // Alasan Admin saat menyetujui meski ada pemeriksaan yang tidak lolos (terima paksa).
+  reviewNote: text("review_note"),
   submittedAt: timestamp("submitted_at").defaultNow().notNull(),
   reviewedAt: timestamp("reviewed_at"),
   reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),

@@ -1,5 +1,6 @@
 
 import { successResponse, errorResponse } from "../utils/response";
+import { latestStatusReason } from "./userStatusController";
 import { db } from "../db";
 import { users } from "../schema/schema";
 import { eq } from "drizzle-orm";
@@ -110,7 +111,10 @@ export const login = async (req: any, res: any) => {
     }
 
     if (user.status !== 'ACTIVE') {
-       return errorResponse(res, user.status === "ARCHIVED" ? "Akun ini telah ditutup." : "Akun dibekukan atau diblokir. Hubungi Admin.", 403);
+       if (user.status === "ARCHIVED") return errorResponse(res, "Akun ini telah ditutup.", 403);
+       const why = await latestStatusReason(user.id);
+       const head = user.status === "BANNED" ? "Akun Anda diblokir tetap." : "Akun Anda dibekukan sementara.";
+       return errorResponse(res, `${head}${why ? ` Alasan: ${why}.` : ""} Hubungi Admin.`, 403);
     }
 
     // Mode maintenance: hanya Superadmin yang boleh masuk.

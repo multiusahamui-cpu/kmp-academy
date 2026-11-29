@@ -232,6 +232,13 @@
       "when": 1795976261912,
       "tag": "0032_node_bonus_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795978862538,
+      "tag": "0033_user_status_and_kyc_review",
+      "breakpoints": true
     }
   ]
 }
