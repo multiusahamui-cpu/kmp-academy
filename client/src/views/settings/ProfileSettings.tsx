@@ -25,6 +25,7 @@ import DeleteAccountPanel from "../../components/DeleteAccountPanel";
 import EmailChangeForm from "../../components/EmailChangeForm";
 import NotificationSettings from "../../components/NotificationSettings";
 import ProfileForm from "../../components/ProfileForm";
+import ReferralCard from "../../components/ReferralCard";
 
 interface ProfileSettingsProps {
   currentRole: UserRole;
@@ -175,7 +176,12 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
               <DeleteAccountPanel />
             </div>
           )}
-          {activeTab === "profile" && <ProfileForm />}
+          {activeTab === "profile" && (
+            <div className="space-y-8">
+              <ProfileForm />
+              <ReferralCard />
+            </div>
+          )}
           {activeTab === "notifications" && <NotificationSettings role={currentRole} />}
 
           {activeTab === "kyc" && (

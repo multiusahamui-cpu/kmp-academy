@@ -9,7 +9,7 @@ import { resolveSponsor } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
-import { DIGITALCOOP_URL, bridge, BridgeError } from "../lib/digitalcoop-bridge";
+import { referralLinkOf, bridge, BridgeError } from "../lib/digitalcoop-bridge";
 
 const quoteSchema = z.object({ nodeCount: z.number().int().min(1).max(100_000) });
 const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12), referralCode: z.string().trim().max(24).optional() });
@@ -211,11 +211,12 @@ export const getMySponsor = async (req: any, res: any) => {
     // Link referral menunjuk ke pendaftaran digitalcoop.id: perujuk tercatat di sana lalu dibaca Academy sebagai sponsor.
     // Hanya untuk anggota yang sudah punya posisi di matriks (sponsor yang sah).
     let referralLink: string | null = null;
+    let dcCode: string | null = null;
     const [u] = await db.select({ dc: users.digitalcoopUserId }).from(users).where(eq(users.id, req.user.id)).limit(1);
     if (mine && u?.dc) {
       try {
         const kode = (await bridge.status(u.dc)).kodeReferral;
-        if (kode) referralLink = `${DIGITALCOOP_URL}/register?ref=${encodeURIComponent(kode)}`;
+        if (kode) { dcCode = kode; referralLink = referralLinkOf(kode); }
       } catch (e: any) { console.warn(`[node-sponsor] kode referral digitalcoop.id tidak terbaca: ${e?.message}`); }
     }
     successResponse(res, {
@@ -223,7 +224,7 @@ export const getMySponsor = async (req: any, res: any) => {
       required: r.status === "REQUIRED",
       sponsorName: r.status === "SET" ? r.sponsorName : null,
       source: r.status === "SET" ? r.source : null,
-      myReferralCode: mine?.referralCode ?? null,
+      myReferralCode: mine ? (dcCode ?? mine.referralCode) : null,
     }, "Sponsor Program Node");
   } catch (error) { errorResponse(res, "Gagal memuat sponsor", 500, error); }
 };

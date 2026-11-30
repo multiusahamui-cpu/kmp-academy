@@ -1,0 +1,1 @@
+ALTER TABLE "academy"."users" ADD COLUMN "digitalcoop_referral_code" varchar(32);

@@ -6,7 +6,7 @@ import { forgotPassword, resetPassword } from "../controllers/passwordResetContr
 import { emailChangeLimiter, forgotLimiter, resetLimiter, loginLimiter, passwordLimiter, registerLimiter, uploadLimiter } from "../lib/security";
 import { getMyDeletion, requestDeletion, cancelDeletion } from "../controllers/accountDeletionController";
 import { requestEmailChange, confirmEmailChange } from "../controllers/emailChangeController";
-import { getOnboarding, ssoDigitalcoop, submitOnboarding } from "../controllers/digitalcoopController";
+import { getMyReferral, getOnboarding, ssoDigitalcoop, submitOnboarding } from "../controllers/digitalcoopController";
 
 const router = Router();
 
@@ -33,6 +33,7 @@ router.post("/account-deletion", authenticateToken, passwordLimiter, requestDele
 router.delete("/account-deletion", authenticateToken, cancelDeletion);
 
 router.get("/me", authenticateToken, getProfile);
+router.get("/referral", authenticateToken, getMyReferral);
 router.put("/profile", authenticateToken, updateProfile);
 router.post("/profile/avatar", authenticateToken, uploadLimiter, avatarUploadMiddleware, uploadAvatar);
 router.delete("/profile/avatar", authenticateToken, uploadLimiter, deleteAvatar);

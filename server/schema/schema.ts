@@ -80,6 +80,8 @@ export const users = academySchema.table("users", {
   // Tautan ke digitalcoop.id (diisi jembatan Fase C/D). Terisi = anggota resmi.
   digitalcoopUserId: varchar("digitalcoop_user_id", { length: 64 }).unique(),
   memberNumber: varchar("member_number", { length: 32 }),
+  /** Kode referral pribadi anggota di digitalcoop.id (disinkron dari bridge; dipakai calon downline sebagai kode upline). */
+  digitalcoopReferralCode: varchar("digitalcoop_referral_code", { length: 32 }),
   kycStatus: varchar("kyc_status", { length: 20 }),
   wilayah: varchar("wilayah", { length: 100 }),
   consentAt: timestamp("consent_at"),

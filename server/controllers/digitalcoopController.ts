@@ -20,6 +20,7 @@ import {
   aturanMasuk,
   bridge,
   patchSinkron,
+  referralLinkOf,
   type ProfilDigitalcoop,
 } from "../lib/digitalcoop-bridge";
 
@@ -178,5 +179,31 @@ export const cekAkunTertaut = async (user: typeof users.$inferSelect): Promise<{
     if (err instanceof BridgeError && err.status === 404) return { ok: false, message: "Akun digitalcoop.id tertaut tidak ditemukan. Hubungi Admin." };
     console.warn("[digitalcoop] status tidak dapat dicek saat login; login diizinkan", err instanceof Error ? err.message : err);
     return { ok: true };
+  }
+};
+
+/**
+ * GET /api/auth/referral — kode & link referral anggota, diambil dari digitalcoop.id (sumber kebenaran).
+ * Kode = kode promosi yang dipakai orang lain sebagai upline saat mendaftar; link = /register?ref=<kode> di digitalcoop.id.
+ * Bridge gagal → pakai salinan terakhir yang tersimpan.
+ */
+export const getMyReferral = async (req: any, res: any) => {
+  try {
+    const [u] = await db.select({ dc: users.digitalcoopUserId, code: users.digitalcoopReferralCode }).from(users).where(eq(users.id, req.user.id)).limit(1);
+    if (!u?.dc) return successResponse(res, { linked: false, code: null, link: null }, "Akun belum tertaut ke digitalcoop.id");
+    let code = u.code ?? null;
+    try {
+      const fresh = (await bridge.status(u.dc)).kodeReferral;
+      if (fresh !== undefined) {
+        const next = fresh ? fresh.trim().slice(0, 32) : null;
+        if (next !== code) await db.update(users).set({ digitalcoopReferralCode: next }).where(eq(users.id, req.user.id));
+        code = next;
+      }
+    } catch (e: any) {
+      console.warn(`[referral] kode referral digitalcoop.id tidak terbaca: ${e?.message}`);
+    }
+    successResponse(res, { linked: true, code, link: code ? referralLinkOf(code) : null }, "Referral anggota");
+  } catch (error) {
+    errorResponse(res, "Gagal memuat kode referral", 500, error);
   }
 };

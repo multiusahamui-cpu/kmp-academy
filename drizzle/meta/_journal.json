@@ -253,6 +253,13 @@
       "when": 1796010366199,
       "tag": "0035_node_payout_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796043522158,
+      "tag": "0036_digitalcoop_referral_code",
+      "breakpoints": true
     }
   ]
 }

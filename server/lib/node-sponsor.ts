@@ -8,7 +8,7 @@ import { ensureNodeAccount } from "./node-bonus";
  * Sponsor Program Node.
  * 1) Riwayat pendaftaran digitalcoop.id: perujuk anggota (users.referred_by di digitalcoop.id), bila perujuk
  *    itu punya akun Academy.
- * 2) Bila riwayat kosong: kode referral Program Node yang diminta saat pembelian node pertama.
+ * 2) Bila riwayat kosong: kode referral (kode digitalcoop.id anggota, atau kode Program Node lama) yang diminta saat pembelian node pertama.
  * Sponsor ditetapkan sekali, sebelum anggota punya posisi di matriks; sesudahnya tidak berubah.
  */
 export type SponsorState =
@@ -56,7 +56,9 @@ export const resolveSponsor = async (userId: string, referralCode: string | null
   if (!sponsorUserId) {
     const code = normalizeReferralCode(referralCode);
     if (!code) return { status: "REQUIRED" };
-    const [owner] = await db.select({ userId: nodeAccounts.userId }).from(nodeAccounts).where(eq(nodeAccounts.referralCode, code)).limit(1);
+    // Kode referral digitalcoop.id (utama) atau kode Program Node lama (KMP...).
+    const [dcOwner] = await db.select({ userId: users.id }).from(users).where(sql`upper(${users.digitalcoopReferralCode}) = ${code}`).limit(1);
+    const owner = dcOwner ?? (await db.select({ userId: nodeAccounts.userId }).from(nodeAccounts).where(eq(nodeAccounts.referralCode, code)).limit(1))[0];
     if (!owner) return { status: "INVALID", message: "Kode referral tidak ditemukan." };
     if (owner.userId === userId) return { status: "INVALID", message: "Kode referral milik Anda sendiri tidak dapat dipakai." };
     // Sponsor wajib sudah punya posisi di matriks, agar penempatan berada di jaringannya.

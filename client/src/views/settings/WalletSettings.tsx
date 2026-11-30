@@ -6,6 +6,7 @@ import { Plus, Trash2, RefreshCw, Eye, EyeOff, Landmark, History, ArrowDownLeft,
 import { userApi } from '../../services/api';
 import TopUpModal from '../../components/TopUpModal';
 import MyOrdersCard from '../../components/MyOrdersCard';
+import ReferralCard from '../../components/ReferralCard';
 import { useT } from '../../i18n';
 
 interface WalletSettingsProps {
@@ -135,6 +136,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
       <div className="grid md:grid-cols-3 gap-8">
          {/* LEFT COLUMN: Balance & Methods */}
          <div className="md:col-span-1 space-y-6">
+            <ReferralCard compact />
             
             {/* Balance Card */}
             <div className="bg-gradient-to-br from-digitalcoop-900 to-digitalcoop-700 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden group">

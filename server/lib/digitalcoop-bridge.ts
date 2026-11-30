@@ -122,9 +122,14 @@ export const aturanMasuk = (role: string | string[], p: ProfilDigitalcoop): { ok
   return { ok: true };
 };
 
+/** Link pendaftaran digitalcoop.id yang membawa kode referral anggota. */
+export const referralLinkOf = (kode: string): string => `${DIGITALCOOP_URL}/register?ref=${encodeURIComponent(kode)}`;
+
 /** Kolom profil yang disegarkan dari digitalcoop.id setiap masuk. */
 export const patchSinkron = (p: ProfilDigitalcoop, now: Date) => ({
   memberNumber: p.nomorAnggota,
+  // Kode referral hanya ditimpa bila bridge mengirimnya (bridge lama tanpa field ini tidak menghapus kode tersimpan).
+  ...(p.kodeReferral !== undefined ? { digitalcoopReferralCode: p.kodeReferral ? p.kodeReferral.trim().slice(0, 32) : null } : {}),
   kycStatus: p.kycStatus?.slice(0, 20) ?? null,
   wilayah: p.wilayah,
   lastSyncedAt: now,

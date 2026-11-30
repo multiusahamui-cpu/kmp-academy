@@ -41,6 +41,7 @@ export const authApi = {
   forgotPassword: (data: { email: string }) => api.post('/auth/password/forgot', data),
   resetPassword: (data: { email: string; code: string; newPassword: string; confirmPassword: string }) => api.post('/auth/password/reset', data),
   getProfile: () => api.get('/auth/me'),
+  getReferral: () => api.get('/auth/referral'),
   updateProfile: (data: { name?: string; bio?: string; phone?: string }) => api.put('/auth/profile', data),
   uploadAvatar: (file: File) => {
     const form = new FormData();
