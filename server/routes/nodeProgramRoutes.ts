@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
-import { createNodeTopup, getMyNodeSummary, getMyBonusWallet, listMyNodeTopups, previewNodeTopup, claimBonusToWallet, getMySponsor, getMyNetwork, getMyToday, setPayoutMode } from "../controllers/nodeProgramController";
+import { createNodeTopup, getMyNodeSummary, getMyBonusWallet, listMyNodeTopups, previewNodeTopup, claimBonusToWallet, getMySponsor, getMyNetwork, getMyToday } from "../controllers/nodeProgramController";
 
 const router = Router();
 router.use(authenticateToken);
@@ -13,6 +13,5 @@ router.post("/topups/preview", previewNodeTopup);
 router.post("/topups", createNodeTopup);
 router.get("/withdrawals", getMyBonusWallet);
 router.post("/withdrawals", claimBonusToWallet);
-router.put("/payout-mode", setPayoutMode);
 
 export default router;

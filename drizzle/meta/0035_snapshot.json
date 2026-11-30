@@ -1,5 +1,5 @@
 {
-  "id": "a1105bd7-2524-4bea-ba48-5e4e8174b658",
+  "id": "b8b225a2-0c05-4dc8-80d8-b470e7b0871a",
   "prevId": "27467859-fc4b-473d-9729-88882c280368",
   "version": "7",
   "dialect": "postgresql",
@@ -3377,13 +3377,6 @@
           "notNull": true,
           "default": "'ACTIVE'"
         },
-        "payout_mode": {
-          "name": "payout_mode",
-          "type": "varchar(6)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'MANUAL'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -4710,6 +4703,59 @@
           "value": "\"academy_node\".\"rule_versions\".\"max_levels\" >= 0 and \"academy_node\".\"rule_versions\".\"daily_point_multiplier\" > 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "academy_node.settings": {
+      "name": "settings",
+      "schema": "academy_node",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "varchar(40)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "settings_updated_by_users_id_fk": {
+          "name": "settings_updated_by_users_id_fk",
+          "tableFrom": "settings",
+          "tableTo": "users",
+          "schemaTo": "academy",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "academy_node.topup_orders": {

@@ -3,6 +3,24 @@ import { z } from "zod";
 import { db } from "../db";
 import { nodeRuleVersions } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
+import { PAYOUT_MODES, getPayoutSetting, setPayoutModeSetting, type PayoutMode } from "../lib/node-claims";
+
+/** Cara pencairan Bonus Node yang berlaku untuk semua anggota. */
+export const getNodePayoutSetting = async (_req: any, res: any) => {
+  try { successResponse(res, await getPayoutSetting(), "Cara pencairan Bonus Node"); }
+  catch (error) { errorResponse(res, "Gagal memuat cara pencairan", 500, error); }
+};
+
+export const updateNodePayoutSetting = async (req: any, res: any) => {
+  try {
+    const mode = String(req.body?.mode ?? "");
+    if (!(PAYOUT_MODES as readonly string[]).includes(mode)) return errorResponse(res, "Pilihan tidak valid.", 400);
+    await setPayoutModeSetting(mode as PayoutMode, req.user.id);
+    successResponse(res, await getPayoutSetting(), mode === "AUTO"
+      ? "Pencairan Bonus Node kini otomatis oleh sistem setiap EOD antara pukul 00.01–00.30 WIB."
+      : "Pencairan Bonus Node kini manual oleh anggota.");
+  } catch (error) { errorResponse(res, "Gagal menyimpan cara pencairan", 500, error); }
+};
 
 // Validasi mengikuti check constraint tabel academy_node.rule_versions.
 const ruleSchema = z.object({

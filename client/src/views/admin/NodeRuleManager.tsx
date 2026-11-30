@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Coins, CheckCircle2, Plus, ShieldCheck } from "lucide-react";
-import { nodeProgramApi, type NodeRuleVersion, type NodeRuleInput } from "../../services/nodeProgram";
+import { Coins, CheckCircle2, Plus, ShieldCheck, CalendarClock, Hand } from "lucide-react";
+import { nodeProgramApi, type NodeRuleVersion, type NodeRuleInput, type PayoutMode } from "../../services/nodeProgram";
 import { Card, StateBox, useAsync, rupiah, dateTimeId } from "../../components/ReportBits";
 import { toast } from "../../services/toast";
 import { useI18n } from "../../i18n";
@@ -117,6 +117,8 @@ export default function NodeRuleManager() {
         </div>
       </Card>
 
+      <PayoutSettingCard />
+
       <Card title={t('adm5.nrHistory')}>
         <StateBox loading={loading} error={error} onRetry={reload} rows={3}>
           {rules.length === 0 ? (
@@ -150,6 +152,41 @@ export default function NodeRuleManager() {
     </div>
   );
 }
+
+/** Cara pencairan Bonus Node untuk semua anggota (anggota tidak lagi memilih sendiri). */
+const PayoutSettingCard: React.FC = () => {
+  const { t } = useI18n();
+  const { data, loading, error, reload } = useAsync<{ mode: PayoutMode; updatedAt: string | null }>(async () => (await nodeProgramApi.superPayoutSetting()).data.data, []);
+  const [saving, setSaving] = useState(false);
+  const choose = async (mode: PayoutMode) => {
+    if (!data || data.mode === mode) return;
+    if (!window.confirm(t(mode === "AUTO" ? 'adm5.nrPayConfirmAuto' : 'adm5.nrPayConfirmManual'))) return;
+    setSaving(true);
+    try { const r = await nodeProgramApi.superSetPayoutSetting(mode); toast.success(r.data.message); await reload(); }
+    catch (e: any) { toast.error(e?.response?.data?.message ?? t('adm5.nrPayFail')); }
+    finally { setSaving(false); }
+  };
+  const opt = (mode: PayoutMode, icon: React.ReactNode, title: string, desc: string) => {
+    const on = data?.mode === mode;
+    return (
+      <button type="button" role="radio" aria-checked={on} disabled={saving} onClick={() => void choose(mode)}
+        className={`rounded-xl border-2 p-4 text-left transition ${on ? "border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20" : "border-gray-200 hover:border-digitalcoop-300 dark:border-slate-700"}`}>
+        <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white">{icon} {t(title)} {on && <CheckCircle2 size={16} className="text-digitalcoop-600" />}</p>
+        <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">{t(desc)}</p>
+      </button>
+    );
+  };
+  return (
+    <Card title={t('adm5.nrPayTitle')} right={data?.updatedAt && <span className="text-xs text-gray-400">{t('adm5.nrPayUpdated', { d: dateTimeId(data.updatedAt) })}</span>}>
+      <StateBox loading={loading} error={error} onRetry={reload} rows={2}>
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
+          {opt("AUTO", <CalendarClock size={18} />, 'adm5.nrPayAuto', 'adm5.nrPayAutoDesc')}
+          {opt("MANUAL", <Hand size={18} />, 'adm5.nrPayManual', 'adm5.nrPayManualDesc')}
+        </div>
+      </StateBox>
+    </Card>
+  );
+};
 
 const Metric: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="rounded-xl bg-digitalcoop-50/60 p-4 dark:bg-slate-800/60">

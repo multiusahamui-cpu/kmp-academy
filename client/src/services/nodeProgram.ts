@@ -131,7 +131,6 @@ export const nodeProgramApi = {
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
   createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode ? { referralCode } : {}) }),
   mySponsor: () => api.get("/node-program/sponsor"),
-  setPayoutMode: (mode: PayoutMode) => api.put("/node-program/payout-mode", { mode }),
   myNetwork: (root?: string, depth = 3) => api.get("/node-program/network", { params: { ...(root ? { root } : {}), depth } }),
   myToday: () => api.get("/node-program/today"),
   myWithdrawals: () => api.get("/node-program/withdrawals"),
@@ -145,6 +144,8 @@ export const nodeProgramApi = {
   superListRules: () => api.get("/superadmin/node-rules"),
   superCreateRule: (data: NodeRuleInput) => api.post("/superadmin/node-rules", data),
   superActivateRule: (id: string) => api.post(`/superadmin/node-rules/${id}/activate`),
+  superPayoutSetting: () => api.get("/superadmin/node-payout-setting"),
+  superSetPayoutSetting: (mode: PayoutMode) => api.put("/superadmin/node-payout-setting", { mode }),
   superTreeOverview: () => api.get("/superadmin/node-tree"),
   superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),
 };

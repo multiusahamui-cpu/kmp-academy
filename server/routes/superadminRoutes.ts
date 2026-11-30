@@ -19,6 +19,8 @@ router.put("/config/:key", updateSystemConfig);
 router.get("/node-rules", nodeRule.listNodeRules);
 router.post("/node-rules", nodeRule.createNodeRule);
 router.post("/node-rules/:id/activate", nodeRule.activateNodeRule);
+router.get("/node-payout-setting", nodeRule.getNodePayoutSetting);
+router.put("/node-payout-setting", nodeRule.updateNodePayoutSetting);
 
 // Matriks binary Program Node: root ditetapkan sekali dan permanen
 router.get("/node-tree", nodeTree.getNodeTreeOverview);

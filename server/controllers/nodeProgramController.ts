@@ -4,9 +4,9 @@ import { db } from "../db";
 import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
-import { creditUserPendingLots, ensureNodeAccount } from "../lib/node-bonus";
+import { creditUserPendingLots } from "../lib/node-bonus";
 import { resolveSponsor } from "../lib/node-sponsor";
-import { PAYOUT_MODES, claimBonus, getPayoutMode } from "../lib/node-claims";
+import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
 import { DIGITALCOOP_URL, bridge, BridgeError } from "../lib/digitalcoop-bridge";
@@ -109,6 +109,8 @@ export const createNodeTopup = async (req: any, res: any) => {
   try {
     const parsed = buySchema.safeParse(req.body);
     if (!parsed.success) return errorResponse(res, "Jumlah node (1-100.000) dan PIN transaksi wajib diisi.", 400);
+    const eodBlock = await eodPurchaseBlock();
+    if (eodBlock) return errorResponse(res, eodBlock, 423);
     const { rule, active } = await currentRule();
     if (!rule || !active) return errorResponse(res, "Program Node belum aktif. Hubungi admin.", 503);
     const quote = topupQuote(parsed.data.nodeCount, rule.nodePrice);
@@ -172,7 +174,7 @@ export const getMyBonusWallet = async (req: any, res: any) => {
         businessDate: nodeBonusClaims.businessDate, failReason: nodeBonusClaims.failReason, createdAt: nodeBonusClaims.createdAt })
         .from(nodeBonusClaims).where(eq(nodeBonusClaims.userId, userId)).orderBy(desc(nodeBonusClaims.createdAt)).limit(30),
       db.select({ walletBalance: users.walletBalance, dc: users.digitalcoopUserId }).from(users).where(eq(users.id, userId)).limit(1),
-      getPayoutMode(userId),
+      getPayoutMode(),
       loadTodaySummary(userId).catch(() => null),
     ]);
     successResponse(res, {
@@ -185,29 +187,13 @@ export const getMyBonusWallet = async (req: any, res: any) => {
   }
 };
 
-/** Pilihan cara pencairan: AUTO (posting EOD) atau MANUAL (ditahan, dicairkan sendiri). */
-export const setPayoutMode = async (req: any, res: any) => {
-  try {
-    const mode = String(req.body?.mode ?? "");
-    if (!(PAYOUT_MODES as readonly string[]).includes(mode)) return errorResponse(res, "Pilihan tidak valid.", 400);
-    await db.transaction(async (tx) => {
-      await ensureNodeAccount(tx, req.user.id);
-      await tx.update(nodeAccounts).set({ payoutMode: mode }).where(eq(nodeAccounts.userId, req.user.id));
-    });
-    successResponse(res, { payoutMode: mode }, mode === "AUTO"
-      ? "Bonus akan diposting otomatis ke dompet digitalcoop.id setiap hari setelah pukul 00.00 WIB."
-      : "Bonus ditahan sebagai saldo bonus. Cairkan kapan saja lewat tombol Cairkan.");
-  } catch (error) {
-    errorResponse(res, "Gagal menyimpan pilihan pencairan", 500, error);
-  }
-};
 
 /** Cairkan bonus node ke dompet Academy: debit ledger bonus, kredit walletBalance. Penarikan ke bank lewat menu Dompet. */
 export const claimBonusToWallet = async (req: any, res: any) => {
   try {
     const parsed = claimSchema.safeParse(req.body);
     if (!parsed.success) return errorResponse(res, "Nominal pencairan harus angka positif.", 400);
-    if ((await getPayoutMode(req.user.id)) === "AUTO") return errorResponse(res, "Anda memilih posting otomatis harian. Ubah ke Manual untuk mencairkan sendiri.", 409);
+    if ((await getPayoutMode()) === "AUTO") return errorResponse(res, "Pencairan bonus dilakukan otomatis oleh sistem setiap EOD antara pukul 00.01–00.30 WIB.", 409);
     const r = await claimBonus(req.user.id, parsed.data.amount);
     if (r.status === "REJECTED") return errorResponse(res, r.message, r.code);
     if (r.status === "PAID") return successResponse(res, { claimId: r.claimId }, "Bonus dicairkan ke dompet digitalcoop.id Anda.", 201);

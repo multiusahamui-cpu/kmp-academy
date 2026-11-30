@@ -858,9 +858,15 @@ export const nodeAccounts = nodeProgramSchema.table("accounts", {
   placementSide: varchar("placement_side", { length: 5 }),
   referralCode: varchar("referral_code", { length: 24 }).notNull().unique(),
   status: varchar("status", { length: 10 }).notNull().default("ACTIVE"),
-  // Cara pencairan bonus pilihan anggota: AUTO = diposting otomatis ke dompet setiap EOD; MANUAL = ditahan, dicairkan sendiri.
-  payoutMode: varchar("payout_mode", { length: 6 }).notNull().default("MANUAL"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** Pengaturan Program Node yang berlaku global (diatur Superadmin), mis. payout_mode = AUTO | MANUAL. */
+export const nodeSettings = nodeProgramSchema.table("settings", {
+  key: varchar("key", { length: 40 }).primaryKey(),
+  value: varchar("value", { length: 200 }).notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const nodeTopupOrders = nodeProgramSchema.table("topup_orders", {

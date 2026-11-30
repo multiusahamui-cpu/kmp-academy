@@ -1,6 +1,6 @@
 import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "../db";
-import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeRuleVersions, users } from "../schema/schema";
+import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeRuleVersions, nodeSettings, users } from "../schema/schema";
 import { BridgeError, bridge } from "./digitalcoop-bridge";
 
 /**
@@ -101,7 +101,7 @@ export const reconcileBonusClaims = async (): Promise<number> => {
 };
 
 /**
- * Job EOD: setelah Bonus Pairing hari kemarin (WIB) ditutup, seluruh saldo bonus anggota yang memilih AUTO
+ * Job EOD: bila Superadmin memilih AUTO, setelah Bonus Pairing hari kemarin (WIB) ditutup seluruh saldo bonus anggota
  * diposting ke dompet digitalcoop.id-nya, dibayar NODE POOL. Sekali per anggota per hari; yang gagal diulang
  * pada putaran berikutnya. Akun BANNED dan akun tanpa tautan digitalcoop.id dilewati.
  */
@@ -110,15 +110,26 @@ export const runAutoPayouts = async (): Promise<number> => {
   const [d] = rowsOf(await db.execute(sql`
     select ((now() at time zone 'Asia/Jakarta')::date - 1)::text as day,
       exists (select 1 from academy_node.pairing_runs where business_date = (now() at time zone 'Asia/Jakarta')::date - 1) as closed`));
+  if ((await getPayoutMode()) !== "AUTO") return 0;
   if (!d?.closed) return 0; // tunggu sampai pairing kemarin ditutup
   const day: string = d.day;
+  if ((await getSetting(EOD_DONE_KEY)) >= day) return 0; // EOD hari ini sudah selesai
+  let posted = 0;
+  for (let round = 0; round < 50; round += 1) {
   const candidates = await db.select({ userId: nodeAccounts.userId }).from(nodeAccounts)
     .innerJoin(users, eq(users.id, nodeAccounts.userId))
-    .where(and(eq(nodeAccounts.payoutMode, "AUTO"), sql`${users.status} <> 'BANNED'`, sql`${users.digitalcoopUserId} is not null`,
+    .where(and(sql`${users.status} <> 'BANNED'`, sql`${users.digitalcoopUserId} is not null`,
       sql`not exists (select 1 from academy_node.bonus_claims c where c.user_id = ${nodeAccounts.userId} and c.source = 'AUTO'
-        and c.business_date = ${day}::date and c.status <> 'FAILED')`))
+        and c.business_date = ${day}::date)`,
+      // Hanya yang bersaldo; yang gagal pada putaran ini tidak diulang di hari yang sama (dicek admin).
+      sql`exists (select 1 from academy_node.bonus_ledger l where l.user_id = ${nodeAccounts.userId}
+        having coalesce(sum(case when l.direction = 'CREDIT' then l.amount else -l.amount end), 0) > 0)`))
     .limit(200);
-  let posted = 0;
+  if (candidates.length === 0) {
+    // Semua anggota sudah diposting untuk hari ini.
+    await setSetting(EOD_DONE_KEY, day, null);
+    return posted;
+  }
   for (const c of candidates) {
     const balance = await ledgerBalance(db, c.userId);
     if (balance <= 0) continue;
@@ -131,11 +142,50 @@ export const runAutoPayouts = async (): Promise<number> => {
       if (e?.code !== "23505") console.error(`[node-auto-payout] user=${c.userId} ${day}: ${e?.message}`);
     }
   }
+  }
   return posted;
+};
+
+const EOD_DONE_KEY = "auto_payout_done_day";
+const getSetting = async (key: string): Promise<string> =>
+  (await db.select({ v: nodeSettings.value }).from(nodeSettings).where(eq(nodeSettings.key, key)).limit(1))[0]?.v ?? "";
+const setSetting = (key: string, value: string, by: string | null) =>
+  db.insert(nodeSettings).values({ key, value, updatedBy: by, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: nodeSettings.key, set: { value, updatedBy: by, updatedAt: new Date() } });
+
+/**
+ * Mode Otomatis: pembelian node ditutup tegas setiap hari pukul 00.00–01.00 WIB (jendela posting EOD), supaya yang
+ * diposting tepat penghasilan sampai hari kemarin. Mode Manual: pembelian terbuka 24 jam. Mengembalikan pesan, atau null.
+ */
+export const eodPurchaseBlock = async (): Promise<string | null> => {
+  if ((await getPayoutMode()) !== "AUTO") return null;
+  const rowsOf = (r: any): any[] => (Array.isArray(r) ? r : r?.rows ?? []);
+  const [d] = rowsOf(await db.execute(sql`select extract(hour from (now() at time zone 'Asia/Jakarta'))::int as h`));
+  if (Number(d?.h) !== 0) return null;
+  return "Pembelian node ditutup setiap hari pukul 00.00–01.00 WIB selama posting bonus EOD. Silakan beli kembali mulai pukul 01.00 WIB.";
 };
 
 export const PAYOUT_MODES = ["AUTO", "MANUAL"] as const;
 export type PayoutMode = (typeof PAYOUT_MODES)[number];
 
-export const getPayoutMode = async (userId: string): Promise<PayoutMode> =>
-  ((await db.select({ m: nodeAccounts.payoutMode }).from(nodeAccounts).where(eq(nodeAccounts.userId, userId)).limit(1))[0]?.m as PayoutMode) ?? "MANUAL";
+/** Cara pencairan global (diatur Superadmin di Aturan Program Node). Bawaan: MANUAL. */
+export const getPayoutMode = async (): Promise<PayoutMode> => {
+  const [r] = await db.select({ v: nodeSettings.value }).from(nodeSettings).where(eq(nodeSettings.key, "payout_mode")).limit(1);
+  return r?.v === "AUTO" ? "AUTO" : "MANUAL";
+};
+
+export const getPayoutSetting = async () => {
+  const [r] = await db.select().from(nodeSettings).where(eq(nodeSettings.key, "payout_mode")).limit(1);
+  return { mode: (r?.value === "AUTO" ? "AUTO" : "MANUAL") as PayoutMode, updatedAt: r?.updatedAt ?? null, updatedBy: r?.updatedBy ?? null };
+};
+
+export const setPayoutModeSetting = async (mode: PayoutMode, by: string) => {
+  const before = await getPayoutMode();
+  await setSetting("payout_mode", mode, by);
+  // Baru beralih ke Otomatis: hari-hari sebelumnya dianggap selesai; EOD pertama berjalan pada pergantian hari berikutnya.
+  if (mode === "AUTO" && before !== "AUTO") {
+    const rowsOf = (r: any): any[] => (Array.isArray(r) ? r : r?.rows ?? []);
+    const [d] = rowsOf(await db.execute(sql`select ((now() at time zone 'Asia/Jakarta')::date - 1)::text as day`));
+    await setSetting(EOD_DONE_KEY, d.day, by);
+  }
+};
