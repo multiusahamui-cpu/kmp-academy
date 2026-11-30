@@ -1,74 +1,201 @@
-
-
 # KMP - ADNG Academy
 
-Platform pembelajaran berbasis React (frontend) dan Express (backend) untuk skenario LMS, manajemen kursus, pembelajaran, review, wallet, dan administrasi.
+[English](#english) · [Bahasa Indonesia](#bahasa-indonesia)
 
-## Technology Stack
+---
 
-Frontend:
+## English
 
-- React 18
-- Vite 5
-- TypeScript
-- React Router
-- Axios
-- Recharts
+KMP - ADNG Academy (academy.digitalcoop.id) is the learning platform of the digitalcoop.id ecosystem. It covers courses, classes, reviews, revenue sharing, the wallet and administration, plus the **Program Node** (binary matrix with node bonuses). Payments and wallets are bridged to digitalcoop.id.
 
-Backend:
+### Technology stack
 
-- Node.js
-- Express 4
-- TypeScript
-- Drizzle ORM
-- PostgreSQL
-- Sesi login (cookie httpOnly, disimpan di Redis)
+- **Frontend:** React 18, Vite, TypeScript, React Router, Axios, Recharts, Tailwind CSS
+- **Backend:** Node.js 24, Express 4, TypeScript, Drizzle ORM, PostgreSQL
+- **Sessions:** httpOnly cookie stored in Redis
+- **Storage:** local disk or Cloudflare R2
+- **Tooling:** pnpm 10, tsx, esbuild, Vitest, ESLint, Husky
 
-Tooling:
+### Project structure
 
-- tsx (dev runtime untuk backend)
-- Tailwind CSS
+| Path | Contents |
+|---|---|
+| `client/` | React frontend (Vite) |
+| `server/` | Express API: `controllers/`, `routes/`, `lib/` (business logic and jobs), `schema/` (Drizzle), `middleware/` |
+| `shared/` | Code shared by client and server (`@shared/*`) |
+| `drizzle/` | SQL migrations |
+| `tests/` | Vitest tests |
+| `scripts/` | Maintenance scripts (seed, R2 CORS) |
+| `docs/` | Specifications, runbooks and plans |
 
-## Struktur Proyek Saat Ini
+### Quick start
 
-- Root: frontend app (Vite React)
-- `backend-academy`: backend API (Express + Drizzle)
-- `docs`: dokumentasi arsitektur dan roadmap
+Requirements: Node.js 24, pnpm 10, PostgreSQL, Redis.
 
-## Quick Start
+1. `pnpm install`
+2. Copy `.env.example` to `.env` and fill in at least `DATABASE_URL`, `SESSION_SECRET` and `REDIS_URL`.
+3. `pnpm db:migrate`, then optionally `pnpm db:seed` and `pnpm db:seed-node`.
+4. Run the API with `pnpm dev` (port 5100) and the frontend with `pnpm dev:client`. Vite proxies `/api` and `/cdn` to port 5100.
 
-Prerequisites:
+### Environment variables
 
-- Node.js 18+
-- PostgreSQL
+| Group | Variables |
+|---|---|
+| Core | `DATABASE_URL`, `PORT` (default 5100), `HOST`, `NODE_ENV`, `ALLOWED_ORIGINS` |
+| Session | `SESSION_SECRET`, `SESSION_PREFIX`, `REDIS_URL` |
+| digitalcoop.id bridge | `DIGITALCOOP_BRIDGE_URL`, `DIGITALCOOP_BRIDGE_KEY` |
+| KYC | `KYC_ENCRYPTION_KEY` |
+| Payments | `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION` |
+| Storage | `STORAGE_DRIVER`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_PUBLIC`, `R2_BUCKET_PRIVATE`, `R2_PUBLIC_URL_BASE`, `R2_PREFIX_KEY` |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` |
+| Other | `SOFFICE_BIN` (LibreOffice for document conversion) |
+| Frontend | `VITE_API_URL` (default `/api`), `VITE_SHOW_ROLE_SWITCHER` (local development only) |
 
-Frontend:
+Never commit `.env`.
 
-1. Install dependency di root:
-   `npm install`
-2. Jalankan frontend:
-   `npm run dev`
+### Scripts
 
-Backend:
+| Command | Purpose |
+|---|---|
+| `pnpm dev` / `pnpm dev:client` | API with hot reload / Vite frontend |
+| `pnpm build` / `pnpm start` | Production build to `dist/` / run `dist/server.mjs` |
+| `pnpm check` · `pnpm lint` · `pnpm test` | Type check · lint (zero warnings) · tests |
+| `pnpm verify` | All of the above plus build, run before committing |
+| `pnpm db:generate` / `pnpm db:migrate` | Create a migration from the schema / apply migrations |
 
-1. Masuk ke folder backend:
-   `cd backend-academy`
-2. Install dependency backend:
-   `npm install`
-3. Siapkan environment backend (`.env`) minimal:
-   - `DATABASE_URL`
-   - `SESSION_SECRET`, `REDIS_URL`
-   - `PORT` (opsional)
-4. Jalankan backend:
-   `npm run dev`
+### Program Node
 
-## Frontend Environment
+- **Binary matrix.** The root is a Superadmin, set once from the *Matriks Binary Node* menu and permanent. New members are placed automatically into the sponsor's smaller leg (left on a tie), at the outermost empty slot.
+- **Sponsor.** Taken from the member's referrer at digitalcoop.id registration. If there is none, a Program Node referral code is required on the first purchase.
+- **Bonuses.**
+  - Sponsor 20% and Level 1% for up to 10 levels, both credited instantly. Level bonus goes only to uplines with active nodes.
+  - Pairing is closed daily (WIB) with carry-forward of the strong leg.
+  - BANNED accounts receive no bonus; SUSPENDED accounts still do.
+- **Funds.** Node purchases are paid into the **NODE POOL** wallet on digitalcoop.id, and bonus withdrawals are paid from it.
+- **Superadmin settings** are in *Aturan Program Node*:
+  - **Bonus withdrawal method**, for all members:
+    - **Automatic (EOD):** the whole bonus balance is posted to members' wallets after the day changes. Node purchases are closed daily 00.00–01.00 WIB so the posting covers earnings up to the previous day only.
+    - **Manual:** members withdraw any amount up to their balance, and purchases are open 24 hours.
+  - **Pairing bonus calculation:** interval 1–240 minutes, default 30. Keep it at 60 minutes or less when the method is Automatic.
+- **Reference numbers.** Wallet transactions use the digitalcoop.id standard `{CODE}-{YY}-{SEQ8}`: `ACA` for course payments, `NOD` for node purchases and bonus payouts.
 
-Frontend membaca base URL API dari:
+### Background jobs
 
-- `VITE_API_URL` (opsional, default: `http://localhost:3000/api`)
+A 60-second scheduler runs inside the API process (single pm2 fork). It handles order expiry, debit/VA reconciliation, monthly revenue-sharing posting, the node Sponsor/Level sweep, daily pairing, EOD auto-posting, bonus withdrawal reconciliation and notification emails. Superadmins can view and trigger jobs from the admin panel.
 
-## Dokumentasi Lanjutan
+### Deployment
 
-- Arsitektur workspace monorepo: [docs/monorepo-workspace-architecture.md](docs/monorepo-workspace-architecture.md)
-- TODO production readiness: [docs/production-readiness-todos.md](docs/production-readiness-todos.md)
+Production runs on academy.digitalcoop.id: code at `/var/www/garuda-academy`, frontend at `/var/www/academy-portal`, pm2 process `garuda-academy` on `127.0.0.1:5100`.
+
+```bash
+cd /var/www/garuda-academy && ./deploy-production.sh
+```
+
+The script backs up, pulls `origin/main`, installs, builds, restarts pm2, health-checks and publishes the frontend, with rollback on failure. **Migrations are not run automatically.** Review them, then run `pnpm db:migrate`.
+
+### Further documentation
+
+- Wallet bridge: [docs/SPEC-BRIDGE-DOMPET-DIGITALCOOP.md](docs/SPEC-BRIDGE-DOMPET-DIGITALCOOP.md)
+- KYC bridge: [docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md](docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md)
+- Revenue-sharing payout runbook: [docs/payout-runbook.md](docs/payout-runbook.md)
+- Timezone audit: [docs/AUDIT-TIMEZONE.md](docs/AUDIT-TIMEZONE.md)
+- Production readiness: [docs/production-readiness-todos.md](docs/production-readiness-todos.md)
+
+---
+
+## Bahasa Indonesia
+
+KMP - ADNG Academy (academy.digitalcoop.id) adalah platform pembelajaran ekosistem digitalcoop.id. Cakupannya kursus, kelas, review, bagi hasil, dompet dan administrasi, ditambah **Program Node** (matriks biner dengan bonus node). Pembayaran dan dompet terhubung lewat bridge ke digitalcoop.id.
+
+### Teknologi
+
+- **Frontend:** React 18, Vite, TypeScript, React Router, Axios, Recharts, Tailwind CSS
+- **Backend:** Node.js 24, Express 4, TypeScript, Drizzle ORM, PostgreSQL
+- **Sesi login:** cookie httpOnly yang disimpan di Redis
+- **Penyimpanan berkas:** disk lokal atau Cloudflare R2
+- **Tooling:** pnpm 10, tsx, esbuild, Vitest, ESLint, Husky
+
+### Struktur proyek
+
+| Lokasi | Isi |
+|---|---|
+| `client/` | Frontend React (Vite) |
+| `server/` | API Express: `controllers/`, `routes/`, `lib/` (logika bisnis dan job), `schema/` (Drizzle), `middleware/` |
+| `shared/` | Kode bersama client dan server (`@shared/*`) |
+| `drizzle/` | Migration SQL |
+| `tests/` | Test Vitest |
+| `scripts/` | Skrip pemeliharaan (seed, CORS R2) |
+| `docs/` | Spesifikasi, runbook dan rencana |
+
+### Memulai
+
+Kebutuhan: Node.js 24, pnpm 10, PostgreSQL, Redis.
+
+1. `pnpm install`
+2. Salin `.env.example` menjadi `.env`, lalu isi minimal `DATABASE_URL`, `SESSION_SECRET` dan `REDIS_URL`.
+3. `pnpm db:migrate`, lalu bila perlu `pnpm db:seed` dan `pnpm db:seed-node`.
+4. Jalankan API dengan `pnpm dev` (port 5100) dan frontend dengan `pnpm dev:client`. Vite meneruskan `/api` dan `/cdn` ke port 5100.
+
+### Variabel lingkungan
+
+| Kelompok | Variabel |
+|---|---|
+| Inti | `DATABASE_URL`, `PORT` (bawaan 5100), `HOST`, `NODE_ENV`, `ALLOWED_ORIGINS` |
+| Sesi | `SESSION_SECRET`, `SESSION_PREFIX`, `REDIS_URL` |
+| Bridge digitalcoop.id | `DIGITALCOOP_BRIDGE_URL`, `DIGITALCOOP_BRIDGE_KEY` |
+| KYC | `KYC_ENCRYPTION_KEY` |
+| Pembayaran | `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION` |
+| Penyimpanan | `STORAGE_DRIVER`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_PUBLIC`, `R2_BUCKET_PRIVATE`, `R2_PUBLIC_URL_BASE`, `R2_PREFIX_KEY` |
+| Email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_FROM_NAME` |
+| Lainnya | `SOFFICE_BIN` (LibreOffice untuk konversi dokumen) |
+| Frontend | `VITE_API_URL` (bawaan `/api`), `VITE_SHOW_ROLE_SWITCHER` (khusus pengembangan lokal) |
+
+Jangan pernah meng-commit `.env`.
+
+### Perintah
+
+| Perintah | Kegunaan |
+|---|---|
+| `pnpm dev` / `pnpm dev:client` | API dengan hot reload / frontend Vite |
+| `pnpm build` / `pnpm start` | Build produksi ke `dist/` / menjalankan `dist/server.mjs` |
+| `pnpm check` · `pnpm lint` · `pnpm test` | Cek tipe · lint (nol peringatan) · test |
+| `pnpm verify` | Semua di atas ditambah build, jalankan sebelum commit |
+| `pnpm db:generate` / `pnpm db:migrate` | Membuat migration dari skema / menerapkan migration |
+
+### Program Node
+
+- **Matriks biner.** Root adalah Superadmin, ditetapkan sekali dari menu *Matriks Binary Node* dan permanen. Anggota baru ditempatkan otomatis ke kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
+- **Sponsor.** Diambil dari perujuk anggota saat mendaftar di digitalcoop.id. Bila tidak ada, kode referral Program Node wajib diisi pada pembelian pertama.
+- **Bonus.**
+  - Sponsor 20% dan Level 1% hingga 10 level, keduanya dikreditkan seketika. Bonus Level hanya untuk upline yang punya node aktif.
+  - Pairing ditutup harian (WIB), dengan sisa kaki kuat dibawa ke hari berikutnya.
+  - Akun BANNED tidak menerima bonus; akun SUSPENDED tetap menerima.
+- **Dana.** Pembelian node dibayar ke dompet **NODE POOL** di digitalcoop.id, dan pencairan bonus dibayar dari dompet itu.
+- **Pengaturan Superadmin** ada di *Aturan Program Node*:
+  - **Cara pencairan bonus**, berlaku untuk semua anggota:
+    - **Otomatis (EOD):** seluruh saldo bonus diposting ke dompet anggota setelah pergantian hari. Pembelian node ditutup setiap hari pukul 00.00–01.00 WIB, supaya yang diposting hanya penghasilan sampai hari kemarin.
+    - **Manual:** anggota mencairkan sendiri nominal berapa pun hingga sebesar saldonya, dan pembelian terbuka 24 jam.
+  - **Perhitungan Bonus Pairing:** interval 1–240 menit, bawaan 30. Bila cara pencairannya Otomatis, pertahankan paling lama 60 menit.
+- **Nomor referensi.** Transaksi dompet memakai standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` untuk pembayaran kursus, `NOD` untuk pembelian node dan pencairan bonus.
+
+### Job latar belakang
+
+Penjadwal 60 detik berjalan di dalam proses API (satu fork pm2). Tugasnya: kedaluwarsa pesanan, rekonsiliasi debit/VA, posting bagi hasil bulanan, penyapuan bonus Sponsor/Level node, pairing harian, posting otomatis EOD, rekonsiliasi pencairan bonus dan email notifikasi. Superadmin dapat melihat dan menjalankan job dari panel admin.
+
+### Deploy
+
+Produksi berjalan di academy.digitalcoop.id: kode di `/var/www/garuda-academy`, frontend di `/var/www/academy-portal`, proses pm2 `garuda-academy` di `127.0.0.1:5100`.
+
+```bash
+cd /var/www/garuda-academy && ./deploy-production.sh
+```
+
+Skrip ini membuat backup, menarik `origin/main`, meng-install, build, me-restart pm2, cek kesehatan dan menerbitkan frontend, dengan rollback bila gagal. **Migration tidak dijalankan otomatis.** Tinjau dulu, lalu jalankan `pnpm db:migrate`.
+
+### Dokumentasi lanjutan
+
+- Bridge dompet: [docs/SPEC-BRIDGE-DOMPET-DIGITALCOOP.md](docs/SPEC-BRIDGE-DOMPET-DIGITALCOOP.md)
+- Bridge KYC: [docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md](docs/SPEC-BRIDGE-KYC-DIGITALCOOP.md)
+- Runbook pencairan bagi hasil: [docs/payout-runbook.md](docs/payout-runbook.md)
+- Audit zona waktu: [docs/AUDIT-TIMEZONE.md](docs/AUDIT-TIMEZONE.md)
+- Kesiapan produksi: [docs/production-readiness-todos.md](docs/production-readiness-todos.md)

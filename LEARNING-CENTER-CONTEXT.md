@@ -1,7 +1,8 @@
 # Learning Center (academy.digitalcoop.id) — Latar Belakang & Deskripsi
 
 Dokumen konteks untuk pengembangan integrasi KMP-ADNG Academy dengan aplikasi induk digitalcoop.id.
-Disusun 16 Nov 2026. Rencana kerja rinci: `docs/learning-center-plan.md`.
+Disusun 16 Nov 2026, diperbarui 30 Nov 2026. Rencana kerja rinci: `docs/learning-center-plan.md`.
+Panduan teknis (setup, perintah, deploy): `README.md`.
 
 ## 1. Latar belakang
 
@@ -15,8 +16,10 @@ Disusun 16 Nov 2026. Rencana kerja rinci: `docs/learning-center-plan.md`.
   hanya hash SHA-256 tiket yang disimpan, tiket dikirim lewat fragmen URL `#t=`). Kedua portal itu berbagi
   backend & database dengan digitalcoop.id.
 - **KMP-ADNG Academy** (repo ini, `D:\app\garuda-academy`) adalah LMS **terpisah**: frontend React 18 + Vite
-  (root), backend Express + Drizzle + PostgreSQL (`backend-academy`, skema DB `academy`, port bawaan 3000),
-  login JWT. Status: setengah jadi, satu commit awal.
+  (`client/`), backend Express + Drizzle + PostgreSQL (`server/`, skema DB `academy` dan `academy_node`,
+  port 5100), sesi login cookie httpOnly di Redis.
+  Status 30 Nov 2026: **sudah berjalan di produksi** (academy.digitalcoop.id, database `garuda_academy`),
+  termasuk SSO, KYC, dompet lewat bridge, dan Program Node (bagian 9).
 
 ## 2. Tujuan
 
@@ -61,7 +64,7 @@ hanya meminjam **nama subdomain** dan **identitas anggota** (bukan database, buk
   `.digitalcoop.id`, agar cookie anggota tidak terkirim ke subdomain repo lain.
 - Kunci antar-aplikasi dan secret hanya di `.env`, tidak pernah di repo atau chat.
 
-## 5. Temuan di kode Academy saat ini (wajib dibereskan sebelum produksi)
+## 5. Temuan awal di kode Academy (status per 30 Nov 2026: semua sudah dibereskan)
 
 1. `authController.register` menerima `role` dari body → siapa pun bisa mendaftar sebagai ADMIN/MENTOR.
 2. `JWT_SECRET` jatuh ke `"default_secret"` bila `.env` kosong → token bisa dipalsukan.
@@ -71,11 +74,17 @@ hanya meminjam **nama subdomain** dan **identitas anggota** (bukan database, buk
    berubah bila role berubah → bekukan di kolom `card_number` saat terbit.
 5. Port bawaan backend 3000 — ganti ke port khusus Academy (lihat bagian 7) agar tidak bentrok di server yang sama.
 
+Penyelesaian: (1) pendaftaran publik selalu `STUDENT`, `role` dari body diabaikan; (2) JWT diganti sesi Redis
+dengan `SESSION_SECRET` wajib; (3) login bisa dengan email atau No HP; (4) nomor kartu dibekukan di kolom
+`card_number` saat terbit; (5) port 5100.
+
 ## 6. Keputusan terbuka
 
-- Apakah satu akun boleh punya lebih dari satu role (mis. Creator juga ikut kursus sebagai Student)?
-- Port final backend Academy dan versi Node.js/PostgreSQL produksi (dicek di server).
-- Model sesi Academy: tetap JWT atau pindah ke session + Redis seperti digitalcoop.id.
+Semua sudah diputuskan:
+- **Lebih dari satu role:** boleh. Role utama di `users.role` (menentukan kartu), role tambahan yang disetujui
+  di `users.extra_roles`; izin = role + role tambahan.
+- **Port dan runtime:** backend 5100 (127.0.0.1), Node.js 24, pnpm 10.
+- **Model sesi:** session + Redis seperti digitalcoop.id (cookie httpOnly).
 
 ## 7. Lingkungan berjalan: berdampingan dengan digitalcoop.id
 
@@ -95,30 +104,28 @@ hanya meminjam **nama subdomain** dan **identitas anggota** (bukan database, buk
 
 ### 8.1 Tech stack disamakan dengan digitalcoop.id (per 16 Nov 2026)
 
-| Komponen | digitalcoop.id | Academy saat ini |
+| Komponen | digitalcoop.id | Academy (30 Nov 2026) |
 |---|---|---|
-| Node.js | versi yang dipakai server produksi (cek `node -v`; satu runtime untuk kedua aplikasi) | belum dikunci |
-| Package manager | pnpm (`--frozen-lockfile`) | npm |
-| PostgreSQL | instance server produksi (cek `psql --version`); uji lokal PostgreSQL 16 | - |
-| React / React DOM | ^18.3.1 | ^18.2.0 |
-| Vite / @vitejs/plugin-react | ^6.4.2 / ^4.7.0 | ^5.1.4 / ^4.2.1 |
-| TypeScript | 5.6.3 | ^5.2.2 |
-| Express | ^4.21.2 | ^4.18.2 |
-| Drizzle ORM / drizzle-kit | ^0.45.2 / ^0.31.10 | ^0.29.3 / ^0.20.14 |
-| pg | ^8.23.0 | ^8.11.3 |
-| Tailwind CSS | ^3.4.17 | ^3.4.1 |
-| Vitest / ESLint | ^4.1.0 / ^9.39.4 | ^4.1.5 / ^9.39.4 |
-| Zod | ^3.24.2 | ^3.22.4 |
-| bcryptjs | ^3.0.3 | ^2.4.3 |
-| multer | ^2.5.0 | ^1.4.5-lts.1 |
-| Data fetching / routing | @tanstack/react-query ^5, wouter ^3 | axios + react-router-dom ^6 |
-| Sesi | express-session + connect-redis ^9 + redis ^5 | JWT (jsonwebtoken) |
-| Build backend | esbuild bundle ESM (`"type": "module"`) | tsc |
+| Node.js | versi server produksi | 24 (`engines`) |
+| Package manager | pnpm (`--frozen-lockfile`) | pnpm 10 |
+| PostgreSQL | instance server produksi | instance yang sama, database `garuda_academy` |
+| React / React DOM | ^18.3.1 | ^18.3.1 |
+| Vite / @vitejs/plugin-react | ^6.4.2 / ^4.7.0 | ^6.4.2 / ^4.7.0 |
+| TypeScript | 5.6.3 | 5.6.3 |
+| Express | ^4.21.2 | ^4.21.2 |
+| Drizzle ORM / drizzle-kit | ^0.45.2 / ^0.31.10 | ^0.45.2 / ^0.31.10 |
+| pg | ^8.23.0 | ^8.23.0 |
+| Tailwind CSS | ^3.4.17 | ^3.4.17 |
+| Vitest / ESLint | ^4.1.0 / ^9.39.4 | ^4.1.0 / ^9.39.4 |
+| Zod | ^3.24.2 | ^3.24.2 |
+| bcryptjs | ^3.0.3 | ^3.0.3 |
+| multer | ^2.5.0 | ^2.5.0 |
+| Data fetching / routing | @tanstack/react-query ^5, wouter ^3 | axios + react-router-dom ^6 (dipertahankan) |
+| Sesi | express-session + connect-redis ^9 + redis ^5 | sama |
+| Build backend | esbuild bundle ESM (`"type": "module"`) | sama (`dist/server.mjs`) |
 
-Catatan: upgrade drizzle 0.29 → 0.45 dan drizzle-kit 0.20 → 0.31 mengubah API (`drizzle-kit generate`,
-`push`, konfigurasi `dialect`); lakukan sebagai langkah tersendiri dengan typecheck + test. Pilihan
-routing/data-fetching dan model sesi (JWT vs session) diputuskan di Fase A0 — tidak wajib dipindah bila
-justru menambah risiko.
+Catatan: penyamaan versi sudah selesai. Routing dan data fetching tetap axios + react-router-dom karena
+memindahkannya hanya menambah risiko tanpa manfaat berarti.
 
 ### 8.2 `.env` standar (salin **nama dan pola**, isi nilai baru)
 
@@ -143,3 +150,34 @@ Disalin lalu disesuaikan (bukan di-import lintas repo), dengan tes ikut dipindah
   (`server/routes/system-config.ts`), log audit.
 - **Infrastruktur:** guard rute (`server/lib/route-guards.ts`), graceful shutdown, timeout fetch default,
   pagination, sanitasi dokumen HTML (`server/lib/html-document.ts`).
+
+## 9. Program Node (per 30 Nov 2026)
+
+Program bonus berbasis pembelian node, skema DB `academy_node`. Logika: `server/lib/node-*.ts`,
+`shared/node-program.ts`.
+
+- **Matriks biner.** Root = Superadmin, ditetapkan sekali lewat menu *Matriks Binary Node*; permanen kecuali
+  lewat sistem reset di masa depan (dijaga trigger `binary_tree_guard`). Anggota baru ditempatkan otomatis ke
+  kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
+- **Sponsor.** Dari perujuk saat pendaftaran digitalcoop.id (`referred_by`); bila kosong, kode referral
+  Program Node (`KMP…`) wajib pada pembelian pertama. Halaman beli node menampilkan link referral ke
+  pendaftaran digitalcoop.id dan kode Program Node.
+- **Bonus.** Sponsor 20% dan Level 1% hingga 10 level (hanya upline yang punya node aktif), dikreditkan
+  seketika. Pairing ditutup per hari bisnis WIB dengan carry-forward kaki kuat. Akun BANNED tidak menerima
+  bonus; SUSPENDED tetap menerima.
+- **Dana.** Pembelian node didebit dari Simpanan Sukarela anggota ke dompet **NODE POOL** di digitalcoop.id;
+  pencairan bonus dibayar dari NODE POOL ke dompet anggota. Nomor referensi mengikuti standar digitalcoop.id
+  `{KODE}-{YY}-{URUT8}`: `ACA` pembayaran kursus, `NOD` pembelian node dan pencairan bonus.
+- **Pengaturan Superadmin** (*Aturan Program Node*, tabel `academy_node.settings`):
+  - *Cara pencairan bonus* (berlaku semua anggota, anggota tidak memilih sendiri):
+    **Otomatis (EOD)**: seluruh saldo bonus diposting setelah pergantian hari, pembelian node ditutup setiap
+    hari 00.00–01.00 WIB agar yang diposting hanya penghasilan sampai kemarin; layar pencairan anggota tetap
+    tampil tetapi nonaktif, dengan notice kapital. **Manual**: anggota mencairkan nominal ≤ saldo bonus,
+    pembelian terbuka 24 jam.
+  - *Perhitungan Bonus Pairing*: interval job 1–240 menit (bawaan 30); untuk mode Otomatis sebaiknya ≤ 60.
+- **Layar anggota:** Beli/Top Up Node, Bonus Harian Saya (kredit hari berjalan), Jaringan Saya (pohon pairing
+  dan bonus hari ini), Cairkan Bonus. **Layar Superadmin:** Aturan Program Node, Matriks Binary Node,
+  Analisa Jaringan.
+- **Manajemen akun & persetujuan:** Suspend / Blokir tetap / Aktifkan dengan alasan tercatat
+  (`user_status_events`); persetujuan KYC dan role menampilkan hasil pemeriksaan, dengan pilihan
+  Tolak-dan-ajukan-ulang atau Setujui-paksa dengan alasan.
