@@ -58,6 +58,18 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     defaultValue: "+628128089916", maxLength: 20,
   },
   {
+    key: "project_lead", group: "umum", type: "text", isPublic: true,
+    label: "Lead Project",
+    description: "Nama penanggung jawab proyek yang ditampilkan di footer.",
+    defaultValue: "Ulpermadi Ibrahim", maxLength: 80,
+  },
+  {
+    key: "office_address", group: "umum", type: "longtext", isPublic: true,
+    label: "Lokasi",
+    description: "Alamat domisili yang ditampilkan di footer.",
+    defaultValue: "Jl. Talang Betutu No. 7A, Kelurahan Kebon Melati, Kecamatan Tanah Abang, Jakarta Pusat", maxLength: 300,
+  },
+  {
     key: "announcement_text", group: "umum", type: "longtext", isPublic: true, allowEmpty: true,
     label: "Teks pengumuman",
     description: "Tampil sebagai pita di bagian atas semua halaman. Kosongkan untuk menyembunyikan.",
@@ -216,6 +228,8 @@ export interface PublicConfig {
   siteName: string;
   supportEmail: string;
   supportWhatsapp: string;
+  projectLead: string;
+  officeAddress: string;
   announcementText: string;
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -232,6 +246,8 @@ export function buildPublicConfig(read: (key: string) => string): PublicConfig {
     siteName: read("site_name"),
     supportEmail: read("support_email"),
     supportWhatsapp: read("support_whatsapp"),
+    projectLead: read("project_lead"),
+    officeAddress: read("office_address"),
     announcementText: read("announcement_text"),
     maintenanceMode: read("maintenance_mode") === "on",
     maintenanceMessage: read("maintenance_message"),

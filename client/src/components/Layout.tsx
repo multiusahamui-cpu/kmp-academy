@@ -39,7 +39,6 @@ import {
   CircleDollarSign,
   Network,
 } from "lucide-react";
-import { CONTACT_INFO } from "../constants";
 import CartDrawer from "./CartDrawer";
 import InformationCenterModal from "./InformationCenterModal";
 import { usePublicConfig } from "../services/publicConfig";
@@ -625,7 +624,7 @@ const Footer = () => {
             <span className="block text-digitalcoop-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">
               {t("shell.projectLead")}
             </span>
-            {CONTACT_INFO.lead}
+            {publicConfig.projectLead}
           </li>
           <li>
             <span className="block text-digitalcoop-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">
@@ -647,7 +646,7 @@ const Footer = () => {
           {t("shell.location")}
         </h3>
         <p className="text-sm text-digitalcoop-100 dark:text-slate-400 leading-relaxed">
-          {CONTACT_INFO.address}
+          {publicConfig.officeAddress}
         </p>
         <div className="mt-8 pt-8 border-t border-digitalcoop-800 dark:border-slate-800 text-xs text-digitalcoop-300 dark:text-slate-600 font-mono">
           &copy; {new Date().getFullYear()} KMP - ADNG Digital Cooperative.
