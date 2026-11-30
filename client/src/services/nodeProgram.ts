@@ -102,7 +102,10 @@ export interface NodeToday {
 }
 
 export interface NodeSponsorInfo {
-  required: boolean;
+  firstPurchase: boolean;
+  suggestedCode: string | null;
+  suggestedName: string | null;
+  rootName: string | null;
   sponsorName: string | null;
   source: "EXISTING" | "DIGITALCOOP" | "REFERRAL" | null;
   myReferralCode: string | null;
@@ -129,7 +132,9 @@ export const nodeProgramApi = {
   me: () => api.get("/node-program/me"),
   listTopups: () => api.get("/node-program/topups"),
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
-  createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode ? { referralCode } : {}) }),
+  /** referralCode: kirim (boleh string kosong = upline root) hanya pada pembelian node pertama. */
+  createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode !== undefined ? { referralCode } : {}) }),
+  checkReferral: (code: string) => api.get("/node-program/sponsor/check", { params: { code } }),
   mySponsor: () => api.get("/node-program/sponsor"),
   myNetwork: (root?: string, depth = 3) => api.get("/node-program/network", { params: { ...(root ? { root } : {}), depth } }),
   myToday: () => api.get("/node-program/today"),

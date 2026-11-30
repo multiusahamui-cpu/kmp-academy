@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Coins, Loader2, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Coins, Loader2, Users, Wallet, XCircle } from "lucide-react";
 import { nodeProgramApi, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
 import { useT } from "../i18n";
@@ -17,11 +17,36 @@ export default function NodeTopUp() {
   const [orders, setOrders] = useState<NodeTopupOrder[]>([]);
   const [sponsor, setSponsor] = useState<NodeSponsorInfo | null>(null);
   const [referral, setReferral] = useState("");
+  const [refTouched, setRefTouched] = useState(false);
+  // Hasil cek kode: null = belum/sedang dicek; ok=false → kode tidak dapat dipakai.
+  const [refCheck, setRefCheck] = useState<null | { ok: true; name: string } | { ok: false; message: string }>(null);
+  const [refChecking, setRefChecking] = useState(false);
 
   const reload = async () => {
     const [s, o, sp] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.listTopups(), nodeProgramApi.mySponsor()]);
     setSummary(s.data.data); setOrders(o.data.data); setSponsor(sp.data.data);
   };
+
+  // Pembelian pertama: kolom kode terisi otomatis dari link referral digitalcoop.id (selama belum diubah anggota).
+  useEffect(() => {
+    if (sponsor?.firstPurchase && !refTouched) setReferral(sponsor.suggestedCode ?? "");
+  }, [sponsor, refTouched]);
+
+  // Cek kode yang diketik → tampilkan nama pemiliknya sebagai calon upline.
+  useEffect(() => {
+    if (!sponsor?.firstPurchase) return;
+    const code = referral.trim();
+    setRefCheck(null);
+    if (!code) { setRefChecking(false); return; }
+    setRefChecking(true);
+    const timer = setTimeout(() => {
+      nodeProgramApi.checkReferral(code)
+        .then((r) => setRefCheck({ ok: true, name: r.data.data.name }))
+        .catch((e: any) => setRefCheck({ ok: false, message: e?.response?.data?.message ?? t('wal.nuRefInvalid') }))
+        .finally(() => setRefChecking(false));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [referral, sponsor?.firstPurchase, t]);
 
   useEffect(() => {
     void reload().catch(() => toast.error(t('wal.nuLoadFail'))).finally(() => setBusy(false));
@@ -41,10 +66,10 @@ export default function NodeTopUp() {
 
   const buy = async () => {
     if (pin.length < 4) { toast.error(t('wal.nuPinReq')); return; }
-    if (sponsor?.required && !referral.trim()) { toast.error(t('wal.nuRefReq')); return; }
+    if (sponsor?.firstPurchase && referral.trim() && refCheck?.ok !== true) { toast.error(refCheck && !refCheck.ok ? refCheck.message : t('wal.nuRefInvalid')); return; }
     setOrdering(true);
     try {
-      const r = await nodeProgramApi.createTopup(count, pin, sponsor?.required ? referral.trim() : undefined);
+      const r = await nodeProgramApi.createTopup(count, pin, sponsor?.firstPurchase ? referral.trim() : undefined);
       toast.success(r.data.message ?? t('wal.nuBought'));
       setPin("");
       await reload();
@@ -113,11 +138,39 @@ export default function NodeTopUp() {
       {active && !enough && total > 0 && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotEnough')}</p>}
       {summary?.isMember === false && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
       {summary?.pinSet === false && <p className="mt-2 text-sm text-gold-700 dark:text-gold-300">{t('wal.nuNoPin')}</p>}
-      {sponsor?.required ? (
-        <div className="mt-4">
-          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuRefLabel')}</label>
-          <input value={referral} onChange={(e) => setReferral(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={24} autoComplete="off" placeholder="KMP…" className="mt-1 w-full rounded-xl border p-3 font-mono dark:border-slate-700 dark:bg-slate-800" />
-          <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuRefHint')}</p>
+      {sponsor?.firstPurchase ? (
+        <div className="mt-4 rounded-xl border border-gold-300 bg-gold-50/70 p-4 dark:border-gold-700/50 dark:bg-gold-900/10">
+          <div className="flex items-start gap-3">
+            <Users className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300" size={20} />
+            <div>
+              <p className="font-bold text-gray-900 dark:text-white">{t('wal.nuFirstTitle')}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-gray-700 dark:text-slate-300">
+                <li>{t('wal.nuFirstP1')}</li>
+                <li>{t('wal.nuFirstP2')}</li>
+                <li>{t('wal.nuFirstP3', { root: sponsor.rootName ?? t('wal.nuRootWord') })}</li>
+                <li>{t('wal.nuFirstP4')}</li>
+              </ul>
+            </div>
+          </div>
+          <label className="mt-4 block text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuRefLabel')}</label>
+          <input value={referral} onChange={(e) => { setRefTouched(true); setReferral(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); }} maxLength={32} autoComplete="off" placeholder={t('wal.nuRefPlaceholder')} className="mt-1 w-full rounded-xl border bg-white p-3 font-mono dark:border-slate-700 dark:bg-slate-800" />
+          {sponsor.suggestedCode && !refTouched && (
+            <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">{t('wal.nuRefAuto', { name: sponsor.suggestedName ?? "-" })}</p>
+          )}
+          <div className="mt-2 text-sm">
+            {!referral.trim() ? (
+              <p className="flex items-center gap-2 text-gold-800 dark:text-gold-300"><AlertTriangle size={16} /> {t('wal.nuRefEmptyRoot', { root: sponsor.rootName ?? t('wal.nuRootWord') })}</p>
+            ) : refChecking || !refCheck ? (
+              <p className="flex items-center gap-2 text-gray-500"><Loader2 size={16} className="animate-spin" /> {t('wal.nuRefChecking')}</p>
+            ) : refCheck.ok ? (
+              <p className="flex items-center gap-2 text-green-700 dark:text-green-400"><CheckCircle2 size={16} /> {t('wal.nuRefOwner', { name: refCheck.name })}</p>
+            ) : (
+              <p className="flex items-center gap-2 text-red-600"><XCircle size={16} /> {refCheck.message}</p>
+            )}
+          </div>
+          {sponsor.suggestedCode && refTouched && referral !== sponsor.suggestedCode && (
+            <button type="button" onClick={() => { setReferral(sponsor.suggestedCode ?? ""); setRefTouched(false); }} className="mt-2 text-xs font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuRefRestore', { code: sponsor.suggestedCode })}</button>
+          )}
         </div>
       ) : sponsor?.sponsorName ? (
         <p className="mt-4 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuSponsor', { name: sponsor.sponsorName })}</p>
@@ -126,7 +179,7 @@ export default function NodeTopUp() {
         <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuPinLabel')}</label>
         <input type="password" inputMode="numeric" autoComplete="off" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••••" className="mt-1 w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
       </div>
-      <button disabled={!active || !enough || ordering || pin.length < 4 || (!!sponsor?.required && !referral.trim())} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
+      <button disabled={!active || !enough || ordering || pin.length < 4 || (!!sponsor?.firstPurchase && !!referral.trim() && refCheck?.ok !== true)} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
       <p className="mt-2 text-center text-xs text-gray-500 dark:text-slate-400">{t('wal.nuBuyNote')}</p>
     </div>
 

@@ -5,7 +5,7 @@ import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nod
 import { successResponse, errorResponse } from "../utils/response";
 import { placeMemberInTree } from "../lib/node-tree";
 import { creditUserPendingLots } from "../lib/node-bonus";
-import { resolveSponsor } from "../lib/node-sponsor";
+import { resolveSponsor, findSponsorByCode } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
@@ -118,9 +118,9 @@ export const createNodeTopup = async (req: any, res: any) => {
     const [u] = await db.select({ dcId: users.digitalcoopUserId, name: users.name }).from(users).where(eq(users.id, req.user.id)).limit(1);
     if (!u?.dcId) return errorResponse(res, "Pembelian node memakai dompet Simpanan Sukarela digitalcoop.id. Fitur ini untuk anggota tertaut (SSO).", 400);
 
-    // Sponsor: dari riwayat pendaftaran digitalcoop.id; bila kosong, kode referral wajib pada pembelian pertama.
+    // Sponsor (pembelian pertama): kode dari kolom (terisi otomatis dari link referral digitalcoop.id, boleh diubah);
+    // kosong → upline jatuh ke root.
     const sponsor = await resolveSponsor(req.user.id, parsed.data.referralCode, true);
-    if (sponsor.status === "REQUIRED") return res.status(400).json({ success: false, code: "REFERRAL_REQUIRED", message: "Masukkan kode referral sponsor Anda untuk pembelian node pertama." });
     if (sponsor.status === "INVALID") return res.status(400).json({ success: false, code: "REFERRAL_INVALID", message: sponsor.message });
 
     // Order sebagai jangkar idempotensi; id-nya dipakai sebagai idempotencyKey bridge.
@@ -203,7 +203,18 @@ export const claimBonusToWallet = async (req: any, res: any) => {
   }
 };
 
-/** Status sponsor untuk layar pembelian: apakah kode referral perlu diminta. */
+/** Cek kode referral yang diketik di layar pembelian node pertama → nama pemiliknya. */
+export const checkReferralCode = async (req: any, res: any) => {
+  try {
+    const code = String(req.query.code ?? "").trim().slice(0, 32);
+    if (!code) return errorResponse(res, "Kode referral kosong.", 400);
+    const r = await findSponsorByCode(req.user.id, code);
+    if (!r.ok) return errorResponse(res, r.message, 404);
+    successResponse(res, { name: r.name }, "Kode referral valid");
+  } catch (error) { errorResponse(res, "Gagal memeriksa kode referral", 500, error); }
+};
+
+/** Status sponsor untuk layar pembelian: pembelian pertama (kolom kode + saran) atau sponsor yang sudah tetap. */
 export const getMySponsor = async (req: any, res: any) => {
   try {
     const r = await resolveSponsor(req.user.id, null, false);
@@ -221,7 +232,10 @@ export const getMySponsor = async (req: any, res: any) => {
     }
     successResponse(res, {
       referralLink,
-      required: r.status === "REQUIRED",
+      firstPurchase: r.status === "FIRST",
+      suggestedCode: r.status === "FIRST" ? r.suggestedCode : null,
+      suggestedName: r.status === "FIRST" ? r.suggestedName : null,
+      rootName: r.status === "FIRST" ? r.rootName : null,
       sponsorName: r.status === "SET" ? r.sponsorName : null,
       source: r.status === "SET" ? r.source : null,
       myReferralCode: mine ? (dcCode ?? mine.referralCode) : null,
