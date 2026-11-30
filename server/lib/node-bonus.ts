@@ -186,7 +186,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
       await credit(tx, {
         userId, ruleVersionId: rule.id, kind: "PAIRING", amount: r.amount, points: r.paidPoints,
         sourceType: "PAIRING_DAY", sourceId: null, key: `NODE-PAIRING:${userId}:${day}`,
-        note: `Bonus Pairing ${day}: ${r.paidPoints} poin × ${r.pointValue}${r.expiredPoints ? `, ${r.expiredPoints} poin hangus` : ""}`,
+        note: `Bonus Team Work ${day}: ${r.paidPoints} poin × ${r.pointValue}${r.expiredPoints ? `, ${r.expiredPoints} poin hangus` : ""}`,
       });
     }
     const values = {

@@ -11,7 +11,7 @@ import { nodeSettings } from "../schema/schema";
 export const getPairingIntervalSetting = async (_req: any, res: any) => {
   try {
     const [row] = await db.select({ updatedAt: nodeSettings.updatedAt }).from(nodeSettings).where(eq(nodeSettings.key, "pairing_interval_minutes")).limit(1);
-    successResponse(res, { minutes: await getPairingInterval(), ...PAIRING_INTERVAL, updatedAt: row?.updatedAt ?? null }, "Interval perhitungan Bonus Pairing");
+    successResponse(res, { minutes: await getPairingInterval(), ...PAIRING_INTERVAL, updatedAt: row?.updatedAt ?? null }, "Interval perhitungan Bonus Team Work");
   } catch (error) { errorResponse(res, "Gagal memuat interval", 500, error); }
 };
 
@@ -22,7 +22,7 @@ export const updatePairingIntervalSetting = async (req: any, res: any) => {
       return errorResponse(res, `Interval harus bilangan bulat ${PAIRING_INTERVAL.min}-${PAIRING_INTERVAL.max} menit.`, 400);
     await setPairingInterval(minutes, req.user.id);
     applyPairingInterval(minutes);
-    successResponse(res, { minutes }, `Bonus Pairing kini dihitung setiap ${minutes} menit.`);
+    successResponse(res, { minutes }, `Bonus Team Work kini dihitung setiap ${minutes} menit.`);
   } catch (error) { errorResponse(res, "Gagal menyimpan interval", 500, error); }
 };
 

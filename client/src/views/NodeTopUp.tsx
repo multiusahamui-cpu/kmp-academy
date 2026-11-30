@@ -87,7 +87,7 @@ export default function NodeTopUp() {
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900"><p className="font-bold text-digitalcoop-700 dark:text-digitalcoop-300">Sponsor</p><p className="text-gray-500 dark:text-slate-400 mt-0.5">{t('wal.nuSponsorD')}</p></div>
             <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900"><p className="font-bold text-digitalcoop-700 dark:text-digitalcoop-300">{t('wal.nuLevel')}</p><p className="text-gray-500 dark:text-slate-400 mt-0.5">{t('wal.nuLevelD')}</p></div>
-            <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900"><p className="font-bold text-digitalcoop-700 dark:text-digitalcoop-300">Pairing</p><p className="text-gray-500 dark:text-slate-400 mt-0.5">{t('wal.nuPairingD')}</p></div>
+            <div className="rounded-lg bg-white p-3 text-xs dark:bg-slate-900"><p className="font-bold text-digitalcoop-700 dark:text-digitalcoop-300">Team Work</p><p className="text-gray-500 dark:text-slate-400 mt-0.5">{t('wal.nuPairingD')}</p></div>
           </div>
         </div>
         <p className="text-[11px] text-gray-400">{t('wal.nuDisclaimer')}</p>
