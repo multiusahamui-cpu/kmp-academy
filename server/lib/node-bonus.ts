@@ -79,7 +79,7 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
       await credit(tx, {
         userId: u.user_id, ruleVersionId: rule.id, kind: "LEVEL", amount: levelAmount,
         sourceType: "NODE_LOT", sourceId: lot.id, key: `NODE-LEVEL:${lot.id}:${u.user_id}`,
-        note: `Bonus Level ${rule.levelPercent}% tingkat ${u.level} dari ${lot.issuedNodes} node`,
+        note: `Bonus Pangkat ${rule.levelPercent}% tingkat ${u.level} dari ${lot.issuedNodes} node`,
       });
     }
   }
