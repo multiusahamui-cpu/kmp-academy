@@ -146,6 +146,8 @@ export const nodeProgramApi = {
   superActivateRule: (id: string) => api.post(`/superadmin/node-rules/${id}/activate`),
   superPayoutSetting: () => api.get("/superadmin/node-payout-setting"),
   superSetPayoutSetting: (mode: PayoutMode) => api.put("/superadmin/node-payout-setting", { mode }),
+  superPairingInterval: () => api.get("/superadmin/node-pairing-interval"),
+  superSetPairingInterval: (minutes: number) => api.put("/superadmin/node-pairing-interval", { minutes }),
   superTreeOverview: () => api.get("/superadmin/node-tree"),
   superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),
 };

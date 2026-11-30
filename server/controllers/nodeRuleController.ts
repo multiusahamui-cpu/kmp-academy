@@ -3,7 +3,28 @@ import { z } from "zod";
 import { db } from "../db";
 import { nodeRuleVersions } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
-import { PAYOUT_MODES, getPayoutSetting, setPayoutModeSetting, type PayoutMode } from "../lib/node-claims";
+import { PAIRING_INTERVAL, PAYOUT_MODES, getPairingInterval, getPayoutSetting, setPairingInterval, setPayoutModeSetting, type PayoutMode } from "../lib/node-claims";
+import { applyPairingInterval } from "../lib/job-runner";
+import { nodeSettings } from "../schema/schema";
+
+/** Interval perhitungan Bonus Pairing (menit). */
+export const getPairingIntervalSetting = async (_req: any, res: any) => {
+  try {
+    const [row] = await db.select({ updatedAt: nodeSettings.updatedAt }).from(nodeSettings).where(eq(nodeSettings.key, "pairing_interval_minutes")).limit(1);
+    successResponse(res, { minutes: await getPairingInterval(), ...PAIRING_INTERVAL, updatedAt: row?.updatedAt ?? null }, "Interval perhitungan Bonus Pairing");
+  } catch (error) { errorResponse(res, "Gagal memuat interval", 500, error); }
+};
+
+export const updatePairingIntervalSetting = async (req: any, res: any) => {
+  try {
+    const minutes = Number(req.body?.minutes);
+    if (!Number.isInteger(minutes) || minutes < PAIRING_INTERVAL.min || minutes > PAIRING_INTERVAL.max)
+      return errorResponse(res, `Interval harus bilangan bulat ${PAIRING_INTERVAL.min}-${PAIRING_INTERVAL.max} menit.`, 400);
+    await setPairingInterval(minutes, req.user.id);
+    applyPairingInterval(minutes);
+    successResponse(res, { minutes }, `Bonus Pairing kini dihitung setiap ${minutes} menit.`);
+  } catch (error) { errorResponse(res, "Gagal menyimpan interval", 500, error); }
+};
 
 /** Cara pencairan Bonus Node yang berlaku untuk semua anggota. */
 export const getNodePayoutSetting = async (_req: any, res: any) => {

@@ -165,6 +165,14 @@ export const eodPurchaseBlock = async (): Promise<string | null> => {
   return "Pembelian node ditutup setiap hari pukul 00.00–01.00 WIB selama posting bonus EOD. Silakan beli kembali mulai pukul 01.00 WIB.";
 };
 
+/** Interval (menit) job perhitungan Bonus Pairing, diatur Superadmin. Rentang 1-240, bawaan 30. */
+export const PAIRING_INTERVAL = { min: 1, max: 240, def: 30 } as const;
+export const getPairingInterval = async (): Promise<number> => {
+  const n = Number(await getSetting("pairing_interval_minutes"));
+  return Number.isInteger(n) && n >= PAIRING_INTERVAL.min && n <= PAIRING_INTERVAL.max ? n : PAIRING_INTERVAL.def;
+};
+export const setPairingInterval = (minutes: number, by: string) => setSetting("pairing_interval_minutes", String(minutes), by);
+
 export const PAYOUT_MODES = ["AUTO", "MANUAL"] as const;
 export type PayoutMode = (typeof PAYOUT_MODES)[number];
 

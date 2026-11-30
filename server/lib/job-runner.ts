@@ -6,7 +6,7 @@ import { sendPendingNotificationEmails } from "./notification-mail";
 import { postBatch } from "./payout-service";
 import { isPostingDay } from "@shared/payout";
 import { runDailyPairing, sweepLotBonuses } from "./node-bonus";
-import { reconcileBonusClaims, runAutoPayouts } from "./node-claims";
+import { getPairingInterval, reconcileBonusClaims, runAutoPayouts } from "./node-claims";
 
 export interface JobDef {
   id: string;
@@ -29,6 +29,12 @@ export const JOBS: JobDef[] = [
   { id: "node-claim-reconcile", label: "Rekonsiliasi pencairan Bonus Node", description: "Memastikan pencairan bonus yang jawabannya belum pasti: dibayar NODE POOL, atau dikembalikan ke saldo bonus.", everyMinutes: 2, run: () => reconcileBonusClaims() },
   { id: "notification-mail", label: "Kirim email notifikasi", description: "Mengirim email untuk notifikasi yang pengguna aktifkan lewat email.", everyMinutes: 1, run: () => sendPendingNotificationEmails() },
 ];
+
+/** Job yang intervalnya mengikuti pengaturan "Perhitungan Bonus Pairing" (posting EOD bergantung pada pairing). */
+const PAIRING_JOB_IDS = ["node-pairing-daily", "node-auto-payout"];
+export const applyPairingInterval = (minutes: number): void => {
+  for (const j of JOBS) if (PAIRING_JOB_IDS.includes(j.id)) j.everyMinutes = minutes;
+};
 
 export interface JobState {
   running: boolean;
@@ -92,6 +98,7 @@ let tick = 0;
 /** Penjadwal 60 detik. Satu proses saja (pm2 fork). */
 export const startJobScheduler = (): void => {
   if (timer) return;
+  void getPairingInterval().then(applyPairingInterval).catch((e) => console.error(`[job] interval pairing gagal dimuat: ${e?.message}`));
   timer = setInterval(() => {
     tick += 1;
     for (const j of JOBS) if (tick % j.everyMinutes === 0) void runJob(j, "SCHEDULE");

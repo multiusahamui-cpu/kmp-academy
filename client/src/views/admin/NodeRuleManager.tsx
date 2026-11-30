@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Coins, CheckCircle2, Plus, ShieldCheck, CalendarClock, Hand } from "lucide-react";
+import { Coins, CheckCircle2, Plus, ShieldCheck, CalendarClock, Hand, Timer, Save } from "lucide-react";
 import { nodeProgramApi, type NodeRuleVersion, type NodeRuleInput, type PayoutMode } from "../../services/nodeProgram";
 import { Card, StateBox, useAsync, rupiah, dateTimeId } from "../../components/ReportBits";
 import { toast } from "../../services/toast";
@@ -118,6 +118,7 @@ export default function NodeRuleManager() {
       </Card>
 
       <PayoutSettingCard />
+      <PairingIntervalCard />
 
       <Card title={t('adm5.nrHistory')}>
         <StateBox loading={loading} error={error} onRetry={reload} rows={3}>
@@ -183,6 +184,42 @@ const PayoutSettingCard: React.FC = () => {
           {opt("AUTO", <CalendarClock size={18} />, 'adm5.nrPayAuto', 'adm5.nrPayAutoDesc')}
           {opt("MANUAL", <Hand size={18} />, 'adm5.nrPayManual', 'adm5.nrPayManualDesc')}
         </div>
+      </StateBox>
+    </Card>
+  );
+};
+
+/** Interval perhitungan Bonus Pairing: 1-240 menit (bawaan 30). */
+const PairingIntervalCard: React.FC = () => {
+  const { t } = useI18n();
+  const { data, loading, error, reload } = useAsync<{ minutes: number; min: number; max: number; updatedAt: string | null }>(async () => (await nodeProgramApi.superPairingInterval()).data.data, []);
+  const [value, setValue] = useState<string>("");
+  const [saving, setSaving] = useState(false);
+  React.useEffect(() => { if (data) setValue(String(data.minutes)); }, [data]);
+  const n = Number(value);
+  const valid = value !== "" && Number.isInteger(n) && n >= 1 && n <= 240;
+  const save = async () => {
+    if (!valid || n === data?.minutes) return;
+    setSaving(true);
+    try { const r = await nodeProgramApi.superSetPairingInterval(n); toast.success(r.data.message); await reload(); }
+    catch (e: any) { toast.error(e?.response?.data?.message ?? t('adm5.nrPiFail')); }
+    finally { setSaving(false); }
+  };
+  return (
+    <Card title={t('adm5.nrPiTitle')} right={data?.updatedAt && <span className="text-xs text-gray-400">{t('adm5.nrPayUpdated', { d: dateTimeId(data.updatedAt) })}</span>}>
+      <StateBox loading={loading} error={error} onRetry={reload} rows={1}>
+        <p className="text-sm text-gray-600 dark:text-slate-300">{t('adm5.nrPiDesc')}</p>
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="block">
+            <span className="flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-slate-300"><Timer size={14} /> {t('adm5.nrPiLabel')}</span>
+            <input type="number" min={1} max={240} step={1} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
+              className="mt-1 w-40 rounded-xl border border-gray-200 bg-white p-2.5 text-sm focus:border-digitalcoop-400 dark:border-slate-700 dark:bg-slate-800" />
+            <span className="mt-1 block text-xs text-gray-400">{t('adm5.nrPiHint')}</span>
+          </label>
+          <button onClick={() => void save()} disabled={!valid || saving || n === data?.minutes} className="btn-primary mb-5 text-sm"><Save size={16} /> {saving ? t('adm5.nrSaving') : t('adm5.nrPiSave')}</button>
+        </div>
+        {!valid && value !== "" && <p className="text-sm text-red-600">{t('adm5.nrPiInvalid')}</p>}
+        {valid && n > 60 && <p className="mt-1 text-sm text-amber-600">{t('adm5.nrPiWarn')}</p>}
       </StateBox>
     </Card>
   );

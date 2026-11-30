@@ -21,6 +21,8 @@ router.post("/node-rules", nodeRule.createNodeRule);
 router.post("/node-rules/:id/activate", nodeRule.activateNodeRule);
 router.get("/node-payout-setting", nodeRule.getNodePayoutSetting);
 router.put("/node-payout-setting", nodeRule.updateNodePayoutSetting);
+router.get("/node-pairing-interval", nodeRule.getPairingIntervalSetting);
+router.put("/node-pairing-interval", nodeRule.updatePairingIntervalSetting);
 
 // Matriks binary Program Node: root ditetapkan sekali dan permanen
 router.get("/node-tree", nodeTree.getNodeTreeOverview);
