@@ -119,7 +119,7 @@ export const createNodeTopup = async (req: any, res: any) => {
     if (!u?.dcId) return errorResponse(res, "Pembelian node memakai dompet Simpanan Sukarela digitalcoop.id. Fitur ini untuk anggota tertaut (SSO).", 400);
 
     // Sponsor (pembelian pertama): kode dari kolom (terisi otomatis dari link referral digitalcoop.id, boleh diubah);
-    // kosong → upline jatuh ke root.
+    // kosong → sponsor jatuh ke root.
     const sponsor = await resolveSponsor(req.user.id, parsed.data.referralCode, true);
     if (sponsor.status === "INVALID") return res.status(400).json({ success: false, code: "REFERRAL_INVALID", message: sponsor.message });
 

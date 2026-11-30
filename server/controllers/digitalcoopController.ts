@@ -184,7 +184,7 @@ export const cekAkunTertaut = async (user: typeof users.$inferSelect): Promise<{
 
 /**
  * GET /api/auth/referral — kode & link referral anggota, diambil dari digitalcoop.id (sumber kebenaran).
- * Kode = kode promosi yang dipakai orang lain sebagai upline saat mendaftar; link = /register?ref=<kode> di digitalcoop.id.
+ * Kode = kode promosi yang dipakai orang lain sebagai sponsor saat mendaftar; link = /register?ref=<kode> di digitalcoop.id.
  * Bridge gagal → pakai salinan terakhir yang tersimpan.
  */
 export const getMyReferral = async (req: any, res: any) => {

@@ -7,8 +7,8 @@ import { percentOf, settlePairingDay } from "@shared/node-program";
  * Mesin Bonus Program Node.
  * - Bonus Sponsor : sponsor_percent × nilai top up, ke sponsor langsung (accounts.sponsor_user_id).
  * - Penerima berstatus BANNED (blokir tetap) tidak menerima bonus apa pun; SUSPENDED tetap menerima.
- * - Bonus Level   : level_percent × nilai top up, ke setiap upline matriks binary s.d. max_levels tingkat
- *   yang punya node aktif (upline tanpa node aktif dilewati, tingkatnya tetap dihitung).
+ * - Bonus Pangkat   : level_percent × nilai top up, ke setiap sponsor matriks binary s.d. max_levels tingkat
+ *   yang punya node aktif (sponsor tanpa node aktif dilewati, tingkatnya tetap dihitung).
  *   Keduanya dikreditkan sekali per lot node (penanda node_lots.bonus_credited_at).
  * - Bonus Pairing : ditutup per hari bisnis WIB lewat runDailyPairing (lihat settlePairingDay).
  * Semua kredit masuk bonus_ledger dengan idempotency_key unik, jadi aman dijalankan ulang.
@@ -35,7 +35,7 @@ const credit = (tx: any, row: { userId: string; ruleVersionId: string; kind: str
   }).onConflictDoNothing({ target: nodeBonusLedger.idempotencyKey });
 
 /**
- * Mengkreditkan Bonus Sponsor + Bonus Level untuk satu lot (di dalam transaksi).
+ * Mengkreditkan Bonus Sponsor + Bonus Pangkat untuk satu lot (di dalam transaksi).
  * Lot milik anggota yang belum punya posisi di matriks ditunda (false) sampai ia ditempatkan.
  */
 export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean> => {
@@ -71,7 +71,7 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
         select t.parent_user_id, up.level + 1 from up join academy_node.binary_tree t on t.user_id = up.user_id
         where t.parent_user_id is not null and up.level < ${rule.maxLevels}
       )
-      -- Syarat penerima: upline yang punya node aktif. Upline tanpa node aktif dilewati (tingkat tetap dihitung).
+      -- Syarat penerima: sponsor yang punya node aktif. Sponsor tanpa node aktif dilewati (tingkat tetap dihitung).
       select up.user_id, up.level from up
       where exists (select 1 from academy_node.node_lots l where l.user_id = up.user_id and l.status = 'ACTIVE' and l.active_nodes > 0)
         and not exists (select 1 from academy.users u where u.id = up.user_id and u.status = 'BANNED')`));
@@ -88,14 +88,14 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
   return true;
 };
 
-/** Kreditkan Bonus Sponsor/Level semua lot anggota yang belum diproses (dipanggil saat aktivasi). */
+/** Kreditkan Bonus Sponsor/Pangkat semua lot anggota yang belum diproses (dipanggil saat aktivasi). */
 export const creditUserPendingLots = async (tx: any, userId: string): Promise<void> => {
   const lots = await tx.select({ id: nodeLots.id }).from(nodeLots)
     .where(and(eq(nodeLots.userId, userId), eq(nodeLots.status, "ACTIVE"), isNull(nodeLots.bonusCreditedAt)));
   for (const l of lots) await creditLotBonuses(tx, l.id);
 };
 
-/** Job: kreditkan Bonus Sponsor/Level untuk lot aktif yang belum diproses (mis. aktif sebelum root ada). */
+/** Job: kreditkan Bonus Sponsor/Pangkat untuk lot aktif yang belum diproses (mis. aktif sebelum root ada). */
 export const sweepLotBonuses = async (): Promise<number> => {
   const pending = await db.select({ id: nodeLots.id }).from(nodeLots)
     .innerJoin(nodeBinaryTree, eq(nodeBinaryTree.userId, nodeLots.userId))
@@ -123,7 +123,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
   const rule = await ruleForDate(tx, day);
   if (!rule) return null;
 
-  // Volume node baru per kaki: setiap lot hari itu menaikkan volume semua upline pada sisi cabangnya.
+  // Volume node baru per kaki: setiap lot hari itu menaikkan volume semua sponsor pada sisi cabangnya.
   const volumes = rowsOf(await tx.execute(sql`
     with recursive lots_d as (
       select l.user_id, l.issued_nodes as n from academy_node.node_lots l
@@ -146,7 +146,7 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
     where business_date < ${day}::date and (carry_left > 0 or carry_right > 0)
     order by user_id, business_date desc`)).filter((c) => c.carry_left > 0 || c.carry_right > 0);
 
-  // Bonus Sponsor/Level yang lahir dari lot hari itu, untuk dicatat di ringkasan harian.
+  // Bonus Sponsor/Pangkat yang lahir dari lot hari itu, untuk dicatat di ringkasan harian.
   const instant = rowsOf(await tx.execute(sql`
     select b.user_id,
       coalesce(sum(b.amount) filter (where b.kind = 'SPONSOR'), 0)::bigint as sponsor,

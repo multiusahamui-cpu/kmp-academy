@@ -132,7 +132,7 @@ export const nodeProgramApi = {
   me: () => api.get("/node-program/me"),
   listTopups: () => api.get("/node-program/topups"),
   previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
-  /** referralCode: kirim (boleh string kosong = upline root) hanya pada pembelian node pertama. */
+  /** referralCode: kirim (boleh string kosong = sponsor root) hanya pada pembelian node pertama. */
   createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode !== undefined ? { referralCode } : {}) }),
   checkReferral: (code: string) => api.get("/node-program/sponsor/check", { params: { code } }),
   mySponsor: () => api.get("/node-program/sponsor"),

@@ -65,7 +65,7 @@ export const listNodeRules = async (_req: any, res: any) => {
 export const createNodeRule = async (req: any, res: any) => {
   try {
     const parsed = ruleSchema.safeParse(req.body);
-    if (!parsed.success) return errorResponse(res, "Nilai aturan belum valid (harga/persen/level).", 400);
+    if (!parsed.success) return errorResponse(res, "Nilai aturan belum valid (harga/persen/pangkat).", 400);
     const [{ maxVersion }] = await db.select({ maxVersion: sql<number>`coalesce(max(${nodeRuleVersions.version}), 0)::int` }).from(nodeRuleVersions);
     const nextVersion = Number(maxVersion ?? 0) + 1;
     const [row] = await db.insert(nodeRuleVersions).values({

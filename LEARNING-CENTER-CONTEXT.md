@@ -162,7 +162,7 @@ Program bonus berbasis pembelian node, skema DB `academy_node`. Logika: `server/
 - **Sponsor.** Dari perujuk saat pendaftaran digitalcoop.id (`referred_by`); bila kosong, kode referral
   Program Node (`KMP…`) wajib pada pembelian pertama. Halaman beli node menampilkan link referral ke
   pendaftaran digitalcoop.id dan kode Program Node.
-- **Bonus.** Sponsor 20% dan Level 1% hingga 10 level (hanya upline yang punya node aktif), dikreditkan
+- **Bonus.** Sponsor 20% dan Pangkat 1% hingga 10 pangkat (hanya sponsor yang punya node aktif), dikreditkan
   seketika. Pairing ditutup per hari bisnis WIB dengan carry-forward kaki kuat. Akun BANNED tidak menerima
   bonus; SUSPENDED tetap menerima.
 - **Dana.** Pembelian node didebit dari Simpanan Sukarela anggota ke dompet **NODE POOL** di digitalcoop.id;

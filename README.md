@@ -68,7 +68,7 @@ Never commit `.env`.
 - **Binary matrix.** The root is a Superadmin, set once from the *Matriks Binary Node* menu and permanent. New members are placed automatically into the sponsor's smaller leg (left on a tie), at the outermost empty slot.
 - **Sponsor.** Taken from the member's referrer at digitalcoop.id registration. If there is none, a Program Node referral code is required on the first purchase.
 - **Bonuses.**
-  - Sponsor 20% and Level 1% for up to 10 levels, both credited instantly. Level bonus goes only to uplines with active nodes.
+  - Sponsor 20% and Rank 1% for up to 10 ranks, both credited instantly. Rank bonus goes only to sponsors with active nodes.
   - Pairing is closed daily (WIB) with carry-forward of the strong leg.
   - BANNED accounts receive no bonus; SUSPENDED accounts still do.
 - **Funds.** Node purchases are paid into the **NODE POOL** wallet on digitalcoop.id, and bonus withdrawals are paid from it.
@@ -167,7 +167,7 @@ Jangan pernah meng-commit `.env`.
 - **Matriks biner.** Root adalah Superadmin, ditetapkan sekali dari menu *Matriks Binary Node* dan permanen. Anggota baru ditempatkan otomatis ke kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
 - **Sponsor.** Diambil dari perujuk anggota saat mendaftar di digitalcoop.id. Bila tidak ada, kode referral Program Node wajib diisi pada pembelian pertama.
 - **Bonus.**
-  - Sponsor 20% dan Level 1% hingga 10 level, keduanya dikreditkan seketika. Bonus Level hanya untuk upline yang punya node aktif.
+  - Sponsor 20% dan Pangkat 1% hingga 10 pangkat, keduanya dikreditkan seketika. Bonus Pangkat hanya untuk sponsor yang punya node aktif.
   - Pairing ditutup harian (WIB), dengan sisa kaki kuat dibawa ke hari berikutnya.
   - Akun BANNED tidak menerima bonus; akun SUSPENDED tetap menerima.
 - **Dana.** Pembelian node dibayar ke dompet **NODE POOL** di digitalcoop.id, dan pencairan bonus dibayar dari dompet itu.

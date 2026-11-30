@@ -7,7 +7,7 @@ interface ReferralData { linked: boolean; code: string | null; link: string | nu
 
 /**
  * Kode & link referral anggota (sumber: digitalcoop.id).
- * Kode = kode promosi yang diisi calon anggota sebagai upline; link = URL pendaftaran digitalcoop.id yang sudah membawa kode itu.
+ * Kode = kode promosi yang diisi calon anggota sebagai sponsor; link = URL pendaftaran digitalcoop.id yang sudah membawa kode itu.
  */
 const ReferralCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const t = useT();

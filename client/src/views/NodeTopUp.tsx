@@ -32,7 +32,7 @@ export default function NodeTopUp() {
     if (sponsor?.firstPurchase && !refTouched) setReferral(sponsor.suggestedCode ?? "");
   }, [sponsor, refTouched]);
 
-  // Cek kode yang diketik → tampilkan nama pemiliknya sebagai calon upline.
+  // Cek kode yang diketik → tampilkan nama pemiliknya sebagai calon sponsor.
   useEffect(() => {
     if (!sponsor?.firstPurchase) return;
     const code = referral.trim();

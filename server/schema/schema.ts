@@ -80,7 +80,7 @@ export const users = academySchema.table("users", {
   // Tautan ke digitalcoop.id (diisi jembatan Fase C/D). Terisi = anggota resmi.
   digitalcoopUserId: varchar("digitalcoop_user_id", { length: 64 }).unique(),
   memberNumber: varchar("member_number", { length: 32 }),
-  /** Kode referral pribadi anggota di digitalcoop.id (disinkron dari bridge; dipakai calon downline sebagai kode upline). */
+  /** Kode referral pribadi anggota di digitalcoop.id (disinkron dari bridge; dipakai calon downline sebagai kode sponsor). */
   digitalcoopReferralCode: varchar("digitalcoop_referral_code", { length: 32 }),
   kycStatus: varchar("kyc_status", { length: 20 }),
   wilayah: varchar("wilayah", { length: 100 }),
@@ -901,7 +901,7 @@ export const nodeLots = nodeProgramSchema.table("node_lots", {
   activeNodes: integer("active_nodes").notNull(),
   status: varchar("status", { length: 12 }).notNull().default("ACTIVE"),
   activatedAt: timestamp("activated_at").notNull(),
-  // Diisi setelah Bonus Sponsor & Bonus Level lot ini dikreditkan (penanda sapuan idempoten).
+  // Diisi setelah Bonus Sponsor & Bonus Pangkat lot ini dikreditkan (penanda sapuan idempoten).
   bonusCreditedAt: timestamp("bonus_credited_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [

@@ -5,11 +5,11 @@ import { bridge } from "./digitalcoop-bridge";
 import { ensureNodeAccount } from "./node-bonus";
 
 /**
- * Sponsor (upline) Program Node, ditetapkan sekali pada pembelian node pertama.
+ * Sponsor Program Node, ditetapkan sekali pada pembelian node pertama.
  * - Kolom kode referral terisi otomatis dengan kode perujuk saat anggota mendaftar di digitalcoop.id
  *   (lewat link referral), bila perujuk itu sudah aktif di Program Node.
  * - Anggota boleh mengubah kode itu sebelum membeli node pertama (kode digitalcoop.id, atau kode Program Node lama KMP...).
- * - Kode dikosongkan → upline jatuh ke root (node pertama matriks).
+ * - Kode dikosongkan → sponsor jatuh ke root (node pertama matriks).
  * Sesudah anggota punya posisi di matriks, sponsor tidak berubah.
  */
 export type SponsorState =
@@ -57,14 +57,14 @@ const suggestedFromDigitalcoop = async (userId: string): Promise<{ code: string;
   }
 };
 
-/** Pemilik kode referral yang sah sebagai upline untuk `userId`. */
+/** Pemilik kode referral yang sah sebagai sponsor untuk `userId`. */
 export const findSponsorByCode = async (userId: string, rawCode: string): Promise<{ ok: true; userId: string; name: string } | { ok: false; message: string }> => {
   const code = normalizeReferralCode(rawCode);
   const [dcOwner] = await db.select({ userId: users.id }).from(users).where(sql`upper(${users.digitalcoopReferralCode}) = ${code}`).limit(1);
   const owner = dcOwner ?? (await db.select({ userId: nodeAccounts.userId }).from(nodeAccounts).where(eq(nodeAccounts.referralCode, code)).limit(1))[0];
   if (!owner) return { ok: false, message: "Kode referral tidak ditemukan." };
   if (owner.userId === userId) return { ok: false, message: "Kode referral milik Anda sendiri tidak dapat dipakai." };
-  // Upline wajib sudah punya posisi di matriks, agar penempatan berada di jaringannya.
+  // Sponsor wajib sudah punya posisi di matriks, agar penempatan berada di jaringannya.
   if (!(await isPlaced(owner.userId))) return { ok: false, message: "Pemilik kode referral belum aktif di Program Node." };
   return { ok: true, userId: owner.userId, name: await nameOf(owner.userId) };
 };
@@ -95,7 +95,7 @@ export const resolveSponsor = async (userId: string, referralCode: string | null
     if (!found.ok) return { status: "INVALID", message: found.message };
     sponsorUserId = found.userId;
   } else {
-    // Tanpa kode: upline = root. Belum ada root (anggota pertama) → tanpa sponsor, ia sendiri menjadi root.
+    // Tanpa kode: sponsor = root. Belum ada root (anggota pertama) → tanpa sponsor, ia sendiri menjadi root.
     if (!root || root === userId) return { status: "NONE_PLACED" };
     sponsorUserId = root;
     source = "ROOT";
