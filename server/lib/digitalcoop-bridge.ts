@@ -2,6 +2,7 @@
 // Endpoint di digitalcoop.id: server/routes/academy-bridge.ts (repo garuda-superapp).
 //   DIGITALCOOP_BRIDGE_URL  mis. http://127.0.0.1:5000 (satu server; tidak lewat internet)
 //   DIGITALCOOP_BRIDGE_KEY  = ACADEMY_BRIDGE_KEY di .env digitalcoop.id (min. 32 karakter)
+import { normalizePhone } from "@shared/phone";
 
 export interface ProfilDigitalcoop {
   digitalcoopUserId: string;
@@ -108,6 +109,29 @@ export const createBridge = (env: NodeJS.ProcessEnv = process.env, fetchImpl: Fe
 
 export const bridge = createBridge();
 
+export type SaldoAnggota =
+  | { tersedia: true; saldo: number; pinSet: boolean }
+  | { tersedia: false; saldo: null; pinSet: null; alasan: string };
+
+/**
+ * Saldo Simpanan Sukarela anggota dari digitalcoop.id. Gagal (digitalcoop.id restart, lambat, kunci salah) TIDAK
+ * diganti angka 0 diam-diam: pemanggil menerima `tersedia: false` agar UI bisa bilang "saldo tidak dapat dimuat",
+ * dan kegagalan dicatat di log supaya bisa dilacak.
+ */
+export const saldoAnggota = async (
+  digitalcoopUserId: string,
+  b: Pick<ReturnType<typeof createBridge>, "saldo"> = bridge,
+): Promise<SaldoAnggota> => {
+  try {
+    const r = await b.saldo(digitalcoopUserId);
+    return { tersedia: true, saldo: Number(r.saldo ?? 0), pinSet: Boolean(r.pinSet) };
+  } catch (err) {
+    const alasan = err instanceof Error ? err.message : String(err);
+    console.warn(`[digitalcoop] saldo anggota dc=${digitalcoopUserId} gagal dimuat: ${alasan}`);
+    return { tersedia: false, saldo: null, pinSet: null, alasan };
+  }
+};
+
 /**
  * Aturan masuk untuk akun tertaut (murni, mudah diuji). Pekerja dicabut / akun digitalcoop tidak aktif → ditolak;
  * akun Creator yang role content_creator-nya dicabut/dibekukan → dibekukan (ditolak masuk sampai diurus admin).
@@ -125,7 +149,29 @@ export const aturanMasuk = (role: string | string[], p: ProfilDigitalcoop): { ok
 /** Link pendaftaran digitalcoop.id yang membawa kode referral anggota. */
 export const referralLinkOf = (kode: string): string => `${DIGITALCOOP_URL}/register?ref=${encodeURIComponent(kode)}`;
 
-/** Kolom profil yang disegarkan dari digitalcoop.id setiap masuk. */
+const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Identitas (nama, email, No HP) yang berubah di digitalcoop.id dibanding salinan di Academy. digitalcoop.id adalah
+ * sumber kebenaran identitas akun tertaut (Academy menolak ganti email untuk akun tertaut), jadi perubahan di sana
+ * harus ikut terbawa. Hanya nilai yang valid yang menimpa: email/HP kosong atau tak valid di digitalcoop.id tidak
+ * menghapus salinan Academy (mis. email yang diisi saat onboarding karena digitalcoop.id belum punya email).
+ */
+export const perubahanIdentitas = (
+  p: ProfilDigitalcoop,
+  kini: { name: string; email: string | null; phone: string | null },
+): { name?: string; email?: string; phone?: string } => {
+  const out: { name?: string; email?: string; phone?: string } = {};
+  const nama = (p.nama ?? "").trim().slice(0, 255);
+  if (nama && nama !== kini.name) out.name = nama;
+  const email = (p.email ?? "").trim().toLowerCase();
+  if (email && email.length <= 255 && POLA_EMAIL.test(email) && email !== kini.email) out.email = email;
+  const phone = p.phone ? normalizePhone(p.phone) : null;
+  if (phone && phone !== kini.phone) out.phone = phone;
+  return out;
+};
+
+/** Kolom profil yang disegarkan dari digitalcoop.id setiap masuk (identitas: lihat perubahanIdentitas). */
 export const patchSinkron = (p: ProfilDigitalcoop, now: Date) => ({
   memberNumber: p.nomorAnggota,
   // Kode referral hanya ditimpa bila bridge mengirimnya (bridge lama tanpa field ini tidak menghapus kode tersimpan).

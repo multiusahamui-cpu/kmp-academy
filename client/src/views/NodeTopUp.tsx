@@ -62,7 +62,9 @@ export default function NodeTopUp() {
 
   const active = summary?.programStatus === "ACTIVE";
   const balance = summary?.walletBalance ?? 0;
-  const enough = total > 0 && balance >= total;
+  // Saldo gagal dimuat dari digitalcoop.id: jangan tampilkan Rp 0 / "saldo tidak cukup" yang menyesatkan.
+  const balanceUnavailable = summary?.walletBalanceAvailable === false;
+  const enough = total > 0 && !balanceUnavailable && balance >= total;
 
   const buy = async () => {
     if (pin.length < 4) { toast.error(t('wal.nuPinReq')); return; }
@@ -123,7 +125,7 @@ export default function NodeTopUp() {
 
     {/* Ringkasan */}
     <div className="grid gap-4 sm:grid-cols-4">
-      <div className="card-surface p-5 sm:col-span-1"><p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1"><Wallet size={13} /> {t('wal.nuSavings')}</p><p className="mt-1 text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{rupiah(balance)}</p></div>
+      <div className="card-surface p-5 sm:col-span-1"><p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1"><Wallet size={13} /> {t('wal.nuSavings')}</p><p className="mt-1 text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{balanceUnavailable ? "Rp —" : rupiah(balance)}</p></div>
       <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuActiveNodes')}</p><p className="mt-1 text-3xl font-bold text-gray-900 dark:text-white">{summary?.activeNodes ?? 0}</p></div>
       <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuTier')}</p><p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{summary?.tier ?? "NONE"}</p></div>
       <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuCap')}</p><p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{t('wal.nuPoints', { n: summary?.capacityPoints ?? 0 })}</p></div>
@@ -135,7 +137,8 @@ export default function NodeTopUp() {
       <div className="mb-5 flex items-center gap-3"><div className="rounded-xl bg-gold-100 p-3 text-gold-700 dark:bg-gold-900/30 dark:text-gold-300"><Coins /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuCount')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuPriceNote')}</p></div></div>
       <input type="number" min={1} max={100000} value={count} onChange={(e) => setCount(Math.max(1, Math.floor(Number(e.target.value) || 1)))} className="w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
       <div className="mt-4 flex items-center justify-between rounded-xl bg-digitalcoop-50/60 p-4 dark:bg-slate-800"><span>{t('wal.nuTotal')}</span><strong className="text-xl text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(total)}</strong></div>
-      {active && !enough && total > 0 && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotEnough')}</p>}
+      {active && balanceUnavailable && <p role="alert" className="mt-2 text-sm text-amber-600">{t('wal.nuBalUnavailable')}</p>}
+      {active && !balanceUnavailable && !enough && total > 0 && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotEnough')}</p>}
       {summary?.isMember === false && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
       {summary?.pinSet === false && <p className="mt-2 text-sm text-gold-700 dark:text-gold-300">{t('wal.nuNoPin')}</p>}
       {sponsor?.firstPurchase ? (

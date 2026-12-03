@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { aturanMasuk, bridgeConfigured, createBridge, type ProfilDigitalcoop } from "../server/lib/digitalcoop-bridge";
+import { describe, expect, it, vi } from "vitest";
+import { aturanMasuk, bridgeConfigured, createBridge, perubahanIdentitas, saldoAnggota, type ProfilDigitalcoop } from "../server/lib/digitalcoop-bridge";
 
 const profil = (o: Partial<ProfilDigitalcoop> = {}): ProfilDigitalcoop => ({
   digitalcoopUserId: "42",
@@ -50,5 +50,48 @@ describe("createBridge", () => {
       throw new Error("ECONNREFUSED");
     });
     await expect(putus.status("1")).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+describe("perubahanIdentitas", () => {
+  const kini = { name: "Budi", email: "b@x.id", phone: "628128089916" };
+
+  it("tidak ada perubahan bila sama (HP beda format tetap dianggap sama)", () => {
+    expect(perubahanIdentitas(profil({ nama: "Budi", email: "B@X.id ", phone: "08128089916" }), kini)).toEqual({});
+    expect(perubahanIdentitas(profil({ nama: "Budi", email: "b@x.id", phone: "+62 812-8089-916" }), kini)).toEqual({});
+  });
+
+  it("membawa HP, email, dan nama baru dari digitalcoop.id (dinormalisasi)", () => {
+    expect(perubahanIdentitas(profil({ nama: " Budi Santoso ", email: "Baru@X.id", phone: "0813-1111-2222" }), kini))
+      .toEqual({ name: "Budi Santoso", email: "baru@x.id", phone: "6281311112222" });
+  });
+
+  it("nilai kosong atau tak valid tidak menimpa salinan Academy", () => {
+    expect(perubahanIdentitas(profil({ nama: "  ", email: null, phone: null }), kini)).toEqual({});
+    expect(perubahanIdentitas(profil({ nama: "Budi", email: "bukan-email", phone: "12345" }), kini)).toEqual({});
+  });
+
+  it("mengisi HP/email yang sebelumnya kosong di Academy", () => {
+    expect(perubahanIdentitas(profil({ nama: "Budi", email: "b@x.id", phone: "081311112222" }), { ...kini, phone: null }))
+      .toEqual({ phone: "6281311112222" });
+  });
+});
+
+describe("saldoAnggota", () => {
+  it("saldo terbaca → tersedia", async () => {
+    const r = await saldoAnggota("2", { saldo: async () => ({ saldo: 81000, pinSet: true }) });
+    expect(r).toEqual({ tersedia: true, saldo: 81000, pinSet: true });
+  });
+
+  it("bridge gagal → tersedia:false (bukan saldo 0 diam-diam) dan dicatat di log", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const putus = createBridge(env, async () => {
+      throw new Error("ECONNREFUSED");
+    });
+    const r = await saldoAnggota("2", putus);
+    expect(r.tersedia).toBe(false);
+    expect(r.saldo).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("dc=2"));
+    warn.mockRestore();
   });
 });

@@ -33,6 +33,8 @@ interface WalletBank {
 // Interface for API Data
 interface WalletData {
    balance: number;
+   /** false = saldo digitalcoop.id gagal dimuat; `balance` bukan saldo asli. Server lama tidak mengirim field ini. */
+   balanceAvailable?: boolean;
    isMember: boolean;
    mode: 'SIMPANAN_SUKARELA' | 'VA_INFO';
    paymentsEnabled: boolean;
@@ -45,6 +47,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
   const [walletData, setWalletData] = useState<WalletData>({ balance: 0, isMember: false, mode: 'VA_INFO', paymentsEnabled: false, history: [], banks: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [showBalance, setShowBalance] = useState(false);
+  const balanceUnavailable = walletData.balanceAvailable === false;
   
   // UI States
   const [isAddingBank, setIsAddingBank] = useState(false);
@@ -150,6 +153,8 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                      <h3 className="text-3xl font-bold tracking-tight font-mono">
                         {isLoading ? (
                            <Loader2 className="animate-spin" />
+                        ) : balanceUnavailable ? (
+                           'Rp —'
                         ) : showBalance ? (
                            new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(walletData.balance)
                         ) : (
@@ -163,6 +168,15 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                         {showBalance ? <EyeOff size={20} /> : <Eye size={20} />}
                      </button>
                   </div>
+
+                  {!isLoading && balanceUnavailable && (
+                     <div role="alert" className="mb-4 rounded-lg bg-white/15 p-3 text-xs leading-relaxed text-white">
+                        <p>{t('wallet.balUnavailable')}</p>
+                        <button type="button" onClick={() => void fetchWalletData()} className="mt-2 inline-flex items-center gap-1 font-bold underline underline-offset-2">
+                           <RefreshCw size={12} /> {t('wallet.balRetry')}
+                        </button>
+                     </div>
+                  )}
 
                   <p className="mb-4 text-xs text-digitalcoop-100 leading-relaxed">
                      {walletData.mode === 'SIMPANAN_SUKARELA'

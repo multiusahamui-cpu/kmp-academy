@@ -4,7 +4,7 @@
 //   POST /api/auth/digitalcoop/onboarding  {setuju, peran, modePassword, password, email?}
 // Spesifikasi: LEARNING-CENTER-CONTEXT.md (bagian 3).
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { users } from "../schema/schema";
@@ -20,6 +20,7 @@ import {
   aturanMasuk,
   bridge,
   patchSinkron,
+  perubahanIdentitas,
   referralLinkOf,
   type ProfilDigitalcoop,
 } from "../lib/digitalcoop-bridge";
@@ -47,6 +48,36 @@ const pendingProfil = (req: any): ProfilDigitalcoop | null => {
 
 const userPayload = (u: typeof users.$inferSelect) => ({ id: u.id, name: u.name, email: u.email, role: u.role, avatar: u.avatar });
 
+/**
+ * Segarkan akun tertaut dari profil digitalcoop.id: kolom sinkron (patchSinkron) + identitas yang berubah (nama,
+ * email, No HP). Email/HP baru yang sudah dipakai akun Academy LAIN dilewati dan dicatat di log (perlu diurus admin),
+ * bukan menggagalkan login. Mengembalikan baris user terbaru.
+ */
+export const sinkronAkunTertaut = async (u: typeof users.$inferSelect, profil: ProfilDigitalcoop): Promise<typeof users.$inferSelect> => {
+  const now = new Date();
+  const identitas = perubahanIdentitas(profil, u);
+  for (const kolom of ["email", "phone"] as const) {
+    const nilai = identitas[kolom];
+    if (!nilai) continue;
+    const col = kolom === "email" ? users.email : users.phone;
+    const [lain] = await db.select({ id: users.id }).from(users).where(and(eq(col, nilai), ne(users.id, u.id))).limit(1);
+    if (lain) {
+      delete identitas[kolom];
+      console.warn(`[digitalcoop] ${kolom} baru akun dc=${profil.digitalcoopUserId} sudah dipakai akun Academy lain (${lain.id}); tidak disinkronkan`);
+    }
+  }
+  try {
+    const [baru] = await db.update(users).set({ ...patchSinkron(profil, now), ...identitas }).where(eq(users.id, u.id)).returning();
+    return baru ?? u;
+  } catch (err: any) {
+    // Balapan: email/HP keburu dipakai akun lain di antara cek dan simpan. Kolom sinkron lain tetap disimpan.
+    if (err?.code !== "23505" || Object.keys(identitas).length === 0) throw err;
+    console.warn(`[digitalcoop] identitas akun dc=${profil.digitalcoopUserId} bentrok saat disimpan; hanya profil non-identitas yang disinkronkan`);
+    const [baru] = await db.update(users).set(patchSinkron(profil, now)).where(eq(users.id, u.id)).returning();
+    return baru ?? u;
+  }
+};
+
 export const ssoDigitalcoop = async (req: any, res: any) => {
   try {
     const tiket = typeof req.body?.tiket === "string" ? req.body.tiket : "";
@@ -64,9 +95,9 @@ export const ssoDigitalcoop = async (req: any, res: any) => {
       if (linked.role !== "SUPERADMIN" && (await getConfigBool("maintenance_mode"))) {
         return errorResponse(res, await getConfigValue("maintenance_message"), 503);
       }
-      await db.update(users).set(patchSinkron(profil, new Date())).where(eq(users.id, linked.id));
-      await startSession(req, linked.id, await sessionLifetimeMs());
-      return successResponse(res, { user: userPayload(linked) }, "Login berhasil");
+      const segar = await sinkronAkunTertaut(linked, profil);
+      await startSession(req, segar.id, await sessionLifetimeMs());
+      return successResponse(res, { user: userPayload(segar) }, "Login berhasil");
     }
     req.session.dcOnboarding = { profil, at: Date.now() };
     await new Promise<void>((resolve, reject) => req.session.save((e: Error | null) => (e ? reject(e) : resolve())));
@@ -173,7 +204,7 @@ export const cekAkunTertaut = async (user: typeof users.$inferSelect): Promise<{
     const profil = await bridge.status(user.digitalcoopUserId);
     const rule = aturanMasuk([user.role, ...(user.extraRoles ?? [])], profil);
     if (!rule.ok) return rule;
-    await db.update(users).set(patchSinkron(profil, new Date())).where(eq(users.id, user.id));
+    await sinkronAkunTertaut(user, profil);
     return { ok: true };
   } catch (err) {
     if (err instanceof BridgeError && err.status === 404) return { ok: false, message: "Akun digitalcoop.id tertaut tidak ditemukan. Hubungi Admin." };
