@@ -3,6 +3,8 @@ import api from "./api";
 export interface NodeSummary {
   programStatus: "DRAFT" | "ACTIVE";
   walletBalance: number;
+  /** false = saldo Simpanan Sukarela gagal dimuat dari digitalcoop.id (walletBalance bukan saldo asli). */
+  walletBalanceAvailable?: boolean;
   pinSet: boolean;
   isMember: boolean;
   activeNodes: number;

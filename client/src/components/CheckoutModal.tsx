@@ -20,6 +20,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
   const t = useT();
   const [methods, setMethods] = useState<PaymentMethods | null>(null);
   const [balance, setBalance] = useState(0);
+  const [balanceAvailable, setBalanceAvailable] = useState(true);
   const [dcWallet, setDcWallet] = useState<{ saldo: number; pinSet: boolean } | null>(null);
   const [method, setMethod] = useState<MethodKey>('WALLET');
   const [bank, setBank] = useState('bca');
@@ -42,6 +43,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
         const [m, w] = await Promise.all([paymentApi.methods(), userApi.getWallet()]);
         setMethods(m.data.data as PaymentMethods);
         setBalance(Number(w.data?.data?.balance ?? 0));
+        setBalanceAvailable(w.data?.data?.balanceAvailable !== false);
         if ((m.data.data as PaymentMethods).dcWallet.enabled) {
           try { const d = await paymentApi.dcWallet(); setDcWallet(d.data.data); } catch { setDcWallet(null); }
         }
@@ -147,7 +149,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
 
             {!free && (
               <div className="space-y-2">
-                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), `${t('shop.balance')} ${rupiah(balance)}${balance < price ? t('shop.insufficient') : ''}`)}
+                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), balanceAvailable ? `${t('shop.balance')} ${rupiah(balance)}${balance < price ? t('shop.insufficient') : ''}` : t('shop.balUnavailable'))}
                 {available.includes('DC_WALLET') && row('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), dcWallet ? t('shop.mDcHint', { bal: rupiah(dcWallet.saldo) }) : t('shop.mDcHintNoBal'))}
                 {available.includes('VA') && row('VA', <CreditCard size={18} />, t('shop.mVaTitle'), t('shop.mVaHint'))}
                 {available.includes('MANUAL') && row('MANUAL', <Building2 size={18} />, t('shop.mManualTitle'), t('shop.mManualHint'))}

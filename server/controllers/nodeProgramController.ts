@@ -9,7 +9,7 @@ import { resolveSponsor, findSponsorByCode } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
-import { referralLinkOf, bridge, BridgeError } from "../lib/digitalcoop-bridge";
+import { referralLinkOf, bridge, BridgeError, saldoAnggota } from "../lib/digitalcoop-bridge";
 
 const quoteSchema = z.object({ nodeCount: z.number().int().min(1).max(100_000) });
 const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12), referralCode: z.string().trim().max(24).optional() });
@@ -44,9 +44,12 @@ export const getMyNodeSummary = async (req: any, res: any) => {
     const [u] = await db.select({ walletBalance: users.walletBalance, digitalcoopUserId: users.digitalcoopUserId }).from(users).where(eq(users.id, userId)).limit(1);
     let ssBalance = Number(u?.walletBalance ?? 0);
     let pinSet = true;
+    let walletBalanceAvailable = true;
     if (u?.digitalcoopUserId) {
-      try { const sal = await bridge.saldo(u.digitalcoopUserId); ssBalance = Number(sal.saldo ?? 0); pinSet = Boolean(sal.pinSet); }
-      catch { /* bridge tak terjangkau: pakai saldo lokal sebagai perkiraan */ }
+      const sal = await saldoAnggota(u.digitalcoopUserId);
+      ssBalance = sal.tersedia ? sal.saldo : 0;
+      if (sal.tersedia) pinSet = sal.pinSet;
+      walletBalanceAvailable = sal.tersedia;
     }
     const history = await db.select().from(nodeDailySummaries).where(eq(nodeDailySummaries.userId, userId))
       .orderBy(desc(nodeDailySummaries.businessDate)).limit(31);
@@ -56,6 +59,7 @@ export const getMyNodeSummary = async (req: any, res: any) => {
     successResponse(res, {
       programStatus: active ? "ACTIVE" : "DRAFT",
       walletBalance: ssBalance,
+      walletBalanceAvailable,
       pinSet,
       isMember: Boolean(u?.digitalcoopUserId),
       activeNodes,
