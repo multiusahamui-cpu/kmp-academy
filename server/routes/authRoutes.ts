@@ -6,7 +6,7 @@ import { forgotPassword, resetPassword } from "../controllers/passwordResetContr
 import { emailChangeLimiter, forgotLimiter, resetLimiter, loginLimiter, passwordLimiter, registerLimiter, uploadLimiter } from "../lib/security";
 import { getMyDeletion, requestDeletion, cancelDeletion } from "../controllers/accountDeletionController";
 import { requestEmailChange, confirmEmailChange } from "../controllers/emailChangeController";
-import { getMyReferral, getOnboarding, ssoDigitalcoop, submitOnboarding } from "../controllers/digitalcoopController";
+import { getMyReferral, getOnboarding, kirimOtpTautan, ssoDigitalcoop, submitOnboarding, tautkanAkunLama } from "../controllers/digitalcoopController";
 
 const router = Router();
 
@@ -22,6 +22,9 @@ router.post("/password/reset", resetLimiter, resetPassword);
 router.post("/digitalcoop/sso", loginLimiter, ssoDigitalcoop);
 router.get("/digitalcoop/onboarding", getOnboarding);
 router.post("/digitalcoop/onboarding", passwordLimiter, submitOnboarding);
+// Akun Academy lama (email sama) ditautkan setelah bukti kepemilikan: password Academy atau OTP email.
+router.post("/digitalcoop/tautkan/otp", forgotLimiter, kirimOtpTautan);
+router.post("/digitalcoop/tautkan", passwordLimiter, tautkanAkunLama);
 
 router.put("/password", authenticateToken, passwordLimiter, changePassword);
 

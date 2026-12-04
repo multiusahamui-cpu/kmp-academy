@@ -1,5 +1,6 @@
 // Masuk dari digitalcoop.id (menu "KMP-ADNG Academy"): academy.digitalcoop.id/sso#t=<tiket>.
 // Akun tertaut → langsung masuk. Belum → persetujuan penyalinan identitas, pilihan peran, pilihan password.
+// Email sudah punya akun Academy lokal → tautkan akun itu (bukti: password Academy atau kode email), bukan buat baru.
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
@@ -14,6 +15,10 @@ interface Onboarding {
   bolehCreator: boolean;
   consentVersion: string;
   passwordMinLength: number;
+  /** Email ini sudah punya akun Academy lokal yang bisa ditautkan. */
+  akunLama?: { emailSamar: string } | null;
+  /** Email dipakai akun Academy yang tidak bisa ditautkan (tertaut ke akun lain / nonaktif). */
+  emailTerpakai?: boolean;
 }
 
 const pesan = (e: unknown) =>
@@ -31,6 +36,11 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
+  const [akunLama, setAkunLama] = useState<{ emailSamar: string } | null>(null);
+  const [bukti, setBukti] = useState<'PASSWORD' | 'OTP'>('PASSWORD');
+  const [kode, setKode] = useState('');
+  const [passwordDc, setPasswordDc] = useState('');
+  const [info, setInfo] = useState('');
   const started = useRef(false);
 
   useEffect(() => {
@@ -50,7 +60,9 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
         const role = toUserRole(r.data?.data?.user?.role);
         if (role) return onDone(role);
         const o = await api.get('/auth/digitalcoop/onboarding');
-        setOb(o.data?.data as Onboarding);
+        const data = o.data?.data as Onboarding;
+        setOb(data);
+        setAkunLama(data.akunLama ?? null);
         setState('onboarding');
       } catch (e) {
         setError(pesan(e));
@@ -71,6 +83,40 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
         password,
         email: ob?.perluEmail ? email : undefined,
       });
+      const role = toUserRole(r.data?.data?.user?.role);
+      if (role) onDone(role);
+    } catch (err) {
+      const d = (err as { response?: { data?: { code?: string; data?: { emailSamar?: string } } } })?.response?.data;
+      if (d?.code === 'AKUN_LAMA' && d.data?.emailSamar) {
+        // Email (yang diisi) ternyata sudah punya akun Academy: beralih ke penautan.
+        setAkunLama({ emailSamar: d.data.emailSamar });
+        setPassword('');
+      } else setError(pesan(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const kirimKode = async () => {
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      const r = await api.post('/auth/digitalcoop/tautkan/otp', {});
+      setInfo(r.data?.message ?? '');
+    } catch (err) {
+      setError(pesan(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tautkan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const r = await api.post('/auth/digitalcoop/tautkan', bukti === 'PASSWORD' ? { setuju: true, bukti, password, passwordDc } : { setuju: true, bukti, kode, passwordDc });
       const role = toUserRole(r.data?.data?.user?.role);
       if (role) onDone(role);
     } catch (err) {
@@ -113,7 +159,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
   ];
 
   return (
-    <form onSubmit={kirim} className="mx-auto max-w-xl space-y-5 p-6">
+    <form onSubmit={akunLama ? tautkan : kirim} className="mx-auto max-w-xl space-y-5 p-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           <ShieldCheck className="text-digitalcoop-600" /> {t('sso.welcome')}
@@ -141,6 +187,37 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
         </label>
       </section>
 
+      {ob.emailTerpakai && !akunLama && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{t('sso.emailTaken')}</p>}
+
+      {akunLama && (
+        <section className="rounded-xl border border-digitalcoop-300 p-4" data-testid="sec-tautkan">
+          <p className="mb-1 font-semibold">{t('sso.linkTitle')}</p>
+          <p className="mb-3 text-sm text-gray-600">{t('sso.linkDesc', { e: akunLama.emailSamar })}</p>
+          <label className="mb-1 flex items-center gap-2 text-sm">
+            <input type="radio" checked={bukti === 'PASSWORD'} onChange={() => { setBukti('PASSWORD'); setError(''); }} /> {t('sso.linkByPw')}
+          </label>
+          <label className="mb-2 flex items-center gap-2 text-sm">
+            <input type="radio" checked={bukti === 'OTP'} onChange={() => { setBukti('OTP'); setError(''); }} /> {t('sso.linkByOtp', { e: akunLama.emailSamar })}
+          </label>
+          {bukti === 'PASSWORD' ? (
+            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              placeholder={t('sso.linkPwPlaceholder')} className="w-full rounded-lg border px-3 py-2 text-sm" />
+          ) : (
+            <div className="flex gap-2">
+              <input inputMode="numeric" required maxLength={6} value={kode} onChange={(e) => setKode(e.target.value.replace(/\D/g, ''))}
+                placeholder={t('sso.linkOtpPlaceholder')} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
+              <button type="button" disabled={busy} onClick={() => void kirimKode()} className="rounded-lg border px-3 py-2 text-sm">{t('sso.linkSendOtp')}</button>
+            </div>
+          )}
+          {info && <p className="mt-2 text-sm text-digitalcoop-700">{info}</p>}
+          <label className="mt-3 block text-sm font-medium">{t('sso.linkDcPw')}</label>
+          <input type="password" required autoComplete="off" value={passwordDc} onChange={(e) => setPasswordDc(e.target.value)}
+            placeholder={t('sso.pwSamePlaceholder')} className="w-full rounded-lg border px-3 py-2 text-sm" data-testid="in-password-dc" />
+          <p className="mt-2 text-xs text-gray-500">{t('sso.linkKeep')}</p>
+        </section>
+      )}
+
+      {!akunLama && <>
       <section className="rounded-xl border p-4">
         <p className="mb-2 font-semibold">{t('sso.step2Title')}</p>
         <label className="mb-1 flex items-center gap-2 text-sm">
@@ -180,17 +257,18 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
           </div>
         )}
       </section>
+      </>}
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>}
 
       <div className="flex gap-3">
         <button
           type="submit"
-          disabled={!setuju || busy || !password}
+          disabled={!setuju || busy || (akunLama ? !passwordDc || (bukti === 'OTP' ? kode.length !== 6 : !password) : !password)}
           className="flex flex-1 items-center justify-center rounded-lg bg-digitalcoop-600 py-3 font-bold text-white disabled:bg-digitalcoop-400"
           data-testid="btn-onboarding"
         >
-          {busy && <Loader2 size={18} className="mr-2 animate-spin" />} {t('sso.submitCreate')}
+          {busy && <Loader2 size={18} className="mr-2 animate-spin" />} {akunLama ? t('sso.linkSubmit') : t('sso.submitCreate')}
         </button>
         <a href={DIGITALCOOP_ACADEMY} className="rounded-lg border px-4 py-3 text-sm">
           {t('common.cancel')}
