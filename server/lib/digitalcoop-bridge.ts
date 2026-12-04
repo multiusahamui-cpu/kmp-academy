@@ -42,12 +42,7 @@ export class BridgeError extends Error {
   }
 }
 
-/**
- * Alamat publik digitalcoop.id pasangan Academy ini (untuk tautan yang dibuka pengguna, mis. link referral).
- * UAT: DIGITALCOOP_PUBLIC_URL=https://uat.digitalcoop.id. Dibaca saat dipanggil (dotenv dimuat setelah impor modul).
- */
-export const digitalcoopPublicUrl = (env: NodeJS.ProcessEnv = process.env): string =>
-  (env.DIGITALCOOP_PUBLIC_URL || "https://digitalcoop.id").trim().replace(/\/+$/, "");
+export const DIGITALCOOP_URL = "https://digitalcoop.id";
 export const CONSENT_VERSION = "ACD-PDP-2026-11";
 export const ONBOARDING_TTL_MS = 15 * 60_000;
 
@@ -152,7 +147,7 @@ export const aturanMasuk = (role: string | string[], p: ProfilDigitalcoop): { ok
 };
 
 /** Link pendaftaran digitalcoop.id yang membawa kode referral anggota. */
-export const referralLinkOf = (kode: string): string => `${digitalcoopPublicUrl()}/register?ref=${encodeURIComponent(kode)}`;
+export const referralLinkOf = (kode: string): string => `${DIGITALCOOP_URL}/register?ref=${encodeURIComponent(kode)}`;
 
 const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
