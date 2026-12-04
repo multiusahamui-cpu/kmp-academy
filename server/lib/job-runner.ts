@@ -95,9 +95,21 @@ export const listRuns = (jobId: string, limit = 50) =>
 
 let timer: NodeJS.Timeout | null = null;
 let tick = 0;
+/**
+ * BACKGROUND_JOBS=off: penjadwal TIDAK dijalankan (salinan UAT/migrasi), supaya tidak mengirim email notifikasi
+ * ke anggota asli atau memposting bonus/bagi hasil. Sama dengan saklar di digitalcoop.id. Tanpa variabel ini
+ * (produksi) perilaku tidak berubah. Job tetap bisa dijalankan manual dari menu Superadmin.
+ */
+export const jadwalDimatikan = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  (env.BACKGROUND_JOBS ?? "").trim().toLowerCase() === "off";
+
 /** Penjadwal 60 detik. Satu proses saja (pm2 fork). */
 export const startJobScheduler = (): void => {
   if (timer) return;
+  if (jadwalDimatikan()) {
+    console.log("[job] BACKGROUND_JOBS=off: penjadwal otomatis DIMATIKAN (mode uji/migrasi).");
+    return;
+  }
   void getPairingInterval().then(applyPairingInterval).catch((e) => console.error(`[job] interval pairing gagal dimuat: ${e?.message}`));
   timer = setInterval(() => {
     tick += 1;

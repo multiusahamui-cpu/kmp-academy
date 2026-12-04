@@ -5,8 +5,10 @@ import { Loader2, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
 import { UserRole, toUserRole } from '../types';
 import { useT } from '../i18n';
+import { digitalcoopOrigin } from '@shared/digitalcoop-origin';
 
-const DIGITALCOOP_ACADEMY = 'https://digitalcoop.id/member/academy';
+// Pasangan digitalcoop.id sesuai domain Academy yang dibuka (produksi / UAT).
+const DIGITALCOOP_ACADEMY = `${digitalcoopOrigin()}/member/academy`;
 
 interface Onboarding {
   data: { nama: string; nomorAnggota: string | null; email: string | null; phone: string | null; kycStatus: string; wilayah: string | null };

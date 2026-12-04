@@ -4,6 +4,7 @@ import { authApi } from "../services/api";
 import { useT } from "../i18n";
 import ForgotPasswordForm from "./ForgotPasswordForm";
 import { usePublicConfig } from "../services/publicConfig";
+import { digitalcoopOrigin } from "@shared/digitalcoop-origin";
 import {
   X,
   Mail,
@@ -281,7 +282,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
 
           {mode === "LOGIN" && (
             <a
-              href="https://digitalcoop.id/member/academy?masuk=1"
+              href={`${digitalcoopOrigin()}/member/academy?masuk=1`}
               className="mt-4 block w-full rounded-lg border border-digitalcoop-600 py-3 text-center text-sm font-bold text-digitalcoop-600 hover:bg-digitalcoop-50 dark:hover:bg-slate-800"
               data-testid="btn-masuk-digitalcoop"
             >
