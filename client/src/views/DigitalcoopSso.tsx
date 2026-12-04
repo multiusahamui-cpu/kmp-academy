@@ -16,7 +16,7 @@ interface Onboarding {
   consentVersion: string;
   passwordMinLength: number;
   /** Email ini sudah punya akun Academy lokal yang bisa ditautkan. */
-  akunLama?: { emailSamar: string } | null;
+  akunLama?: { emailSamar: string; bisaOtp?: boolean } | null;
   /** Email dipakai akun Academy yang tidak bisa ditautkan (tertaut ke akun lain / nonaktif). */
   emailTerpakai?: boolean;
 }
@@ -36,7 +36,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
-  const [akunLama, setAkunLama] = useState<{ emailSamar: string } | null>(null);
+  const [akunLama, setAkunLama] = useState<{ emailSamar: string; bisaOtp?: boolean } | null>(null);
   const [bukti, setBukti] = useState<'PASSWORD' | 'OTP'>('PASSWORD');
   const [kode, setKode] = useState('');
   const [passwordDc, setPasswordDc] = useState('');
@@ -86,10 +86,10 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
       const role = toUserRole(r.data?.data?.user?.role);
       if (role) onDone(role);
     } catch (err) {
-      const d = (err as { response?: { data?: { code?: string; data?: { emailSamar?: string } } } })?.response?.data;
+      const d = (err as { response?: { data?: { code?: string; data?: { emailSamar?: string; bisaOtp?: boolean } } } })?.response?.data;
       if (d?.code === 'AKUN_LAMA' && d.data?.emailSamar) {
-        // Email (yang diisi) ternyata sudah punya akun Academy: beralih ke penautan.
-        setAkunLama({ emailSamar: d.data.emailSamar });
+        // Email/No HP ternyata sudah punya akun Academy: beralih ke penautan.
+        setAkunLama({ emailSamar: d.data.emailSamar, bisaOtp: d.data.bisaOtp });
         setPassword('');
       } else setError(pesan(err));
     } finally {
@@ -196,9 +196,9 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
           <label className="mb-1 flex items-center gap-2 text-sm">
             <input type="radio" checked={bukti === 'PASSWORD'} onChange={() => { setBukti('PASSWORD'); setError(''); }} /> {t('sso.linkByPw')}
           </label>
-          <label className="mb-2 flex items-center gap-2 text-sm">
+          {akunLama.bisaOtp !== false && <label className="mb-2 flex items-center gap-2 text-sm">
             <input type="radio" checked={bukti === 'OTP'} onChange={() => { setBukti('OTP'); setError(''); }} /> {t('sso.linkByOtp', { e: akunLama.emailSamar })}
-          </label>
+          </label>}
           {bukti === 'PASSWORD' ? (
             <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
               placeholder={t('sso.linkPwPlaceholder')} className="w-full rounded-lg border px-3 py-2 text-sm" />

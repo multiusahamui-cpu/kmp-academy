@@ -59,6 +59,23 @@ const akunDenganEmail = async (email: string) => {
   return u ?? null;
 };
 
+/**
+ * Akun Academy lama anggota ini: dicari lewat email, lalu lewat No HP — orang yang sama bisa mendaftar di Academy
+ * dengan email berbeda dari email digitalcoop.id-nya (kasus produksi 4 Des: email beda, HP sama).
+ */
+const cariAkunLama = async (email: string, p: ProfilDigitalcoop): Promise<{ akun: typeof users.$inferSelect | null; status: ReturnType<typeof statusAkunLama> }> => {
+  if (email) {
+    const a = await akunDenganEmail(email);
+    if (a) return { akun: a, status: statusAkunLama(a, p.digitalcoopUserId) };
+  }
+  const phone = p.phone ? normalizePhone(p.phone) : null;
+  if (phone) {
+    const [a] = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+    if (a) return { akun: a, status: statusAkunLama(a, p.digitalcoopUserId) };
+  }
+  return { akun: null, status: "TIDAK_ADA" };
+};
+
 /** Email yang dipakai onboarding: dari digitalcoop.id, atau yang diisi anggota bila digitalcoop.id belum punya email. */
 const emailOnboarding = (req: any, p: ProfilDigitalcoop): string =>
   (p.email ?? req.session?.dcOnboarding?.emailIsian ?? "").trim().toLowerCase();
@@ -127,11 +144,10 @@ export const ssoDigitalcoop = async (req: any, res: any) => {
 export const getOnboarding = async (req: any, res: any) => {
   const p = pendingProfil(req);
   if (!p) return errorResponse(res, "Sesi persetujuan berakhir. Buka lagi dari menu KMP-ADNG Academy di digitalcoop.id.", 401);
-  // Email digitalcoop.id sudah dipakai akun Academy lokal → tawarkan penautan, bukan pembuatan akun baru.
-  const email = emailOnboarding(req, p);
-  const lama = email ? statusAkunLama(await akunDenganEmail(email), p.digitalcoopUserId) : "TIDAK_ADA";
+  // Email atau No HP digitalcoop.id sudah dipakai akun Academy lokal → tawarkan penautan, bukan pembuatan akun baru.
+  const { akun, status: lama } = await cariAkunLama(emailOnboarding(req, p), p);
   return successResponse(res, {
-    akunLama: lama === "BISA_DITAUTKAN" ? { emailSamar: samarkanEmail(email) } : null,
+    akunLama: lama === "BISA_DITAUTKAN" && akun ? { emailSamar: samarkanEmail(akun.email ?? ""), bisaOtp: Boolean(akun.email) } : null,
     emailTerpakai: lama === "TERTAUT_LAIN" || lama === "TIDAK_AKTIF",
     data: {
       nama: p.nama,
@@ -169,17 +185,17 @@ export const submitOnboarding = async (req: any, res: any) => {
     // Email wajib di Academy (OTP lupa password dikirim ke email).
     const email = (p.email ?? parsed.data.email ?? "").trim().toLowerCase();
     if (!email) return errorResponse(res, "Email wajib diisi (dipakai untuk OTP lupa password).", 400);
-    const lama = statusAkunLama(await akunDenganEmail(email), p.digitalcoopUserId);
-    if (lama === "BISA_DITAUTKAN") {
+    const { akun: lamaAkun, status: lama } = await cariAkunLama(email, p);
+    if (lama === "BISA_DITAUTKAN" && lamaAkun) {
       if (!p.email) req.session.dcOnboarding = { ...req.session.dcOnboarding!, emailIsian: email };
       return res.status(409).json({
         success: false,
         code: "AKUN_LAMA",
-        message: "Email ini sudah punya akun Academy. Buktikan kepemilikannya untuk menautkan akun tersebut.",
-        data: { emailSamar: samarkanEmail(email) },
+        message: "Anda sudah punya akun Academy. Buktikan kepemilikannya untuk menautkan akun tersebut.",
+        data: { emailSamar: samarkanEmail(lamaAkun.email ?? ""), bisaOtp: Boolean(lamaAkun.email) },
       });
     }
-    if (lama !== "TIDAK_ADA") return errorResponse(res, "Email sudah dipakai akun Academy lain. Hubungi Admin Academy.", 409);
+    if (lama !== "TIDAK_ADA") return errorResponse(res, "Email atau No HP Anda sudah dipakai akun Academy lain. Hubungi Admin Academy.", 409);
     const phone = p.phone ? normalizePhone(p.phone) : null;
 
     if (modePassword === "SAMA") {
@@ -230,15 +246,15 @@ export const submitOnboarding = async (req: any, res: any) => {
 };
 
 /** Akun lama yang boleh ditautkan untuk sesi onboarding ini, atau pesan penolakan. */
-const akunLamaUntuk = async (req: any): Promise<{ ok: true; p: ProfilDigitalcoop; email: string; akun: typeof users.$inferSelect } | { ok: false; status: number; message: string }> => {
+/** `emailAkun` = email akun Academy LAMA (tujuan OTP & pemberitahuan), bisa berbeda dari email digitalcoop.id. */
+const akunLamaUntuk = async (req: any): Promise<{ ok: true; p: ProfilDigitalcoop; emailAkun: string | null; akun: typeof users.$inferSelect } | { ok: false; status: number; message: string }> => {
   const p = pendingProfil(req);
   if (!p) return { ok: false, status: 401, message: "Sesi persetujuan berakhir. Buka lagi dari menu KMP-ADNG Academy di digitalcoop.id." };
-  const email = emailOnboarding(req, p);
-  const akun = email ? await akunDenganEmail(email) : null;
-  if (!akun || statusAkunLama(akun, p.digitalcoopUserId) !== "BISA_DITAUTKAN") {
-    return { ok: false, status: 409, message: "Tidak ada akun Academy yang bisa ditautkan dengan email ini. Hubungi Admin Academy." };
+  const { akun, status } = await cariAkunLama(emailOnboarding(req, p), p);
+  if (!akun || status !== "BISA_DITAUTKAN") {
+    return { ok: false, status: 409, message: "Tidak ada akun Academy yang bisa ditautkan. Hubungi Admin Academy." };
   }
-  return { ok: true, p, email, akun };
+  return { ok: true, p, emailAkun: akun.email ? akun.email.trim().toLowerCase() : null, akun };
 };
 
 /** Kirim OTP ke email akun Academy lama, sebagai bukti kepemilikan bila anggota lupa password Academy-nya. */
@@ -247,7 +263,8 @@ export const kirimOtpTautan = async (req: any, res: any) => {
     const r = await akunLamaUntuk(req);
     if (!r.ok) return errorResponse(res, r.message, r.status);
     if (!isSmtpConfigured()) return errorResponse(res, "Pengiriman email belum diaktifkan. Gunakan password Academy Anda atau hubungi Admin.", 503);
-    const { p, email, akun } = r;
+    const { p, emailAkun: email, akun } = r;
+    if (!email) return errorResponse(res, "Akun Academy lama tidak punya email. Gunakan password Academy Anda atau hubungi Admin.", 409);
     const info = { ttlMinutes: OTP_TTL_MS / 60000, emailSamar: samarkanEmail(email) };
     const [pending] = await db.select().from(passwordResetRequests).where(eq(passwordResetRequests.userId, akun.id)).limit(1);
     if (pending && Date.now() - pending.createdAt.getTime() < OTP_RESEND_MS) {
@@ -300,7 +317,7 @@ export const tautkanAkunLama = async (req: any, res: any) => {
     if (!parsed.success) return errorResponse(res, "Lengkapi persetujuan dan bukti kepemilikan (password Academy atau kode 6 digit).", 400);
     const r = await akunLamaUntuk(req);
     if (!r.ok) return errorResponse(res, r.message, r.status);
-    const { p, email, akun } = r;
+    const { p, emailAkun: email, akun } = r;
     const o = req.session.dcOnboarding!;
     if ((o.gagalTautan ?? 0) >= MAKS_PERCOBAAN_TAUTAN) {
       return errorResponse(res, "Terlalu banyak percobaan. Buka lagi dari menu KMP-ADNG Academy di digitalcoop.id, atau gunakan kode email.", 429);
@@ -326,7 +343,7 @@ export const tautkanAkunLama = async (req: any, res: any) => {
         await db.delete(passwordResetRequests).where(eq(passwordResetRequests.userId, akun.id));
         return errorResponse(res, SALAH, 400);
       }
-      if (!otpMatches(pending.codeHash, akun.id, ikatOtpTautan(email, p.digitalcoopUserId), parsed.data.kode, readSessionSecret())) {
+      if (!email || !otpMatches(pending.codeHash, akun.id, ikatOtpTautan(email, p.digitalcoopUserId), parsed.data.kode, readSessionSecret())) {
         const attempts = pending.attempts + 1;
         if (attempts >= OTP_MAX_ATTEMPTS) await db.delete(passwordResetRequests).where(eq(passwordResetRequests.userId, akun.id));
         else await db.update(passwordResetRequests).set({ attempts }).where(eq(passwordResetRequests.userId, akun.id));
@@ -355,7 +372,8 @@ export const tautkanAkunLama = async (req: any, res: any) => {
     const segar = await sinkronAkunTertaut(tertaut, p);
     console.info(`[digitalcoop] akun Academy lama ${akun.id} ditautkan ke dc=${p.digitalcoopUserId} (bukti ${parsed.data.bukti})`);
 
-    sendMail({
+    // Pemberitahuan ke email akun LAMA (pemilik sebelumnya), walaupun email akun kini ikut digitalcoop.id.
+    if (email) sendMail({
       to: email,
       subject: "Akun KMP-ADNG Academy ditautkan dengan digitalcoop.id",
       text: "Akun Academy Anda baru saja ditautkan dengan akun digitalcoop.id, dan password Academy kini sama dengan password digitalcoop.id. Jika bukan Anda yang melakukannya, segera hubungi Admin Academy.",
