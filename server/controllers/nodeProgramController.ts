@@ -181,8 +181,17 @@ export const getMyBonusWallet = async (req: any, res: any) => {
       getPayoutMode(),
       loadTodaySummary(userId).catch(() => null),
     ]);
+    // Bonus dicairkan ke dompet Simpanan Sukarela digitalcoop.id, jadi saldo yang ditampilkan juga saldo di sana
+    // (bukan kolom lokal Academy). Gagal dimuat → walletBalanceAvailable=false, UI tidak menampilkan Rp 0.
+    let walletBalance = Number(u[0]?.walletBalance ?? 0);
+    let walletBalanceAvailable = true;
+    if (u[0]?.dc) {
+      const sal = await saldoAnggota(u[0].dc);
+      walletBalance = sal.tersedia ? sal.saldo : 0;
+      walletBalanceAvailable = sal.tersedia;
+    }
     successResponse(res, {
-      balance, walletBalance: Number(u[0]?.walletBalance ?? 0), linked: Boolean(u[0]?.dc), payoutMode: mode,
+      balance, walletBalance, walletBalanceAvailable, linked: Boolean(u[0]?.dc), payoutMode: mode,
       todayCredited: today ? today.sponsorBonus + today.levelBonus : 0, todayPairingEstimate: today?.pairing?.estimatedAmount ?? 0,
       items: claims,
     }, "Saldo bonus node");
@@ -192,7 +201,7 @@ export const getMyBonusWallet = async (req: any, res: any) => {
 };
 
 
-/** Cairkan bonus node ke dompet Academy: debit ledger bonus, kredit walletBalance. Penarikan ke bank lewat menu Dompet. */
+/** Cairkan bonus node ke dompet Simpanan Sukarela digitalcoop.id (dibayar NODE POOL lewat bridge): debit ledger bonus. */
 export const claimBonusToWallet = async (req: any, res: any) => {
   try {
     const parsed = claimSchema.safeParse(req.body);

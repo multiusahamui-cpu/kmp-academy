@@ -49,7 +49,8 @@ export default function BonusWithdrawal() {
         <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{rupiah(data.balance)}</p>
         <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t('wal.bwTodayLine', { c: rupiah(data.todayCredited), p: rupiah(data.todayPairingEstimate) })}</p>
       </div>
-      <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1"><Wallet size={13} /> {t('wal.bwWallet')}</p><p className="mt-1 text-2xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{rupiah(data.walletBalance)}</p></div>
+      <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1"><Wallet size={13} /> {t('wal.bwWallet')}</p><p className="mt-1 text-2xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{data.walletBalanceAvailable === false ? "Rp —" : rupiah(data.walletBalance)}</p>
+        {data.walletBalanceAvailable === false && <p role="alert" className="mt-1 text-xs text-amber-600">{t('shop.balUnavailable')}</p>}</div>
     </div>
 
     {auto && (

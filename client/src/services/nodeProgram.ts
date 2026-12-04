@@ -78,6 +78,8 @@ export interface BonusClaim {
 
 export interface BonusWalletData {
   balance: number; walletBalance: number; linked: boolean; payoutMode: PayoutMode;
+  /** false = saldo dompet digitalcoop.id gagal dimuat (walletBalance bukan saldo asli). */
+  walletBalanceAvailable?: boolean;
   todayCredited: number; todayPairingEstimate: number; items: BonusClaim[];
 }
 
