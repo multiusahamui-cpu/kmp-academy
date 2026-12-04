@@ -7,6 +7,7 @@ import { postBatch } from "./payout-service";
 import { isPostingDay } from "@shared/payout";
 import { runDailyPairing, sweepLotBonuses } from "./node-bonus";
 import { getPairingInterval, reconcileBonusClaims, runAutoPayouts } from "./node-claims";
+import { reconcileNodeTopups } from "./node-topup";
 
 export interface JobDef {
   id: string;
@@ -23,6 +24,7 @@ export const JOBS: JobDef[] = [
   { id: "reconcile-debit", label: "Rekonsiliasi debit dompet", description: "Memeriksa debit dompet digitalcoop.id yang statusnya belum pasti.", everyMinutes: 1, run: () => reconcileConfirming() },
   { id: "reconcile-va", label: "Rekonsiliasi Virtual Account", description: "Menyamakan pesanan VA yang tertunda dengan status di Midtrans.", everyMinutes: 5, run: () => reconcileVaOrders() },
   { id: "payout-posting", label: "Posting bagi hasil bulanan", description: "Setiap tanggal 25 (WIB) memposting bagi hasil transaksi sebelum tanggal itu menjadi batch pencairan yang menunggu persetujuan Direktur.", everyMinutes: 30, run: async () => (isPostingDay(new Date()) && (await postBatch(null)).status === "CREATED" ? 1 : 0) },
+  { id: "node-topup-reconcile", label: "Rekonsiliasi top up node", description: "Menyelesaikan pembelian node yang jawaban debit dompet digitalcoop.id-nya belum pasti: node diaktifkan bila debit berhasil, atau dibatalkan bila debit tidak ditemukan setelah 30 menit.", everyMinutes: 2, run: () => reconcileNodeTopups() },
   { id: "node-lot-bonus", label: "Bonus Sponsor & Pangkat Node", description: "Mengkreditkan Bonus Sponsor dan Bonus Pangkat untuk node aktif yang belum diproses (mis. aktif sebelum anggotanya punya posisi di matriks).", everyMinutes: 5, run: () => sweepLotBonuses() },
   { id: "node-pairing-daily", label: "Bonus Team Work harian Node", description: "Menutup Bonus Team Work setiap hari bisnis WIB yang sudah lewat: memasangkan volume kaki kiri dan kanan, membayar sesuai kapasitas, dan membawa sisa kaki kuat.", everyMinutes: 30, run: () => runDailyPairing() },
   { id: "node-auto-payout", label: "Posting otomatis Bonus Node (EOD)", description: "Setelah Bonus Team Work kemarin ditutup, memposting seluruh saldo bonus anggota ke dompet digitalcoop.id (dibayar NODE POOL) bila Superadmin memilih Otomatis. Berjalan antara 00.01–00.30 WIB.", everyMinutes: 30, run: () => runAutoPayouts() },

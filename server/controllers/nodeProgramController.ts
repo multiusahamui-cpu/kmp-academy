@@ -1,10 +1,9 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, transactions, users } from "../schema/schema";
+import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
-import { placeMemberInTree } from "../lib/node-tree";
-import { creditUserPendingLots } from "../lib/node-bonus";
+import { activateNodeOrder } from "../lib/node-topup";
 import { resolveSponsor, findSponsorByCode } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
@@ -138,21 +137,9 @@ export const createNodeTopup = async (req: any, res: any) => {
         digitalcoopUserId: u.dcId, amount: quote.total, pin: parsed.data.pin,
         idempotencyKey: order.id, description: `Beli ${quote.nodeCount} node KMP-ADNG Academy`, tujuan: "NODE_POOL",
       });
-      const now = new Date();
-      await db.transaction(async (tx) => {
-        await tx.update(nodeTopupOrders).set({ status: "SETTLED", paymentReference: String(r.txId ?? "").slice(0, 100) || "DOMPET", paidAt: now, settledAt: now }).where(eq(nodeTopupOrders.id, order.id));
-        await tx.insert(nodeLots).values({
-          userId: req.user.id, topupOrderId: order.id, ruleVersionId: rule.id,
-          issuedNodes: quote.nodeCount, activeNodes: quote.nodeCount, status: "ACTIVE", activatedAt: now,
-        });
-        await tx.update(nodeAccounts).set({ status: "ACTIVE" }).where(eq(nodeAccounts.userId, req.user.id));
-        await placeMemberInTree(tx, req.user.id, null);
-        await creditUserPendingLots(tx, req.user.id);
-        await tx.insert(transactions).values({
-          userId: req.user.id, amount: quote.total, type: "DEBIT", status: "SUCCESS",
-          description: `Beli ${quote.nodeCount} Node`, referenceId: order.id, paymentMethod: "DC_WALLET",
-        });
-      });
+      // Debit pasti berhasil. Bila aktivasi di bawah ini gagal, pesanan tetap CONFIRMING dan job node-topup-reconcile
+      // mengaktifkannya kemudian (status debit SUCCESS di digitalcoop.id) — saldo tidak pernah terpotong tanpa node.
+      await db.transaction((tx) => activateNodeOrder(tx, order.id, String(r.txId ?? "")));
       return successResponse(res, { nodes: quote.nodeCount, amount: quote.total }, `${quote.nodeCount} node aktif. Dompet Simpanan Sukarela dipotong Rp ${quote.total.toLocaleString("id-ID")}.`, 201);
     } catch (err: any) {
       if (err instanceof BridgeError && DEFINITE_FAIL.has(err.status)) {

@@ -140,11 +140,15 @@ export const closePairingDay = async (tx: any, day: string): Promise<number | nu
     from walk w join academy_node.binary_tree t on t.user_id = w.child
     where t.parent_user_id is not null group by t.parent_user_id`));
 
-  // Sisa kaki kuat dari ringkasan terakhir sebelum hari ini.
+  // Sisa kaki kuat dari ringkasan TERAKHIR sebelum hari ini, apa pun nilainya. Penyaringan carry > 0 harus SESUDAH
+  // memilih baris terakhir: dulu disaring lebih dulu, sehingga ringkasan terakhir yang carry-nya sudah habis (0/0)
+  // terlewati dan carry lama yang sudah dibayar "hidup lagi" → pairing dibayar dua kali.
   const carries = rowsOf(await tx.execute(sql`
-    select distinct on (user_id) user_id, carry_left, carry_right from academy_node.daily_summaries
-    where business_date < ${day}::date and (carry_left > 0 or carry_right > 0)
-    order by user_id, business_date desc`)).filter((c) => c.carry_left > 0 || c.carry_right > 0);
+    select user_id, carry_left, carry_right from (
+      select distinct on (user_id) user_id, carry_left, carry_right from academy_node.daily_summaries
+      where business_date < ${day}::date
+      order by user_id, business_date desc
+    ) terakhir where carry_left > 0 or carry_right > 0`));
 
   // Bonus Sponsor/Pangkat yang lahir dari lot hari itu, untuk dicatat di ringkasan harian.
   const instant = rowsOf(await tx.execute(sql`
