@@ -74,12 +74,14 @@ const PayoutManager: React.FC<{ role: 'ADMIN_SYSTEM' | 'DIRECTOR' }> = ({ role }
           <>
             <Card title={t('adm3.pyAccr')}
               right={isAdmin && <button disabled={busy} onClick={() => confirm(t('adm3.pyPostAsk')) && void act(() => payoutsApi.postNow(), t('adm3.pyPosted'))} className="text-xs font-bold px-3 py-1 rounded-lg border dark:border-slate-700 dark:text-slate-200">{t('adm3.pyPostNow')}</button>}>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
                 <Tile title={t('adm3.pyIn')} value={rupiah(o.accrual.totals.gross)} hint={t('adm3.pyTx', { n: o.accrual.totals.sales })} />
                 <Tile title={t('adm3.pyOwner')} value={rupiah(o.accrual.totals.ownerShare)} />
                 <Tile title={t('adm3.pyMentor')} value={rupiah(o.accrual.totals.mentorShare)} />
                 <Tile title={t('adm3.pyPlat')} value={rupiah(o.accrual.totals.platformShare)} hint={t('adm3.pyNext', { d: dateId(o.nextCutoffAt) })} />
+                <Tile title={t('adm3.pyEscrow')} value={rupiah(o.accrual.totals.escrowShare ?? 0)} hint={t('adm3.pyEscrowHint')} />
               </div>
+              <p className="mb-4 text-xs text-gray-500 dark:text-slate-400">{t('adm3.pyFormula', { g: rupiah(o.accrual.totals.gross), o: rupiah(o.accrual.totals.ownerShare), m: rupiah(o.accrual.totals.mentorShare), p: rupiah(o.accrual.totals.platformShare), e: rupiah(o.accrual.totals.escrowShare ?? 0) })}</p>
               <CourseShareTable rows={o.accrual.courses} totals={o.accrual.totals} />
             </Card>
 

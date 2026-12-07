@@ -76,8 +76,8 @@ const PayoutMine: React.FC = () => {
                       </div>
                       {detail?.id === h.batchId && (
                         <table className="w-full text-xs text-left mt-2">
-                          <thead className="text-gray-500"><tr><th className="py-1">{t('help.pmColTitle')}</th><th className="text-right">{t('help.pmColSales')}</th><th className="text-right">{t('help.pmColGross')}</th><th className="text-right">{t('help.pmColShare')}</th></tr></thead>
-                          <tbody>{detail.rows.map((r) => <tr key={r.title}><td className="py-1">{r.title}</td><td className="text-right">{num(r.sales)}</td><td className="text-right">{rupiah(r.gross)}</td><td className="text-right">{rupiah(r.ownerShare + r.mentorShare)}</td></tr>)}</tbody>
+                          <thead className="text-gray-500"><tr><th className="py-1">{t('help.pmColTitle')}</th><th className="text-right">{t('help.pmColSales')}</th><th className="text-right">{t('help.pmColGross')}</th><th className="text-right">{t('help.pmColEscrow')}</th><th className="text-right">{t('help.pmColShare')}</th></tr></thead>
+                          <tbody>{detail.rows.map((r) => <tr key={r.title}><td className="py-1">{r.title}</td><td className="text-right">{num(r.sales)}</td><td className="text-right">{rupiah(r.gross)}</td><td className="text-right">{r.escrowShare ? rupiah(r.escrowShare) : '-'}</td><td className="text-right">{rupiah(r.ownerShare + r.mentorShare)}</td></tr>)}</tbody>
                         </table>
                       )}
                     </li>
