@@ -141,8 +141,11 @@
 
 @layer utilities {
   /* Animasi masuk untuk konten & toast. */
+  /* fill-mode "backwards" (bukan "both"): setelah animasi selesai tidak tersisa transform. Transform yang tertinggal
+     menjadikan pembungkus ini "containing block" bagi elemen position:fixed, sehingga popup (detail kursus, checkout,
+     dsb.) ditaruh di tengah seluruh halaman yang panjang, bukan di tengah layar. */
   .animate-in {
-    animation: fadeRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: fadeRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
   .animate-pop {
     animation: pop 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
