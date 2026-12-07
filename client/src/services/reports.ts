@@ -14,6 +14,7 @@ export interface FinanceSummary {
   creatorShareTotal: number; mentorShareTotal: number; platformShareTotal: number; platformShareThisMonth: number; creatorSharePercent: number;
   topupTotal: number; verifyingAmount: number; verifyingCount: number;
   escrowShareTotal: number; escrowShareThisMonth: number; escrowDeposited: number; escrowUndeposited: number;
+  escrowToday: number; nodePoolBalance: number | null; nodePoolPosition: number | null;
 }
 export interface SaleRow {
   id: string; at: string | null; buyer: string; course: string; course_type: string; base_price: number | null; discount_percent: number | null; amount_paid: number | null; channel: string;

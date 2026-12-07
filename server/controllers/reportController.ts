@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { successResponse, errorResponse } from "../utils/response";
 import { getConfigInt } from "../lib/system-config";
+import { saldoNodePool } from "../lib/digitalcoop-bridge";
 
 const rowsOf = <T>(r: any): T[] => (r?.rows ?? r) as T[];
 const run = async <T>(q: ReturnType<typeof sql>): Promise<T[]> => rowsOf<T>(await db.execute(q));
@@ -83,7 +84,12 @@ export const getFinanceSummary = async (_req: any, res: any) => {
       coalesce(sum(e.escrow_share), 0)::bigint as escrow_share_total,
       coalesce(sum(e.escrow_share) filter (where ${ENR_AT} >= ${MONTH_START}), 0)::bigint as escrow_share_month
       from academy.enrollments e`);
-    const [d] = await run<any>(sql`select coalesce(sum(amount) filter (where kind = 'DEPOSIT'), 0)::bigint as deposited from academy_node.escrow_ledger`);
+    const [d] = await run<any>(sql`select coalesce(sum(amount) filter (where kind = 'DEPOSIT'), 0)::bigint as deposited,
+      coalesce(sum(amount) filter (where kind = 'ACCRUE' and ((created_at at time zone 'UTC') at time zone 'Asia/Jakarta')::date = (now() at time zone 'Asia/Jakarta')::date), 0)::bigint as accrued_today
+      from academy_node.escrow_ledger`);
+    // Saldo asli dompet NODE POOL di digitalcoop.id (null bila jembatan tidak menjawab).
+    const poolBalance = await saldoNodePool();
+    const escrowUndeposited = num(s?.escrow_share_total) - num(d?.deposited);
     const [p] = await run<any>(sql`select
       coalesce(sum(amount) filter (where kind = 'TOPUP' and status = 'PAID'), 0)::bigint as topup_total,
       coalesce(sum(amount) filter (where status = 'VERIFYING'), 0)::bigint as verifying_amount,
@@ -96,7 +102,9 @@ export const getFinanceSummary = async (_req: any, res: any) => {
       creatorSharePercent: await getConfigInt("creator_share_percent"),
       // Escrow NODE POOL: disisihkan dari tiap pembelian, lalu disetor manual oleh Lembaga ke dompet NODE POOL.
       escrowShareTotal: num(s?.escrow_share_total), escrowShareThisMonth: num(s?.escrow_share_month),
-      escrowDeposited: num(d?.deposited), escrowUndeposited: num(s?.escrow_share_total) - num(d?.deposited),
+      escrowDeposited: num(d?.deposited), escrowUndeposited, escrowToday: num(d?.accrued_today),
+      // Posisi dana NODE POOL = saldo dompet NODE POOL + escrow yang sudah terkumpul tetapi belum disetor.
+      nodePoolBalance: poolBalance, nodePoolPosition: poolBalance === null ? null : poolBalance + escrowUndeposited,
       topupTotal: num(p?.topup_total), verifyingAmount: num(p?.verifying_amount), verifyingCount: num(p?.verifying_count),
     }, "Ringkasan keuangan");
   } catch (error) {
