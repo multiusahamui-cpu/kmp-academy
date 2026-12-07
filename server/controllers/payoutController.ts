@@ -23,11 +23,13 @@ const courseSummary = async (batchId: string | null) => {
   const rows = rowsOf<any>(await db.execute(sql`select c.id, c.title, c.type::text as type, c.instructor_name as owner,
       string_agg(distinct m.name, ', ') as mentors,
       count(*)::int as sales, coalesce(sum(e.amount_paid), 0)::bigint as gross,
-      coalesce(sum(e.creator_share), 0)::bigint as owner_share, coalesce(sum(e.mentor_share), 0)::bigint as mentor_share, coalesce(sum(e.platform_share), 0)::bigint as platform_share
+      coalesce(sum(e.creator_share), 0)::bigint as owner_share, coalesce(sum(e.mentor_share), 0)::bigint as mentor_share, coalesce(sum(e.platform_share), 0)::bigint as platform_share,
+      coalesce(sum(e.escrow_share), 0)::bigint as escrow_share
     from academy.enrollments e join academy.courses c on c.id = e.course_id left join academy.users m on m.id = e.mentor_id
     where ${scope(batchId)} group by c.id, c.title, c.type, c.instructor_name order by c.title`));
-  const courses = rows.map((r) => ({ id: r.id, title: r.title, type: r.type, owner: r.owner, mentors: r.mentors, sales: num(r.sales), gross: num(r.gross), ownerShare: num(r.owner_share), mentorShare: num(r.mentor_share), platformShare: num(r.platform_share) }));
-  const totals = courses.reduce((t, c) => ({ sales: t.sales + c.sales, gross: t.gross + c.gross, ownerShare: t.ownerShare + c.ownerShare, mentorShare: t.mentorShare + c.mentorShare, platformShare: t.platformShare + c.platformShare }), { sales: 0, gross: 0, ownerShare: 0, mentorShare: 0, platformShare: 0 });
+  const courses = rows.map((r) => ({ id: r.id, title: r.title, type: r.type, owner: r.owner, mentors: r.mentors, sales: num(r.sales), gross: num(r.gross), ownerShare: num(r.owner_share), mentorShare: num(r.mentor_share), platformShare: num(r.platform_share), escrowShare: num(r.escrow_share) }));
+  // escrowShare = bagian NODE POOL (dana bonus Program Node): bukan hak penerima, disetor terpisah lewat Keuangan → NODE POOL.
+  const totals = courses.reduce((t, c) => ({ sales: t.sales + c.sales, gross: t.gross + c.gross, ownerShare: t.ownerShare + c.ownerShare, mentorShare: t.mentorShare + c.mentorShare, platformShare: t.platformShare + c.platformShare, escrowShare: t.escrowShare + c.escrowShare }), { sales: 0, gross: 0, ownerShare: 0, mentorShare: 0, platformShare: 0, escrowShare: 0 });
   return { courses, totals };
 };
 
@@ -78,22 +80,22 @@ export const exportTransactions = async (req: any, res: any) => {
     if (!b) return errorResponse(res, "Batch tidak ditemukan", 404);
     const rows = rowsOf<any>(await db.execute(sql`select c.title, c.type::text as type, c.instructor_name as owner, m.name as mentor, u.name as buyer,
         to_char(((e.enrolled_at at time zone 'UTC') at time zone 'Asia/Jakarta'), 'YYYY-MM-DD HH24:MI') as at,
-        e.base_price, e.discount_percent, e.amount_paid, e.creator_share, e.mentor_share, e.platform_share
+        e.base_price, e.discount_percent, e.amount_paid, e.creator_share, e.mentor_share, e.platform_share, e.escrow_share
       from academy.enrollments e join academy.courses c on c.id = e.course_id join academy.users u on u.id = e.user_id left join academy.users m on m.id = e.mentor_id
       where e.payout_batch_id = ${b.id} order by c.title, e.enrolled_at`));
-    const head = ["Judul kursus", "Tipe", "Pemilik materi", "Mentor", "Tanggal (WIB)", "Pembeli", "Harga dasar", "Diskon %", "Dibayar", "Bagian pemilik", "Bagian Mentor", "Bagian Lembaga"];
+    const head = ["Judul kursus", "Tipe", "Pemilik materi", "Mentor", "Tanggal (WIB)", "Pembeli", "Harga dasar", "Diskon %", "Dibayar", "Bagian pemilik", "Bagian Mentor", "Bagian Lembaga", "Escrow NODE POOL"];
     const lines = [head.map(csvCell).join(",")];
     let cur: string | null = null;
-    let sub = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0 };
-    const all = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0 };
-    const flush = () => { if (cur !== null) lines.push([`SUBTOTAL ${cur}`, "", "", "", "", `${sub.n} transaksi`, "", "", sub.paid, sub.owner, sub.mentor, sub.platform].map(csvCell).join(",")); };
+    let sub = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0, escrow: 0 };
+    const all = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0, escrow: 0 };
+    const flush = () => { if (cur !== null) lines.push([`SUBTOTAL ${cur}`, "", "", "", "", `${sub.n} transaksi`, "", "", sub.paid, sub.owner, sub.mentor, sub.platform, sub.escrow].map(csvCell).join(",")); };
     for (const r of rows) {
-      if (r.title !== cur) { flush(); cur = r.title; sub = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0 }; }
-      lines.push([r.title, r.type, r.owner, r.mentor, r.at, r.buyer, r.base_price, r.discount_percent, r.amount_paid, r.creator_share, r.mentor_share, r.platform_share].map(csvCell).join(","));
-      for (const t of [sub, all]) { t.n += 1; t.paid += num(r.amount_paid); t.owner += num(r.creator_share); t.mentor += num(r.mentor_share); t.platform += num(r.platform_share); }
+      if (r.title !== cur) { flush(); cur = r.title; sub = { n: 0, paid: 0, owner: 0, mentor: 0, platform: 0, escrow: 0 }; }
+      lines.push([r.title, r.type, r.owner, r.mentor, r.at, r.buyer, r.base_price, r.discount_percent, r.amount_paid, r.creator_share, r.mentor_share, r.platform_share, r.escrow_share].map(csvCell).join(","));
+      for (const t of [sub, all]) { t.n += 1; t.paid += num(r.amount_paid); t.owner += num(r.creator_share); t.mentor += num(r.mentor_share); t.platform += num(r.platform_share); t.escrow += num(r.escrow_share); }
     }
     flush();
-    lines.push(["TOTAL", "", "", "", "", `${all.n} transaksi`, "", "", all.paid, all.owner, all.mentor, all.platform].map(csvCell).join(","));
+    lines.push(["TOTAL", "", "", "", "", `${all.n} transaksi`, "", "", all.paid, all.owner, all.mentor, all.platform, all.escrow].map(csvCell).join(","));
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="uang-masuk-per-judul-${b.cutoffAt.toISOString().slice(0, 10)}.csv"`);
     res.send(`\uFEFF${lines.join("\r\n")}`);
@@ -264,10 +266,11 @@ export const myStatement = async (req: any, res: any) => {
       .where(sql`${payoutPayees.batchId} = ${req.params.batchId} and ${payoutPayees.userId} = ${uid} and ${payoutBatches.status} <> 'VOID'`).limit(1);
     if (!p) return errorResponse(res, "Batch tidak ditemukan", 404);
     const rows = rowsOf<any>(await db.execute(sql`select c.title, c.type::text as type, count(*)::int as sales, coalesce(sum(e.amount_paid), 0)::bigint as gross,
-        coalesce(sum(e.creator_share) filter (where c.instructor_id = ${uid}), 0)::bigint as owner, coalesce(sum(e.mentor_share) filter (where e.mentor_id = ${uid}), 0)::bigint as mentor
+        coalesce(sum(e.creator_share) filter (where c.instructor_id = ${uid}), 0)::bigint as owner, coalesce(sum(e.mentor_share) filter (where e.mentor_id = ${uid}), 0)::bigint as mentor,
+        coalesce(sum(e.escrow_share), 0)::bigint as escrow
       from academy.enrollments e join academy.courses c on c.id = e.course_id
       where e.payout_batch_id = ${req.params.batchId} and (c.instructor_id = ${uid} or e.mentor_id = ${uid}) group by c.id, c.title, c.type order by c.title`));
-    successResponse(res, rows.map((r) => ({ title: r.title, type: r.type, sales: num(r.sales), gross: num(r.gross), ownerShare: num(r.owner), mentorShare: num(r.mentor) })), "Rincian");
+    successResponse(res, rows.map((r) => ({ title: r.title, type: r.type, sales: num(r.sales), gross: num(r.gross), ownerShare: num(r.owner), mentorShare: num(r.mentor), escrowShare: num(r.escrow) })), "Rincian");
   } catch (error) {
     errorResponse(res, "Gagal memuat rincian", 500, error);
   }

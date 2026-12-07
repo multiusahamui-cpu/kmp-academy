@@ -1,8 +1,8 @@
 import api from './api';
 import type { BatchStatus, PayeeStatus } from '@shared/payout';
 
-export interface CourseShareRow { id: string; title: string; type: string; owner: string | null; mentors: string | null; sales: number; gross: number; ownerShare: number; mentorShare: number; platformShare: number }
-export interface ShareTotals { sales: number; gross: number; ownerShare: number; mentorShare: number; platformShare: number }
+export interface CourseShareRow { id: string; title: string; type: string; owner: string | null; mentors: string | null; sales: number; gross: number; ownerShare: number; mentorShare: number; platformShare: number; escrowShare?: number }
+export interface ShareTotals { sales: number; gross: number; ownerShare: number; mentorShare: number; platformShare: number; escrowShare?: number }
 export interface BatchRow { id: string; cutoffAt: string; period: string; status: BatchStatus; postedAt: string; approvedAt: string | null; completedAt: string | null; voidNote: string | null; salesCount: number; grossTotal: number; ownerTotal: number; mentorTotal: number; platformTotal: number }
 export interface Bank { bankName: string; account: string; holderName: string }
 export interface PayeeRow { id: string; userName: string; ownerAmount: number; mentorAmount: number; amount: number; status: PayeeStatus; transferRef: string | null; note: string | null; paidAt: string | null; bank: Bank | null; hasProof: boolean; proofEmailedAt: string | null }
@@ -16,7 +16,7 @@ export interface MyPayouts {
 }
 export interface ArchivedPayment { id: string; batchId: string; period: string; userName: string; amount: number; transferRef: string | null; paidAt: string | null; bank: Bank | null; proofEmailedAt: string | null; hasProof: boolean }
 export interface PayoutArchive { batches: BatchRow[]; payments: ArchivedPayment[] }
-export interface StatementRow { title: string; type: string; sales: number; gross: number; ownerShare: number; mentorShare: number }
+export interface StatementRow { title: string; type: string; sales: number; gross: number; ownerShare: number; mentorShare: number; escrowShare?: number }
 
 async function saveBlob(url: string, name: string) {
   const res = await api.get(url, { responseType: 'blob' });
