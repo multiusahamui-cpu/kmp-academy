@@ -165,7 +165,7 @@ export const Layout: React.FC<LayoutProps> = ({
       { id: "classes", label: "Kelas", icon: Users },
       { id: "wallet", label: "Dompet", icon: Wallet },
       { isDivider: true, sectionTitle: "Program Node" },
-      { id: "node-topup", label: "Beli / Top Up Node", icon: Coins },
+      { id: "node-topup", label: "Atur Node", icon: Coins },
       { id: "daily-bonus", label: "Bonus Harian Saya", icon: CircleDollarSign },
       { id: "bonus-withdrawal", label: "Cairkan Bonus", icon: Wallet },
     ];

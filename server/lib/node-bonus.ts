@@ -5,9 +5,9 @@ import { percentOf, settlePairingDay } from "@shared/node-program";
 
 /**
  * Mesin Bonus Program Node.
- * - Bonus Sponsor : sponsor_percent × nilai top up, ke sponsor langsung (accounts.sponsor_user_id).
+ * - Bonus Sponsor : sponsor_percent × nilai lot (nilai top up lama, atau jumlah node × nilai dasar node untuk Join Node), ke sponsor langsung (accounts.sponsor_user_id).
  * - Penerima berstatus BANNED (blokir tetap) tidak menerima bonus apa pun; SUSPENDED tetap menerima.
- * - Bonus Pangkat   : level_percent × nilai top up, ke setiap sponsor matriks binary s.d. max_levels tingkat
+ * - Bonus Pangkat   : level_percent × nilai lot, ke setiap sponsor matriks binary s.d. max_levels tingkat
  *   yang punya node aktif (sponsor tanpa node aktif dilewati, tingkatnya tetap dihitung).
  *   Keduanya dikreditkan sekali per lot node (penanda node_lots.bonus_credited_at).
  * - Bonus Pairing : ditutup per hari bisnis WIB lewat runDailyPairing (lihat settlePairingDay).
@@ -45,7 +45,10 @@ export const creditLotBonuses = async (tx: any, lotId: string): Promise<boolean>
   if (!pos) return false;
 
   const [rule] = await tx.select().from(nodeRuleVersions).where(eq(nodeRuleVersions.id, lot.ruleVersionId)).limit(1);
-  const [order] = await tx.select({ amount: nodeTopupOrders.amount }).from(nodeTopupOrders).where(eq(nodeTopupOrders.id, lot.topupOrderId)).limit(1);
+  // Lot Join Node (dari poin E-Book) tidak punya pesanan: dinilai nilai dasar node aturan lot itu.
+  const [order] = lot.topupOrderId
+    ? await tx.select({ amount: nodeTopupOrders.amount }).from(nodeTopupOrders).where(eq(nodeTopupOrders.id, lot.topupOrderId)).limit(1)
+    : [];
   const base = Number(order?.amount ?? lot.issuedNodes * rule.nodePrice);
 
   const [account] = await tx.select({ sponsorUserId: nodeAccounts.sponsorUserId }).from(nodeAccounts).where(eq(nodeAccounts.userId, lot.userId)).limit(1);

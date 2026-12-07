@@ -17,3 +17,21 @@ export const splitRevenue = (amountPaid: number, creatorPercent: number): Revenu
   const creator = Math.floor((amount * percent) / 100);
   return { percent, creator, platform: amount - creator };
 };
+
+export interface EbookRevenueSplit extends RevenueSplit {
+  /** Bagian escrow NODE POOL (dana bonus Program Node). */
+  escrow: number;
+}
+
+/**
+ * Pembagian hasil penjualan E-Book: escrow NODE POOL diambil lebih dulu dari uang yang dibayar,
+ * sisanya dibagi Creator (persentase Creator) dan Lembaga. creator + platform + escrow = jumlah dibayar.
+ * Contoh escrow 65%, Creator 70%: Rp200.000 → escrow 130.000, Creator 49.000, Lembaga 21.000.
+ */
+export const splitEbookRevenue = (amountPaid: number, escrowPercent: number, creatorPercent: number): EbookRevenueSplit => {
+  const amount = Number.isFinite(amountPaid) && amountPaid > 0 ? Math.floor(amountPaid) : 0;
+  const ep = Number.isFinite(escrowPercent) ? Math.min(100, Math.max(0, Math.round(escrowPercent))) : 0;
+  const escrow = Math.floor((amount * ep) / 100);
+  const rest = splitRevenue(amount - escrow, creatorPercent);
+  return { ...rest, escrow };
+};

@@ -456,7 +456,7 @@ const App: React.FC = () => {
 
       // Program Node (anggota)
       case 'node-topup':
-        return <NodeTopUp />;
+        return <NodeTopUp onNavigate={setCurrentView} />;
       case 'daily-bonus':
         return <MyDailyBonus />;
       case 'node-network':

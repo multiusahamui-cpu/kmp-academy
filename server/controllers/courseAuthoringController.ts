@@ -31,6 +31,8 @@ import {
   validateCourseInput,
   validateExamSettings,
   validateModuleInput,
+  isEbook,
+  moduleTypeAllowed,
   validateQuestionInput,
 } from "@shared/course";
 import { convertToPdf } from "../lib/office-convert";
@@ -217,6 +219,7 @@ export const addModule = async (req: any, res: any) => {
     if (!course) return;
     const v = validateModuleInput(req.body ?? {});
     if (!v.ok) return errorResponse(res, v.message, 400);
+    if (!moduleTypeAllowed(course.type, v.value.type)) return errorResponse(res, "E-Book hanya boleh berisi modul PDF.", 400);
     const row = await db.transaction(async (tx) => {
       const [mx] = await tx.select({ m: sql<number>`coalesce(max(${courseModules.position}), 0)` }).from(courseModules).where(eq(courseModules.courseId, course.id));
       const [m] = await tx
@@ -490,6 +493,7 @@ export const updateExam = async (req: any, res: any) => {
     if (!course) return;
     const v = validateExamSettings(req.body ?? {});
     if (!v.ok) return errorResponse(res, v.message, 400);
+    if (v.value.enabled && isEbook(course.type)) return errorResponse(res, "E-Book tidak memakai ujian.", 400);
     await db.update(courses).set({ examEnabled: v.value.enabled, examPassingGrade: v.value.passingGrade, examDurationMinutes: v.value.durationMinutes, updatedAt: new Date() }).where(eq(courses.id, course.id));
     successResponse(res, null, "Pengaturan ujian disimpan");
   } catch (error) {
@@ -568,6 +572,7 @@ export const requestPublish = async (req: any, res: any) => {
       const mods = await tx.select().from(courseModules).where(eq(courseModules.courseId, c.id));
       const [q] = await tx.select({ n: count() }).from(courseExamQuestions).where(eq(courseExamQuestions.courseId, c.id));
       const problems = courseReadinessProblems({
+        courseType: c.type,
         title: c.title,
         description: c.description ?? "",
         modules: mods.map((m) => ({ type: m.type, hasContent: m.type === "TEXT" ? !!m.textContent : !!m.contentKey })),

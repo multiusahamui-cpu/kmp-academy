@@ -74,6 +74,7 @@ export interface Category {
 export enum CourseType {
   MANDIRI = 'MANDIRI', // Self-paced
   WORKSHOP = 'WORKSHOP', // Rombongan
+  EBOOK = 'EBOOK', // Bacaan (reader PDF), tanpa ujian/sertifikat; pembelian memberi poin reward Program Node
   CERTIFICATION = 'CERTIFICATION' // Sertifikasi Profesi (BNSP/ISO)
 }
 

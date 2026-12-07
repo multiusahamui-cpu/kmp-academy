@@ -101,8 +101,30 @@ export interface NodeToday {
     bonusCredited: { sponsor: number; level: number; pairing: number; total: number };
     payoutRatio: number | null;
     outstandingBonus: number; pendingClaims: { count: number; amount: number }; poolBalance: number | null;
+    escrow?: EscrowSummary;
     lastPairingRun: { date: string; members: number; paidPoints: number; expiredPoints: number; totalAmount: number } | null;
   };
+}
+
+export interface RewardHistoryItem { id: string; kind: "EBOOK" | "REDEEM" | "JOIN"; pointsDelta: number; nodesDelta: number; note: string | null; createdAt: string }
+
+/** Poin reward E-Book dan Node Cadangan anggota. */
+export interface NodeReward {
+  points: number;
+  reserveNodes: number;
+  pointsPerNode: number;
+  pointPercent: number;
+  rupiahPerPoint: number;
+  history: RewardHistoryItem[];
+}
+
+export interface EscrowSummary {
+  accrued: number; deposited: number; undeposited: number; bonusCreditedAllTime: number;
+  pointsIssued: number; pointsUnredeemed: number; reserveNodes: number;
+}
+
+export interface EscrowData extends EscrowSummary {
+  deposits: { id: string; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
 }
 
 export interface NodeSponsorInfo {
@@ -135,9 +157,10 @@ export interface NodeRuleInput {
 export const nodeProgramApi = {
   me: () => api.get("/node-program/me"),
   listTopups: () => api.get("/node-program/topups"),
-  previewTopup: (nodeCount: number) => api.post("/node-program/topups/preview", { nodeCount }),
-  /** referralCode: kirim (boleh string kosong = sponsor root) hanya pada pembelian node pertama. */
-  createTopup: (nodeCount: number, pin: string, referralCode?: string) => api.post("/node-program/topups", { nodeCount, pin, ...(referralCode !== undefined ? { referralCode } : {}) }),
+  reward: () => api.get("/node-program/reward"),
+  redeem: (nodes: number) => api.post("/node-program/reward/redeem", { nodes }),
+  /** referralCode: kirim (boleh string kosong = sponsor root) hanya pada Join Node pertama. */
+  join: (nodes: number, referralCode?: string) => api.post("/node-program/join", { nodes, ...(referralCode !== undefined ? { referralCode } : {}) }),
   checkReferral: (code: string) => api.get("/node-program/sponsor/check", { params: { code } }),
   mySponsor: () => api.get("/node-program/sponsor"),
   myNetwork: (root?: string, depth = 3) => api.get("/node-program/network", { params: { ...(root ? { root } : {}), depth } }),
@@ -158,5 +181,7 @@ export const nodeProgramApi = {
   superPairingInterval: () => api.get("/superadmin/node-pairing-interval"),
   superSetPairingInterval: (minutes: number) => api.put("/superadmin/node-pairing-interval", { minutes }),
   superTreeOverview: () => api.get("/superadmin/node-tree"),
+  superEscrow: () => api.get("/superadmin/node-escrow"),
+  superEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post("/superadmin/node-escrow/deposits", data),
   superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),
 };

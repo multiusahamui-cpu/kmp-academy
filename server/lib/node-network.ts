@@ -23,7 +23,9 @@ export const loadNetworkToday = async () => {
       (select count(*) from academy_node.binary_tree t where ${WIB_DATE("t.placed_at")} = ${TODAY_WIB})::int as new_members,
       (select coalesce(sum(active_nodes), 0) from academy_node.node_lots where status = 'ACTIVE')::int as active_nodes,
       (select coalesce(sum(l.issued_nodes), 0) from academy_node.node_lots l where ${WIB_DATE("l.activated_at")} = ${TODAY_WIB})::int as new_nodes,
-      (select coalesce(sum(o.amount), 0) from academy_node.topup_orders o where o.status = 'SETTLED' and ${WIB_DATE("o.settled_at")} = ${TODAY_WIB})::bigint as sales`));
+      -- Dana masuk untuk bonus hari ini: top up node lama yang lunas + escrow E-Book yang tercatat.
+      ((select coalesce(sum(o.amount), 0) from academy_node.topup_orders o where o.status = 'SETTLED' and ${WIB_DATE("o.settled_at")} = ${TODAY_WIB})
+        + (select coalesce(sum(e.amount), 0) from academy_node.escrow_ledger e where e.kind = 'ACCRUE' and ${WIB_DATE("e.created_at")} = ${TODAY_WIB}))::bigint as sales`));
   const [b] = rowsOf(await db.execute(sql`
     select coalesce(sum(amount) filter (where kind = 'SPONSOR'), 0)::bigint as sponsor,
            coalesce(sum(amount) filter (where kind = 'LEVEL'), 0)::bigint as level,

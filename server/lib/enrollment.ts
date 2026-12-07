@@ -1,10 +1,11 @@
 // Inti pembelian kursus: reservasi harga/promo, pemenuhan enrollment, dan pelepasan reservasi.
 // Semua fungsi berjalan di dalam transaksi pemanggil (tx).
-import { splitRevenue } from "@shared/revenue";
+import { splitEbookRevenue, splitRevenue } from "@shared/revenue";
 import { splitWorkshopRevenue } from "@shared/workshop";
 import { getConfigInt } from "./system-config";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
-import { classMembers, courseDiscounts, discountRedemptions, enrollments, mentorClasses } from "../schema/schema";
+import { classMembers, courseDiscounts, courses, discountRedemptions, enrollments, mentorClasses } from "../schema/schema";
+import { creditEbookPurchase } from "./node-reward";
 import { issueCard, notifyUser } from "./cards";
 import { bestAutoDiscount, isDiscountActive, quotePrice, type PriceQuote } from "@shared/pricing";
 
@@ -72,8 +73,14 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   // Kursus WORKSHOP punya kelas Mentor: hasil dibagi pemilik materi / Mentor / Lembaga.
   const [wsClass] = await tx.select({ id: mentorClasses.id, mentorId: mentorClasses.mentorId, name: mentorClasses.name }).from(mentorClasses)
     .where(and(eq(mentorClasses.courseId, f.courseId), eq(mentorClasses.archived, false))).limit(1);
-  let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
-  if (wsClass) {
+  const [course] = await tx.select({ type: courses.type, title: courses.title, instructorId: courses.instructorId }).from(courses).where(eq(courses.id, f.courseId)).limit(1);
+  const ebook = course?.type === "EBOOK";
+  let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; escrowShare?: number; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
+  if (ebook) {
+    // E-Book: escrow NODE POOL diambil lebih dulu, sisanya dibagi Creator/Lembaga dengan persentase Creator biasa.
+    const e = splitEbookRevenue(f.amountPaid, await getConfigInt("ebook_escrow_percent"), await getConfigInt("creator_share_percent"));
+    shares = { creatorSharePercent: e.percent, creatorShare: e.creator, platformShare: e.platform, escrowShare: e.escrow };
+  } else if (wsClass) {
     const w = splitWorkshopRevenue(f.amountPaid, await getConfigInt("workshop_owner_percent"), await getConfigInt("workshop_mentor_percent"));
     shares = { creatorSharePercent: w.ownerPercent, creatorShare: w.owner, platformShare: w.platform, mentorId: wsClass.mentorId, mentorSharePercent: w.mentorPercent, mentorShare: w.mentor };
   } else {
@@ -86,6 +93,12 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
     .onConflictDoNothing()
     .returning({ id: enrollments.id });
   if (!enr) return null;
+  if (ebook) {
+    await creditEbookPurchase(tx, {
+      enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid,
+      escrow: shares.escrowShare ?? 0, pointPercent: await getConfigInt("ebook_point_percent"), isOwner: course!.instructorId === f.userId,
+    });
+  }
   if (wsClass && wsClass.mentorId !== f.userId) {
     await tx.insert(classMembers).values({ classId: wsClass.id, userId: f.userId }).onConflictDoNothing();
     await notifyUser(tx, f.userId, "Anda masuk kelas workshop", `Anda terdaftar di kelas ${wsClass.name}. Jadwal sesi ada di menu Kelas.`, "BELAJAR");

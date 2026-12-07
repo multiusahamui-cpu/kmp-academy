@@ -1,21 +1,27 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Coins, Loader2, Users, Wallet, XCircle } from "lucide-react";
-import { nodeProgramApi, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
+import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Loader2, Network, Users, XCircle } from "lucide-react";
+import { nodeProgramApi, type NodeReward, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
 import { useT } from "../i18n";
 
 const rupiah = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
+const num = (n: number) => new Intl.NumberFormat("id-ID").format(n);
+const wholeNodes = (v: string) => Math.max(1, Math.floor(Number(v) || 1));
 
-export default function NodeTopUp() {
+/**
+ * Atur Node: poin reward E-Book → Tukar Poin (Node Cadangan) → Join Node (node aktif di jaringan).
+ * Node tidak lagi dibeli; riwayat pembelian lama tetap ditampilkan sebagai arsip.
+ */
+export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) => void }) {
   const t = useT();
   const [summary, setSummary] = useState<NodeSummary | null>(null);
-  const [count, setCount] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [busy, setBusy] = useState(true);
-  const [ordering, setOrdering] = useState(false);
-  const [pin, setPin] = useState("");
+  const [reward, setReward] = useState<NodeReward | null>(null);
   const [orders, setOrders] = useState<NodeTopupOrder[]>([]);
   const [sponsor, setSponsor] = useState<NodeSponsorInfo | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [redeemCount, setRedeemCount] = useState(1);
+  const [joinCount, setJoinCount] = useState(1);
+  const [working, setWorking] = useState<"" | "redeem" | "join">("");
   const [referral, setReferral] = useState("");
   const [refTouched, setRefTouched] = useState(false);
   // Hasil cek kode: null = belum/sedang dicek; ok=false → kode tidak dapat dipakai.
@@ -23,11 +29,11 @@ export default function NodeTopUp() {
   const [refChecking, setRefChecking] = useState(false);
 
   const reload = async () => {
-    const [s, o, sp] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.listTopups(), nodeProgramApi.mySponsor()]);
-    setSummary(s.data.data); setOrders(o.data.data); setSponsor(sp.data.data);
+    const [s, r, o, sp] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.reward(), nodeProgramApi.listTopups(), nodeProgramApi.mySponsor()]);
+    setSummary(s.data.data); setReward(r.data.data); setOrders(o.data.data); setSponsor(sp.data.data);
   };
 
-  // Pembelian pertama: kolom kode terisi otomatis dari link referral digitalcoop.id (selama belum diubah anggota).
+  // Join pertama: kolom kode terisi otomatis dari link referral digitalcoop.id (selama belum diubah anggota).
   useEffect(() => {
     if (sponsor?.firstPurchase && !refTouched) setReferral(sponsor.suggestedCode ?? "");
   }, [sponsor, refTouched]);
@@ -52,32 +58,40 @@ export default function NodeTopUp() {
     void reload().catch(() => toast.error(t('wal.nuLoadFail'))).finally(() => setBusy(false));
   }, [t]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (count < 1) return;
-      void nodeProgramApi.previewTopup(count).then((r) => setTotal(r.data.data.total)).catch(() => undefined);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [count]);
-
   const active = summary?.programStatus === "ACTIVE";
-  const balance = summary?.walletBalance ?? 0;
-  // Saldo gagal dimuat dari digitalcoop.id: jangan tampilkan Rp 0 / "saldo tidak cukup" yang menyesatkan.
-  const balanceUnavailable = summary?.walletBalanceAvailable === false;
-  const enough = total > 0 && !balanceUnavailable && balance >= total;
+  const points = reward?.points ?? 0;
+  const perNode = reward?.pointsPerNode ?? 50;
+  const reserve = reward?.reserveNodes ?? 0;
+  const maxRedeem = Math.floor(points / perNode);
+  const firstJoin = !!sponsor?.firstPurchase;
+  const refBlocked = firstJoin && !!referral.trim() && refCheck?.ok !== true;
+  const multiplier = summary?.rule?.dailyPointMultiplier ?? 16;
+  const examplePoints = Math.floor((200_000 * (reward?.pointPercent ?? 50)) / 100 / (reward?.rupiahPerPoint ?? 1000));
 
-  const buy = async () => {
-    if (pin.length < 4) { toast.error(t('wal.nuPinReq')); return; }
-    if (sponsor?.firstPurchase && referral.trim() && refCheck?.ok !== true) { toast.error(refCheck && !refCheck.ok ? refCheck.message : t('wal.nuRefInvalid')); return; }
-    setOrdering(true);
+  const redeem = async () => {
+    setWorking("redeem");
     try {
-      const r = await nodeProgramApi.createTopup(count, pin, sponsor?.firstPurchase ? referral.trim() : undefined);
-      toast.success(r.data.message ?? t('wal.nuBought'));
-      setPin("");
+      const r = await nodeProgramApi.redeem(redeemCount);
+      toast.success(r.data.message ?? t('wal.nuRedeemOk'));
+      setRedeemCount(1);
       await reload();
     } catch (e: any) {
-      toast.error(e?.response?.data?.message ?? t('wal.nuBuyFail'));
-    } finally { setOrdering(false); }
+      toast.error(e?.response?.data?.message ?? t('wal.nuRedeemFail'));
+    } finally { setWorking(""); }
+  };
+
+  const join = async () => {
+    if (refBlocked) { toast.error(refCheck && !refCheck.ok ? refCheck.message : t('wal.nuRefInvalid')); return; }
+    if (!window.confirm(t(firstJoin ? 'wal.nuJoinConfirmFirst' : 'wal.nuJoinConfirm', { n: joinCount }))) return;
+    setWorking("join");
+    try {
+      const r = await nodeProgramApi.join(joinCount, firstJoin ? referral.trim() : undefined);
+      toast.success(r.data.message ?? t('wal.nuJoinOk'));
+      setJoinCount(1);
+      await reload();
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message ?? t('wal.nuJoinFail'));
+    } finally { setWorking(""); }
   };
 
   if (busy) return <div className="p-8 text-center text-gray-500"><Loader2 className="mx-auto animate-spin" /></div>;
@@ -85,7 +99,7 @@ export default function NodeTopUp() {
   return <div className="mx-auto max-w-3xl space-y-6">
     <div><h1 className="font-sans text-2xl font-bold text-gray-900 dark:text-white">{t('wal.nuTitle')}</h1><p className="text-sm text-gray-500 dark:text-slate-400">{t('wal.nuSub')}</p></div>
 
-    <details className="card-surface overflow-hidden group" open>
+    <details className="card-surface overflow-hidden group">
       <summary className="flex cursor-pointer items-center justify-between gap-3 p-5 list-none">
         <span className="flex items-center gap-3">
           <span className="grid place-items-center w-9 h-9 rounded-xl bg-digitalcoop-gradient text-white shadow-digitalcoop"><Coins size={18} /></span>
@@ -97,14 +111,15 @@ export default function NodeTopUp() {
       <div className="border-t border-gray-100 dark:border-slate-800 p-5 pt-4 space-y-4">
         <ol className="space-y-3">
           {[
-            { n: "1", t: t('wal.nuS1t'), d: t('wal.nuS1d') },
-            { n: "2", t: t('wal.nuS2t'), d: t('wal.nuS2d') },
-            { n: "3", t: t('wal.nuS3t'), d: t('wal.nuS3d') },
-            { n: "4", t: t('wal.nuS4t'), d: t('wal.nuS4d') },
-            { n: "5", t: t('wal.nuS5t'), d: t('wal.nuS5d') },
-          ].map((s) => (
-            <li key={s.n} className="flex gap-3">
-              <span className="grid place-items-center w-6 h-6 shrink-0 rounded-full bg-digitalcoop-100 text-digitalcoop-700 text-xs font-bold dark:bg-digitalcoop-900/40 dark:text-digitalcoop-200">{s.n}</span>
+            { t: t('wal.nuS1t'), d: t('wal.nuS1d', { p: reward?.pointPercent ?? 50 }) },
+            { t: t('wal.nuS2t'), d: t('wal.nuS2d', { n: perNode }) },
+            { t: t('wal.nuS3t'), d: t('wal.nuS3d') },
+            { t: t('wal.nuS4t'), d: t('wal.nuS4d', { m: multiplier }) },
+            { t: t('wal.nuS5t'), d: t('wal.nuS5d') },
+            { t: t('wal.nuS6t'), d: t('wal.nuS6d') },
+          ].map((s, i) => (
+            <li key={s.t} className="flex gap-3">
+              <span className="grid place-items-center w-6 h-6 shrink-0 rounded-full bg-digitalcoop-100 text-digitalcoop-700 text-xs font-bold dark:bg-digitalcoop-900/40 dark:text-digitalcoop-200">{i + 1}</span>
               <p className="text-sm text-gray-600 dark:text-slate-300"><b className="text-gray-900 dark:text-white">{s.t}.</b> {s.d}</p>
             </li>
           ))}
@@ -124,69 +139,93 @@ export default function NodeTopUp() {
     {!active && <div className="rounded-xl border border-gold-300 bg-gold-50 p-4 text-sm text-gold-800 dark:border-gold-900 dark:bg-gold-900/20 dark:text-gold-200">{t('wal.nuInactive')}</div>}
 
     {/* Ringkasan */}
-    <div className="grid gap-4 sm:grid-cols-4">
-      <div className="card-surface p-5 sm:col-span-1"><p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1"><Wallet size={13} /> {t('wal.nuSavings')}</p><p className="mt-1 text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{balanceUnavailable ? "Rp —" : rupiah(balance)}</p></div>
-      <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuActiveNodes')}</p><p className="mt-1 text-3xl font-bold text-gray-900 dark:text-white">{summary?.activeNodes ?? 0}</p></div>
-      <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuTier')}</p><p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{summary?.tier ?? "NONE"}</p></div>
-      <div className="card-surface p-5"><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuCap')}</p><p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{t('wal.nuPoints', { n: summary?.capacityPoints ?? 0 })}</p></div>
+    <div className="grid gap-4 grid-cols-2 sm:grid-cols-5">
+      <Tile label={t('wal.nuPointsLabel')} value={num(points)} accent />
+      <Tile label={t('wal.nuReserve')} value={num(reserve)} />
+      <Tile label={t('wal.nuActiveNodes')} value={num(summary?.activeNodes ?? 0)} />
+      <Tile label={t('wal.nuTier')} value={summary?.tier ?? "NONE"} small />
+      <Tile label={t('wal.nuCap')} value={t('wal.nuPoints', { n: summary?.capacityPoints ?? 0 })} small />
     </div>
 
-
-    {/* Form beli */}
-    <div className="card-surface p-6">
-      <div className="mb-5 flex items-center gap-3"><div className="rounded-xl bg-gold-100 p-3 text-gold-700 dark:bg-gold-900/30 dark:text-gold-300"><Coins /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuCount')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuPriceNote')}</p></div></div>
-      <input type="number" min={1} max={100000} value={count} onChange={(e) => setCount(Math.max(1, Math.floor(Number(e.target.value) || 1)))} className="w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
-      <div className="mt-4 flex items-center justify-between rounded-xl bg-digitalcoop-50/60 p-4 dark:bg-slate-800"><span>{t('wal.nuTotal')}</span><strong className="text-xl text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(total)}</strong></div>
-      {active && balanceUnavailable && <p role="alert" className="mt-2 text-sm text-amber-600">{t('wal.nuBalUnavailable')}</p>}
-      {active && !balanceUnavailable && !enough && total > 0 && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotEnough')}</p>}
-      {summary?.isMember === false && <p className="mt-2 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
-      {summary?.pinSet === false && <p className="mt-2 text-sm text-gold-700 dark:text-gold-300">{t('wal.nuNoPin')}</p>}
-      {sponsor?.firstPurchase ? (
-        <div className="mt-4 rounded-xl border border-gold-300 bg-gold-50/70 p-4 dark:border-gold-700/50 dark:bg-gold-900/10">
-          <div className="flex items-start gap-3">
-            <Users className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300" size={20} />
-            <div>
-              <p className="font-bold text-gray-900 dark:text-white">{t('wal.nuFirstTitle')}</p>
-              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-gray-700 dark:text-slate-300">
-                <li>{t('wal.nuFirstP1')}</li>
-                <li>{t('wal.nuFirstP2')}</li>
-                <li>{t('wal.nuFirstP3', { root: sponsor.rootName ?? t('wal.nuRootWord') })}</li>
-                <li>{t('wal.nuFirstP4')}</li>
-              </ul>
-            </div>
-          </div>
-          <label className="mt-4 block text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuRefLabel')}</label>
-          <input value={referral} onChange={(e) => { setRefTouched(true); setReferral(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); }} maxLength={32} autoComplete="off" placeholder={t('wal.nuRefPlaceholder')} className="mt-1 w-full rounded-xl border bg-white p-3 font-mono dark:border-slate-700 dark:bg-slate-800" />
-          {sponsor.suggestedCode && !refTouched && (
-            <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">{t('wal.nuRefAuto', { name: sponsor.suggestedName ?? "-" })}</p>
-          )}
-          <div className="mt-2 text-sm">
-            {!referral.trim() ? (
-              <p className="flex items-center gap-2 text-gold-800 dark:text-gold-300"><AlertTriangle size={16} /> {t('wal.nuRefEmptyRoot', { root: sponsor.rootName ?? t('wal.nuRootWord') })}</p>
-            ) : refChecking || !refCheck ? (
-              <p className="flex items-center gap-2 text-gray-500"><Loader2 size={16} className="animate-spin" /> {t('wal.nuRefChecking')}</p>
-            ) : refCheck.ok ? (
-              <p className="flex items-center gap-2 text-green-700 dark:text-green-400"><CheckCircle2 size={16} /> {t('wal.nuRefOwner', { name: refCheck.name })}</p>
-            ) : (
-              <p className="flex items-center gap-2 text-red-600"><XCircle size={16} /> {refCheck.message}</p>
-            )}
-          </div>
-          {sponsor.suggestedCode && refTouched && referral !== sponsor.suggestedCode && (
-            <button type="button" onClick={() => { setReferral(sponsor.suggestedCode ?? ""); setRefTouched(false); }} className="mt-2 text-xs font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuRefRestore', { code: sponsor.suggestedCode })}</button>
-          )}
-        </div>
-      ) : sponsor?.sponsorName ? (
-        <p className="mt-4 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuSponsor', { name: sponsor.sponsorName })}</p>
-      ) : null}
-      <div className="mt-4">
-        <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuPinLabel')}</label>
-        <input type="password" inputMode="numeric" autoComplete="off" maxLength={12} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} placeholder="••••••" className="mt-1 w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
+    {/* Dapatkan poin */}
+    <div className="card-surface flex flex-wrap items-center justify-between gap-4 p-5">
+      <div className="flex items-center gap-3">
+        <div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><BookOpen /></div>
+        <div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuEarnTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuEarnSub', { ex: examplePoints })}</p></div>
       </div>
-      <button disabled={!active || !enough || ordering || pin.length < 4 || (!!sponsor?.firstPurchase && !!referral.trim() && refCheck?.ok !== true)} onClick={() => void buy()} className="btn-primary mt-4 w-full">{ordering ? t('wal.nuProcessing') : t('wal.nuBuy')}</button>
-      <p className="mt-2 text-center text-xs text-gray-500 dark:text-slate-400">{t('wal.nuBuyNote')}</p>
+      {onNavigate && <button type="button" onClick={() => onNavigate("catalog")} className="btn-ghost text-sm">{t('wal.nuEarnBtn')}</button>}
     </div>
 
-    {/* Referral pribadi: link untuk mendaftar di digitalcoop.id, kode untuk diisi saat beli node pertama */}
+    {/* Tukar Poin */}
+    <div className="card-surface p-6">
+      <div className="mb-4 flex items-center gap-3"><div className="rounded-xl bg-gold-100 p-3 text-gold-700 dark:bg-gold-900/30 dark:text-gold-300"><ArrowRightLeft /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuRedeemTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuRedeemSub', { n: perNode })}</p></div></div>
+      {maxRedeem < 1 ? (
+        <p className="text-sm text-gray-600 dark:text-slate-300">{t('wal.nuRedeemNone', { n: perNode, p: num(points) })}</p>
+      ) : (
+        <>
+          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuCount')}</label>
+          <input type="number" min={1} max={maxRedeem} value={redeemCount} onChange={(e) => setRedeemCount(Math.min(maxRedeem, wholeNodes(e.target.value)))} className="mt-1 w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-digitalcoop-50/60 p-4 text-sm dark:bg-slate-800"><span>{t('wal.nuRedeemCost')}</span><strong className="text-lg text-digitalcoop-700 dark:text-digitalcoop-400">{t('wal.nuPoints', { n: num(redeemCount * perNode) })}</strong></div>
+          <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuRedeemMax', { n: maxRedeem, rest: num(points - redeemCount * perNode) })}</p>
+          <button disabled={working !== "" || redeemCount > maxRedeem} onClick={() => void redeem()} className="btn-primary mt-4 w-full">{working === "redeem" ? t('wal.nuProcessing') : t('wal.nuRedeemBtn')}</button>
+        </>
+      )}
+    </div>
+
+    {/* Join Node */}
+    <div className="card-surface p-6">
+      <div className="mb-4 flex items-center gap-3"><div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Network /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuJoinTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuJoinSub')}</p></div></div>
+      {summary?.isMember === false && <p className="mb-3 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
+      {reserve < 1 ? (
+        <p className="text-sm text-gray-600 dark:text-slate-300">{t('wal.nuJoinNone')}</p>
+      ) : (
+        <>
+          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuCount')}</label>
+          <input type="number" min={1} max={reserve} value={joinCount} onChange={(e) => setJoinCount(Math.min(reserve, wholeNodes(e.target.value)))} className="mt-1 w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
+          <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuJoinValue', { n: joinCount, v: rupiah(joinCount * (summary?.rule?.nodePrice ?? 50_000)) })}</p>
+          {firstJoin ? (
+            <div className="mt-4 rounded-xl border border-gold-300 bg-gold-50/70 p-4 dark:border-gold-700/50 dark:bg-gold-900/10">
+              <div className="flex items-start gap-3">
+                <Users className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300" size={20} />
+                <div>
+                  <p className="font-bold text-gray-900 dark:text-white">{t('wal.nuFirstTitle')}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-gray-700 dark:text-slate-300">
+                    <li>{t('wal.nuFirstP1')}</li>
+                    <li>{t('wal.nuFirstP2')}</li>
+                    <li>{t('wal.nuFirstP3', { root: sponsor?.rootName ?? t('wal.nuRootWord') })}</li>
+                    <li>{t('wal.nuFirstP4')}</li>
+                  </ul>
+                </div>
+              </div>
+              <label className="mt-4 block text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuRefLabel')}</label>
+              <input value={referral} onChange={(e) => { setRefTouched(true); setReferral(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); }} maxLength={32} autoComplete="off" placeholder={t('wal.nuRefPlaceholder')} className="mt-1 w-full rounded-xl border bg-white p-3 font-mono dark:border-slate-700 dark:bg-slate-800" />
+              {sponsor?.suggestedCode && !refTouched && (
+                <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">{t('wal.nuRefAuto', { name: sponsor.suggestedName ?? "-" })}</p>
+              )}
+              <div className="mt-2 text-sm">
+                {!referral.trim() ? (
+                  <p className="flex items-center gap-2 text-gold-800 dark:text-gold-300"><AlertTriangle size={16} /> {t('wal.nuRefEmptyRoot', { root: sponsor?.rootName ?? t('wal.nuRootWord') })}</p>
+                ) : refChecking || !refCheck ? (
+                  <p className="flex items-center gap-2 text-gray-500"><Loader2 size={16} className="animate-spin" /> {t('wal.nuRefChecking')}</p>
+                ) : refCheck.ok ? (
+                  <p className="flex items-center gap-2 text-green-700 dark:text-green-400"><CheckCircle2 size={16} /> {t('wal.nuRefOwner', { name: refCheck.name })}</p>
+                ) : (
+                  <p className="flex items-center gap-2 text-red-600"><XCircle size={16} /> {refCheck.message}</p>
+                )}
+              </div>
+              {sponsor?.suggestedCode && refTouched && referral !== sponsor.suggestedCode && (
+                <button type="button" onClick={() => { setReferral(sponsor.suggestedCode ?? ""); setRefTouched(false); }} className="mt-2 text-xs font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuRefRestore', { code: sponsor.suggestedCode })}</button>
+              )}
+            </div>
+          ) : sponsor?.sponsorName ? (
+            <p className="mt-4 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuSponsor', { name: sponsor.sponsorName })}</p>
+          ) : null}
+          <button disabled={!active || working !== "" || summary?.isMember === false || joinCount > reserve || refBlocked} onClick={() => void join()} className="btn-primary mt-4 w-full">{working === "join" ? t('wal.nuProcessing') : t('wal.nuJoinBtn')}</button>
+        </>
+      )}
+    </div>
+
+    {/* Referral pribadi: link untuk mendaftar di digitalcoop.id, kode untuk diisi saat Join Node pertama */}
     {sponsor?.myReferralCode && (
       <div className="card-surface p-6">
         <h2 className="font-bold text-gray-900 dark:text-white">{t('wal.nuRefTitle')}</h2>
@@ -198,12 +237,41 @@ export default function NodeTopUp() {
       </div>
     )}
 
-    {/* Riwayat */}
+    {/* Riwayat poin & node */}
     <div className="card-surface p-6">
       <h2 className="mb-4 font-bold text-gray-900 dark:text-white">{t('wal.nuHistory')}</h2>
-      {orders.length === 0 ? <p className="text-sm text-gray-500 dark:text-slate-400">{t('wal.nuNone')}</p> : <div className="space-y-3">{orders.map((o) => <div key={o.id} className="flex flex-wrap justify-between gap-3 rounded-xl border p-3 dark:border-slate-700"><div><p className="font-semibold">{t('wal.nuNodeUnit', { n: o.nodeCount })} • {rupiah(o.amount)}</p><p className="text-xs text-gray-500">{new Date(o.createdAt).toLocaleString("id-ID")}</p></div><span className="h-fit rounded bg-digitalcoop-100 px-2 py-1 text-xs font-bold text-digitalcoop-800 dark:bg-slate-800 dark:text-digitalcoop-200">{o.status}</span></div>)}</div>}
+      {!reward?.history.length ? <p className="text-sm text-gray-500 dark:text-slate-400">{t('wal.nuNone')}</p> : (
+        <div className="space-y-2">
+          {reward.history.map((h) => (
+            <div key={h.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 dark:border-slate-700">
+              <div className="min-w-0"><p className="font-semibold text-gray-900 dark:text-white">{t(`wal.nuKind_${h.kind}`)}</p><p className="truncate text-xs text-gray-500">{h.note ?? ""} · {new Date(h.createdAt).toLocaleString("id-ID")}</p></div>
+              <div className="text-right text-sm font-bold">
+                {h.pointsDelta !== 0 && <p className={h.pointsDelta > 0 ? "text-green-700 dark:text-green-400" : "text-gray-700 dark:text-slate-300"}>{h.pointsDelta > 0 ? "+" : ""}{num(h.pointsDelta)} {t('wal.nuPointWord')}</p>}
+                {h.nodesDelta !== 0 && <p className={h.nodesDelta > 0 ? "text-digitalcoop-700 dark:text-digitalcoop-300" : "text-gray-700 dark:text-slate-300"}>{h.nodesDelta > 0 ? "+" : ""}{num(h.nodesDelta)} {t('wal.nuReserve')}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
+
+    {/* Arsip pembelian node sistem lama */}
+    {orders.length > 0 && (
+      <details className="card-surface p-6">
+        <summary className="cursor-pointer font-bold text-gray-900 dark:text-white">{t('wal.nuLegacyTitle')}</summary>
+        <div className="mt-4 space-y-3">{orders.map((o) => <div key={o.id} className="flex flex-wrap justify-between gap-3 rounded-xl border p-3 dark:border-slate-700"><div><p className="font-semibold">{t('wal.nuNodeUnit', { n: o.nodeCount })} • {rupiah(o.amount)}</p><p className="text-xs text-gray-500">{new Date(o.createdAt).toLocaleString("id-ID")}</p></div><span className="h-fit rounded bg-digitalcoop-100 px-2 py-1 text-xs font-bold text-digitalcoop-800 dark:bg-slate-800 dark:text-digitalcoop-200">{o.status}</span></div>)}</div>
+      </details>
+    )}
   </div>;
+}
+
+function Tile({ label, value, accent, small }: { label: string; value: string; accent?: boolean; small?: boolean }) {
+  return (
+    <div className="card-surface p-4">
+      <p className="text-xs text-gray-500 dark:text-slate-400">{label}</p>
+      <p className={`mt-1 font-bold ${small ? "text-lg" : "text-2xl"} ${accent ? "text-digitalcoop-600 dark:text-digitalcoop-400" : "text-gray-900 dark:text-white"}`}>{value}</p>
+    </div>
+  );
 }
 
 function CopyBox({ label, hint, value, empty, mono, t }: { label: string; hint: string; value: string | null; empty?: string; mono?: boolean; t: (k: string, v?: any) => string }) {

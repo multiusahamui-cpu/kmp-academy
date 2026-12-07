@@ -10,7 +10,7 @@ import { notifyUser } from "../lib/cards";
 import { successResponse, errorResponse } from "../utils/response";
 import { EXAM_MIN_QUESTIONS } from "@shared/course";
 import {
-  EXAM_GRACE_SECONDS, EXAM_MAX_ATTEMPTS, certificateKindFor, examDeadline, examEligibility, gradeExam, isPassing, isValidSerial,
+  EXAM_GRACE_SECONDS, EXAM_MAX_ATTEMPTS, certificateKindFor, issuesCertificate, examDeadline, examEligibility, gradeExam, isPassing, isValidSerial,
   newCertificateSerial, normalizeSerial, progressPercent, shuffle, validateAnswers, withinSubmitWindow, type CertificateKind,
 } from "@shared/learning";
 
@@ -144,7 +144,8 @@ export const completeModule = async (req: any, res: any) => {
       await tx.update(enrollments).set({ progress, lastAccessedAt: now, completedAt: progress === 100 ? (enrollment.completedAt ?? now) : enrollment.completedAt }).where(eq(enrollments.id, enrollment.id));
 
       let certificate: { id: string; serial: string; created: boolean } | null = null;
-      if (progress === 100) {
+      // E-Book hanya bacaan: tidak menerbitkan sertifikat.
+      if (progress === 100 && issuesCertificate(course.type)) {
         const kind = certificateKindFor(course.type, course.examEnabled);
         if (kind !== "EXAM") certificate = await issueCertificate(tx, course, userId, kind, null, null);
       }

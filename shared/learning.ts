@@ -19,6 +19,9 @@ export const progressPercent = (done: number, total: number): number => {
  * CERTIFICATION: sertifikat keikutsertaan saat semua modul selesai (ujian profesi dilakukan lembaga lain).
  * Selain itu: bila ada ujian, terbit saat lulus (EXAM); bila tidak, terbit saat semua modul selesai (COMPLETION).
  */
+/** E-Book tidak menerbitkan sertifikat (hanya bacaan). */
+export const issuesCertificate = (courseType: string): boolean => courseType !== "EBOOK";
+
 export const certificateKindFor = (courseType: string, examEnabled: boolean): CertificateKind => {
   if (courseType === "CERTIFICATION") return "PARTICIPATION";
   return examEnabled ? "EXAM" : "COMPLETION";
@@ -36,7 +39,7 @@ export interface EligibilityInput {
 }
 
 export const examEligibility = (i: EligibilityInput): { eligible: boolean; reason: string | null } => {
-  if (i.courseType === "CERTIFICATION" || !i.examEnabled) return { eligible: false, reason: "Kursus ini tidak memiliki ujian." };
+  if (i.courseType === "CERTIFICATION" || i.courseType === "EBOOK" || !i.examEnabled) return { eligible: false, reason: "Kursus ini tidak memiliki ujian." };
   if (i.passed) return { eligible: false, reason: "Anda sudah lulus ujian kursus ini." };
   if (i.hasOpenAttempt) return { eligible: true, reason: null };
   if (i.progress < 100) return { eligible: false, reason: "Selesaikan semua modul terlebih dahulu." };

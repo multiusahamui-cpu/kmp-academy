@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Loader2, Network, RefreshCw, UserRound } from "lucide-react";
-import { nodeProgramApi, type NetworkNode, type NodeToday } from "../services/nodeProgram";
+import { nodeProgramApi, type EscrowSummary, type NetworkNode, type NodeToday } from "../services/nodeProgram";
+import { toast } from "../services/toast";
 import { useT } from "../i18n";
 import { useProfile } from "../services/profile";
 
@@ -80,6 +81,7 @@ export default function NodeNetwork() {
             {today.network.pendingClaims.count > 0 && <Row k={t("net.poolPending")} v={`${num(today.network.pendingClaims.count)} · ${rupiah(today.network.pendingClaims.amount)}`} warn />}
             {today.network.poolBalance !== null && today.network.poolBalance < today.network.outstandingBonus && <p className="mt-2 text-xs font-semibold text-red-700 dark:text-red-300">{t("net.poolShort")}</p>}
           </div>
+          {today.network.escrow && <EscrowPanel escrow={today.network.escrow} onSaved={() => void load()} />}
           {today.network.lastPairingRun && (
             <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">{t("net.saLastRun", { d: today.network.lastPairingRun.date, m: num(today.network.lastPairingRun.members), a: rupiah(today.network.lastPairingRun.totalAmount), x: num(today.network.lastPairingRun.expiredPoints) })}</p>
           )}
@@ -203,3 +205,48 @@ const Row: React.FC<{ k: string; v: string; bold?: boolean; warn?: boolean }> = 
     <span className={`${bold ? "font-bold" : ""} ${warn ? "text-amber-700 dark:text-amber-300" : "text-gray-900 dark:text-white"}`}>{v}</span>
   </div>
 );
+
+/** Superadmin: escrow E-Book untuk NODE POOL (terkumpul, disetor, belum disetor) dan formulir catat setoran. */
+function EscrowPanel({ escrow, onSaved }: { escrow: EscrowSummary; onSaved: () => void }) {
+  const t = useT();
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const value = Math.floor(Number(amount.replace(/\D/g, "")) || 0);
+
+  const save = async () => {
+    if (value < 1 || reference.trim().length < 3) { toast.error(t("net.escrowInvalid")); return; }
+    if (!window.confirm(t("net.escrowConfirm", { a: rupiah(value), r: reference.trim() }))) return;
+    setSaving(true);
+    try {
+      await nodeProgramApi.superEscrowDeposit({ amount: value, reference: reference.trim(), ...(note.trim() ? { note: note.trim() } : {}) });
+      toast.success(t("net.escrowSaved"));
+      setAmount(""); setReference(""); setNote("");
+      onSaved();
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message ?? t("net.escrowFail"));
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div className="mt-4 rounded-xl border border-gray-200 p-4 text-sm dark:border-slate-700">
+      <p className="font-bold text-gray-900 dark:text-white">{t("net.escrowTitle")}</p>
+      <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t("net.escrowSub")}</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Row k={t("net.escrowAccrued")} v={rupiah(escrow.accrued)} />
+        <Row k={t("net.escrowDeposited")} v={rupiah(escrow.deposited)} />
+        <Row k={t("net.escrowUndeposited")} v={rupiah(escrow.undeposited)} warn={escrow.undeposited > 0} />
+        <Row k={t("net.escrowBonusAll")} v={rupiah(escrow.bonusCreditedAllTime)} />
+        <Row k={t("net.escrowPoints")} v={`${num(escrow.pointsIssued)} · ${t("net.escrowUnredeemed", { n: num(escrow.pointsUnredeemed) })}`} />
+        <Row k={t("net.escrowReserve")} v={num(escrow.reserveNodes)} />
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+        <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder={t("net.escrowAmount")} className="rounded-lg border p-2 dark:border-slate-700 dark:bg-slate-800" />
+        <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder={t("net.escrowRef")} className="rounded-lg border p-2 dark:border-slate-700 dark:bg-slate-800" />
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={t("net.escrowNote")} className="rounded-lg border p-2 dark:border-slate-700 dark:bg-slate-800" />
+      </div>
+      <button type="button" disabled={saving || value < 1 || reference.trim().length < 3} onClick={() => void save()} className="btn-primary mt-3 text-sm">{saving ? "…" : t("net.escrowSave")}</button>
+    </div>
+  );
+}

@@ -16,7 +16,7 @@ interface Props {
 }
 
 type Tab = 'DETAILS' | 'CURRICULUM' | 'EXAM' | 'PROMO' | 'PUBLISH';
-const TYPES = [{ id: 'MANDIRI', label: 'Mandiri' }, { id: 'WORKSHOP', label: 'Workshop' }, { id: 'CERTIFICATION', label: 'Sertifikasi' }];
+const TYPES = [{ id: 'MANDIRI', label: 'Mandiri' }, { id: 'WORKSHOP', label: 'Workshop' }, { id: 'CERTIFICATION', label: 'Sertifikasi' }, { id: 'EBOOK', label: 'E-Book' }];
 
 const CourseEditor: React.FC<Props> = ({ courseId, onBack, onCreated }) => {
   const t = useT();
@@ -70,7 +70,9 @@ const CourseEditor: React.FC<Props> = ({ courseId, onBack, onCreated }) => {
     try { await courseAuthoringApi.uploadThumbnail(courseId, f); await load(); } catch (err) { setError(apiMessage(err, t('courseEditor.msgThumbFail'))); } finally { setBusy(false); if (thumbRef.current) thumbRef.current.value = ''; }
   };
 
-  const tabs: [Tab, string][] = [['DETAILS', t('courseEditor.tabDetail')], ['CURRICULUM', t('courseEditor.tabCurriculum')], ['EXAM', t('courseEditor.tabExam')], ['PROMO', t('courseEditor.tabPromo')], ['PUBLISH', t('courseEditor.tabPublish')]];
+  // E-Book hanya bacaan (modul PDF), tanpa ujian dan sertifikat.
+  const isEbook = (course?.type ?? type) === 'EBOOK';
+  const tabs: [Tab, string][] = ([['DETAILS', t('courseEditor.tabDetail')], ['CURRICULUM', t('courseEditor.tabCurriculum')], ['EXAM', t('courseEditor.tabExam')], ['PROMO', t('courseEditor.tabPromo')], ['PUBLISH', t('courseEditor.tabPublish')]] as [Tab, string][]).filter(([id]) => !(isEbook && id === 'EXAM'));
   const st = course ? STATUS_LABEL[course.status] ?? { label: course.status, cls: 'bg-gray-100 text-gray-700' } : null;
 
   return (
@@ -138,8 +140,8 @@ const CourseEditor: React.FC<Props> = ({ courseId, onBack, onCreated }) => {
             </div>
           )}
 
-          {courseId && course && tab === 'CURRICULUM' && <ModulesTab courseId={courseId} editable={editable} modules={course.modules} onChanged={() => void load()} />}
-          {courseId && course && tab === 'EXAM' && <ExamTab courseId={courseId} editable={editable} onChanged={() => void load()} />}
+          {courseId && course && tab === 'CURRICULUM' && <ModulesTab courseId={courseId} editable={editable} modules={course.modules} ebook={isEbook} onChanged={() => void load()} />}
+          {courseId && course && tab === 'EXAM' && !isEbook && <ExamTab courseId={courseId} editable={editable} onChanged={() => void load()} />}
           {courseId && tab === 'PROMO' && <PromoTab courseId={courseId} />}
           {courseId && course && tab === 'PUBLISH' && <PublishTab course={course} editable={editable} onChanged={() => void load()} />}
           {courseId && !course && error && <p className="text-sm text-red-600">{error}</p>}

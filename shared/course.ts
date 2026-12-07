@@ -1,6 +1,10 @@
 // Aturan kursus, modul, dan ujian. Dipakai server (penegakan) dan klien (pesan di formulir).
 
-export const COURSE_TYPES = ["MANDIRI", "WORKSHOP", "CERTIFICATION"] as const;
+export const COURSE_TYPES = ["MANDIRI", "WORKSHOP", "CERTIFICATION", "EBOOK"] as const;
+/** E-Book: hanya dibaca di Ruang Belajar (reader PDF), tanpa ujian dan tanpa sertifikat. */
+export const isEbook = (courseType: string | null | undefined): boolean => courseType === "EBOOK";
+/** Jenis modul yang boleh dipakai sebuah tipe kursus: E-Book hanya PDF. */
+export const moduleTypeAllowed = (courseType: string, moduleType: string): boolean => !isEbook(courseType) || moduleType === "PDF";
 export const MODULE_TYPES = ["VIDEO", "PDF", "TEXT"] as const;
 export type ModuleType = (typeof MODULE_TYPES)[number];
 
@@ -123,6 +127,8 @@ export const validateQuestionInput = (raw: Record<string, unknown>): Result<Ques
 };
 
 export interface ReadinessInput {
+  /** Tipe kursus; kosong = aturan umum. */
+  courseType?: string;
   title: string;
   description: string;
   modules: { type: string; hasContent: boolean }[];
@@ -139,7 +145,11 @@ export const courseReadinessProblems = (c: ReadinessInput): string[] => {
   if (c.modules.length === 0) problems.push("Tambahkan minimal satu modul.");
   const empty = c.modules.filter((m) => !m.hasContent).length;
   if (empty > 0) problems.push(`${empty} modul belum memiliki isi (unggah berkas atau isi teks).`);
-  if (c.examEnabled && c.questionCount < EXAM_MIN_QUESTIONS) problems.push(`Ujian aktif membutuhkan minimal ${EXAM_MIN_QUESTIONS} soal.`);
+  if (isEbook(c.courseType)) {
+    if (c.modules.some((m) => m.type !== "PDF")) problems.push("E-Book hanya boleh berisi modul PDF.");
+    if (c.examEnabled) problems.push("E-Book tidak memakai ujian. Matikan ujian terlebih dahulu.");
+  }
+  if (c.examEnabled && !isEbook(c.courseType) && c.questionCount < EXAM_MIN_QUESTIONS) problems.push(`Ujian aktif membutuhkan minimal ${EXAM_MIN_QUESTIONS} soal.`);
   if (!c.licenseAccepted) problems.push("Setujui perjanjian lisensi konten.");
   return problems;
 };

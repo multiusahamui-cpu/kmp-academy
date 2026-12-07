@@ -10,13 +10,15 @@ interface Props {
   editable: boolean;
   modules: ModuleDto[];
   onChanged: () => void;
+  /** E-Book: hanya modul PDF (dibaca di reader). */
+  ebook?: boolean;
 }
 
 const ACCEPT: Record<ModuleKind, string> = { VIDEO: 'video/mp4,video/webm', PDF: 'application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,.ppt,.pptx', TEXT: '' };
 
-const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged }) => {
+const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, ebook = false }) => {
   const t = useT();
-  const [type, setType] = useState<ModuleKind>('VIDEO');
+  const [type, setType] = useState<ModuleKind>(ebook ? 'PDF' : 'VIDEO');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [text, setText] = useState('');
@@ -103,9 +105,9 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged })
           <div className="grid gap-3 md:grid-cols-3">
             <label className="text-xs text-gray-500">{t('courseEditor.modKindLabel')}
               <select className={inputClass} value={type} onChange={(e) => { setType(e.target.value as ModuleKind); setFile(null); }}>
-                <option value="VIDEO">{t('courseEditor.modKindVideo')}</option>
+                {!ebook && <option value="VIDEO">{t('courseEditor.modKindVideo')}</option>}
                 <option value="PDF">{t('courseEditor.modKindPdf')}</option>
-                <option value="TEXT">{t('courseEditor.modKindText')}</option>
+                {!ebook && <option value="TEXT">{t('courseEditor.modKindText')}</option>}
               </select>
             </label>
             <label className="text-xs text-gray-500 md:col-span-2">{t('courseEditor.modTitleLabel')}
