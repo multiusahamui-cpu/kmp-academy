@@ -128,7 +128,31 @@ export const escrowSummary = async (tx: Tx) => {
   };
 };
 
-/** Catat setoran escrow ke dompet NODE POOL (dilakukan Lembaga di luar sistem, dicatat Superadmin). */
+/**
+ * Rincian escrow yang terkumpul sejak setoran terakhir (per jenis konten), untuk mengisi otomatis formulir setoran:
+ * Admin cukup memeriksa, mentransfer, lalu mengisi nomor referensi transfernya.
+ */
+export const escrowPending = async (tx: Tx) => {
+  const [last] = rowsOf(await tx.execute(sql`select max(created_at) as at from academy_node.escrow_ledger where kind = 'DEPOSIT'`));
+  const since: Date | null = last?.at ? new Date(last.at) : null;
+  const rows = rowsOf(await tx.execute(sql`
+    select coalesce(c.type::text, 'LAINNYA') as type, count(*)::int as n, coalesce(sum(l.amount), 0)::bigint as amount,
+           min(l.created_at) as first_at, max(l.created_at) as last_at
+    from academy_node.escrow_ledger l
+    left join academy.enrollments e on e.id = l.enrollment_id
+    left join academy.courses c on c.id = e.course_id
+    where l.kind = 'ACCRUE' and (${since}::timestamp is null or l.created_at > ${since}::timestamp)
+    group by 1 order by 1`));
+  const byType = rows.map((r) => ({ type: String(r.type), count: Number(r.n), amount: Number(r.amount) }));
+  const firstAt = rows.reduce<Date | null>((m, r) => (r.first_at && (!m || new Date(r.first_at) < m) ? new Date(r.first_at) : m), null);
+  const lastAt = rows.reduce<Date | null>((m, r) => (r.last_at && (!m || new Date(r.last_at) > m) ? new Date(r.last_at) : m), null);
+  return {
+    sinceLastDeposit: since, firstAt, lastAt, asOf: new Date(),
+    count: byType.reduce((t, r) => t + r.count, 0), amount: byType.reduce((t, r) => t + r.amount, 0), byType,
+  };
+};
+
+/** Catat setoran escrow ke dompet NODE POOL (transfer dilakukan Lembaga di luar sistem, dicatat Admin Sistem/Superadmin). */
 export const recordEscrowDeposit = async (tx: Tx, input: { amount: number; reference: string; note: string | null; by: string }) => {
   const [row] = await tx.insert(nodeEscrowLedger).values({
     kind: "DEPOSIT", amount: input.amount, reference: input.reference.slice(0, 100), note: input.note,

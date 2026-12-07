@@ -1,11 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Ticket, Wallet, TrendingUp, Search } from 'lucide-react';
+import { Download, Ticket, Wallet, TrendingUp, Search, Landmark } from 'lucide-react';
 import { courseApi } from '../../services/api';
 import { reportsApi, type SaleRow } from '../../services/reports';
 import { useI18n } from '../../i18n';
+import { useProfile } from '../../services/profile';
+import NodePoolEscrowPanel from '../../components/NodePoolEscrowPanel';
 import { Card, Empty, StateBox, Tile, dateId, dateTimeId, num, rupiah, useAsync } from '../../components/ReportBits';
 
-type Tab = 'SALES' | 'SETTLEMENTS' | 'VOUCHERS';
+type Tab = 'SALES' | 'NODEPOOL' | 'SETTLEMENTS' | 'VOUCHERS';
+
+/** Bagian hasil satu transaksi; null = tidak dibagi (mis. transaksi lama sebelum pencatatan bagi hasil). */
+const share = (v: number | null) => (v == null || Number(v) === 0 ? '-' : rupiah(Number(v)));
+
+const NodePoolTab: React.FC = () => {
+  const { profile } = useProfile();
+  const { data, loading, error, reload } = useAsync(() => reportsApi.nodeEscrow());
+  const canDeposit = profile?.role === 'ADMIN_SYSTEM' || profile?.role === 'SUPERADMIN';
+  return (
+    <StateBox loading={loading} error={error} onRetry={reload}>
+      {data && <NodePoolEscrowPanel escrow={data} onDeposit={canDeposit ? (d) => reportsApi.nodeEscrowDeposit(d) : undefined} onSaved={reload} />}
+    </StateBox>
+  );
+};
 
 
 const SalesTab: React.FC = () => {
@@ -50,7 +66,7 @@ const SalesTab: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left text-gray-500 dark:text-slate-400">
                   <thead className="text-xs text-gray-700 dark:text-slate-300 uppercase bg-gray-50 dark:bg-slate-800">
-                    <tr><th className="px-4 py-3">{t('adm5.fdThTime')}</th><th className="px-4 py-3">{t('adm5.fdThBuyer')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPrice')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPaid')}</th><th className="px-4 py-3">{t('adm5.fdThChan')}</th></tr>
+                    <tr><th className="px-4 py-3">{t('adm5.fdThTime')}</th><th className="px-4 py-3">{t('adm5.fdThBuyer')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPrice')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPaid')}</th><th className="px-4 py-3">{t('adm5.fdThChan')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThCreator')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThMentor')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPlatform')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThEscrow')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPoints')}</th></tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                     {data.rows.map((r: SaleRow) => (
@@ -62,6 +78,11 @@ const SalesTab: React.FC = () => {
                         <td className="px-4 py-3 text-right font-mono">{r.discount_percent ? `${r.discount_percent}%` : '-'}</td>
                         <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">{rupiah(r.amount_paid ?? 0)}</td>
                         <td className="px-4 py-3">{r.channel === 'DOMPET' || r.channel === 'GRATIS' ? t(`adm5.fd${r.channel}`) : r.channel}</td>
+                        <td className="px-4 py-3 text-right font-mono">{share(r.creator_share)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{share(r.mentor_share)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{share(r.platform_share)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">{share(r.escrow_share)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{r.points ? num(Number(r.points)) : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -246,7 +267,7 @@ const FinanceDashboard: React.FC = () => {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('SALES');
   const summary = useAsync(() => reportsApi.financeSummary());
-  const tabs: Tab[] = ['SALES', 'SETTLEMENTS', 'VOUCHERS'];
+  const tabs: Tab[] = ['SALES', 'NODEPOOL', 'SETTLEMENTS', 'VOUCHERS'];
 
   return (
     <div className="space-y-6">
@@ -261,6 +282,7 @@ const FinanceDashboard: React.FC = () => {
             <Tile title={t('adm5.fdPlat')} value={rupiah(summary.data.platformShareTotal)} hint={t('adm5.fdPlatHint', { m: rupiah(summary.data.platformShareThisMonth), c: summary.data.creatorSharePercent, p: 100 - summary.data.creatorSharePercent })} />
             <Tile title={t('adm5.fdCrt')} value={rupiah(summary.data.creatorShareTotal)} hint={t('adm5.fdCrtHint')} />
             <Tile title={t('adm5.fdMnt')} value={rupiah(summary.data.mentorShareTotal)} hint={t('adm5.fdMntHint')} />
+            <Tile title={t('adm5.fdEscrow')} value={rupiah(summary.data.escrowShareTotal)} hint={t('adm5.fdEscrowHint', { d: rupiah(summary.data.escrowDeposited), u: rupiah(summary.data.escrowUndeposited) })} icon={<Landmark size={18} />} />
             <Tile title={t('adm5.fdRev')} value={rupiah(summary.data.revenueTotal)} hint={t('adm5.fdRevHint', { n: num(summary.data.salesCount) })} icon={<TrendingUp size={18} />} />
             <Tile title={t('adm5.fdRevM')} value={rupiah(summary.data.revenueThisMonth)} />
             <Tile title={t('adm5.fdDisc')} value={rupiah(summary.data.discountTotal)} hint={t('adm5.fdFree', { n: num(summary.data.freeEnrollments) })} />
@@ -276,6 +298,7 @@ const FinanceDashboard: React.FC = () => {
           ))}
         </div>
         {tab === 'SALES' && <SalesTab />}
+        {tab === 'NODEPOOL' && <NodePoolTab />}
         {tab === 'SETTLEMENTS' && <SettlementsTab />}
         {tab === 'VOUCHERS' && <VouchersTab />}
       </Card>

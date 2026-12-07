@@ -79,8 +79,11 @@ export const getFinanceSummary = async (_req: any, res: any) => {
       coalesce(sum(e.creator_share), 0)::bigint as creator_share_total,
       coalesce(sum(e.platform_share), 0)::bigint as platform_share_total,
       coalesce(sum(e.mentor_share), 0)::bigint as mentor_share_total,
-      coalesce(sum(e.platform_share) filter (where ${ENR_AT} >= ${MONTH_START}), 0)::bigint as platform_share_month
+      coalesce(sum(e.platform_share) filter (where ${ENR_AT} >= ${MONTH_START}), 0)::bigint as platform_share_month,
+      coalesce(sum(e.escrow_share), 0)::bigint as escrow_share_total,
+      coalesce(sum(e.escrow_share) filter (where ${ENR_AT} >= ${MONTH_START}), 0)::bigint as escrow_share_month
       from academy.enrollments e`);
+    const [d] = await run<any>(sql`select coalesce(sum(amount) filter (where kind = 'DEPOSIT'), 0)::bigint as deposited from academy_node.escrow_ledger`);
     const [p] = await run<any>(sql`select
       coalesce(sum(amount) filter (where kind = 'TOPUP' and status = 'PAID'), 0)::bigint as topup_total,
       coalesce(sum(amount) filter (where status = 'VERIFYING'), 0)::bigint as verifying_amount,
@@ -91,6 +94,9 @@ export const getFinanceSummary = async (_req: any, res: any) => {
       freeEnrollments: num(s?.free_count), salesCount: num(s?.sales_count),
       creatorShareTotal: num(s?.creator_share_total), platformShareTotal: num(s?.platform_share_total), mentorShareTotal: num(s?.mentor_share_total), platformShareThisMonth: num(s?.platform_share_month),
       creatorSharePercent: await getConfigInt("creator_share_percent"),
+      // Escrow NODE POOL: disisihkan dari tiap pembelian, lalu disetor manual oleh Lembaga ke dompet NODE POOL.
+      escrowShareTotal: num(s?.escrow_share_total), escrowShareThisMonth: num(s?.escrow_share_month),
+      escrowDeposited: num(d?.deposited), escrowUndeposited: num(s?.escrow_share_total) - num(d?.deposited),
       topupTotal: num(p?.topup_total), verifyingAmount: num(p?.verifying_amount), verifyingCount: num(p?.verifying_count),
     }, "Ringkasan keuangan");
   } catch (error) {
@@ -101,7 +107,9 @@ export const getFinanceSummary = async (_req: any, res: any) => {
 const salesQuery = (q: string, limit: number, offset: number) => {
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const where = q ? sql`where (u.name ilike ${like} or c.title ilike ${like})` : sql``;
-  return sql`select e.id, e.enrolled_at as at, u.name as buyer, c.title as course, e.base_price, e.discount_percent, e.amount_paid,
+  return sql`select e.id, e.enrolled_at as at, u.name as buyer, c.title as course, c.type::text as course_type, e.base_price, e.discount_percent, e.amount_paid,
+      e.creator_share, e.mentor_share, e.platform_share, e.escrow_share,
+      (select coalesce(sum(r.points_delta), 0)::int from academy_node.reward_ledger r where r.source_id = e.id and r.points_delta > 0) as points,
       coalesce(po.method, case when coalesce(e.amount_paid, 0) = 0 then 'GRATIS' else 'DOMPET' end) as channel
     from academy.enrollments e
     join academy.users u on u.id = e.user_id
@@ -133,11 +141,17 @@ export const csvCell = (v: unknown): string => {
 export const exportFinanceSales = async (_req: any, res: any) => {
   try {
     const rows = await run<any>(salesQuery("", 50_000, 0));
-    const head = ["Tanggal", "Pembeli", "Kursus", "Harga dasar", "Diskon (%)", "Dibayar", "Kanal"];
+    const head = ["Tanggal", "Pembeli", "Kursus", "Jenis", "Harga dasar", "Diskon (%)", "Dibayar", "Kanal",
+      "Bagian Creator/pemilik", "Bagian Mentor", "Bagian Lembaga", "Escrow NODE POOL", "Poin reward"];
     const lines = [head.map(csvCell).join(",")];
+    const total = { paid: 0, creator: 0, mentor: 0, platform: 0, escrow: 0, points: 0 };
     for (const r of rows) {
-      lines.push([r.at ? new Date(r.at).toISOString() : "", r.buyer, r.course, r.base_price, r.discount_percent, r.amount_paid, r.channel].map(csvCell).join(","));
+      lines.push([r.at ? new Date(r.at).toISOString() : "", r.buyer, r.course, r.course_type, r.base_price, r.discount_percent, r.amount_paid, r.channel,
+        r.creator_share, r.mentor_share, r.platform_share, r.escrow_share, r.points].map(csvCell).join(","));
+      total.paid += num(r.amount_paid); total.creator += num(r.creator_share); total.mentor += num(r.mentor_share);
+      total.platform += num(r.platform_share); total.escrow += num(r.escrow_share); total.points += num(r.points);
     }
+    lines.push(["TOTAL", `${rows.length} transaksi`, "", "", "", "", total.paid, "", total.creator, total.mentor, total.platform, total.escrow, total.points].map(csvCell).join(","));
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="penjualan-kursus.csv"');
     res.status(200).send("﻿" + lines.join("\r\n"));
