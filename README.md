@@ -164,19 +164,28 @@ Jangan pernah meng-commit `.env`.
 
 ### Program Node
 
+- **Node dari poin E-Book.** Node tidak dibeli. Produk Academy terbagi tiga: Kursus Mandiri, Workshop (didampingi Mentor), dan E-Book (hanya dibaca di Ruang Belajar, tanpa ujian dan sertifikat).
+  - Setiap E-Book yang **dibayar** memberi poin reward 50% dari uang yang dibayar, dengan Rp1.000 = 1 poin. Contoh: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar (gratis, promo 100%, akses dari admin) memberi 0 poin. Penulis yang membeli E-Book-nya sendiri tidak mendapat poin.
+  - 50 poin ditukar menjadi 1 **Node Cadangan**. Di menu **Atur Node**, anggota memasang Node Cadangan ke jaringan lewat **Join Node**, dan node itu menjadi node aktif.
+  - Join pertama menetapkan sponsor dari kode referral. Bila kode kosong, sponsornya root.
+  - Bonus dihitung sama seperti sebelumnya, dengan nilai dasar Rp50.000 per node.
+  - Join Node khusus anggota tertaut digitalcoop.id (SSO).
+- **Escrow E-Book.** 65% dari uang yang dibayar untuk E-Book dicatat sebagai escrow NODE POOL. Sisanya dibagi Creator (persentase Creator) dan Lembaga.
+  - Lembaga menyetor escrow ke dompet NODE POOL secara manual, lalu Superadmin mencatat setorannya di *Analisa Jaringan* (kartu Escrow E-Book).
+  - Semua persentase diatur di *Konfigurasi Sistem → Bagi Hasil*.
 - **Matriks biner.** Root adalah Superadmin, ditetapkan sekali dari menu *Matriks Binary Node* dan permanen. Anggota baru ditempatkan otomatis ke kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
-- **Sponsor.** Diambil dari perujuk anggota saat mendaftar di digitalcoop.id. Bila tidak ada, kode referral Program Node wajib diisi pada pembelian pertama.
+- **Sponsor.** Diambil dari perujuk anggota saat mendaftar di digitalcoop.id. Bila tidak ada, kode referral diisi pada Join Node pertama. Bila dikosongkan, sponsornya root.
 - **Bonus.**
   - Sponsor 20% dan Pangkat 1% hingga 10 pangkat, keduanya dikreditkan seketika. Bonus Pangkat hanya untuk sponsor yang punya node aktif.
   - Pairing ditutup harian (WIB), dengan sisa kaki kuat dibawa ke hari berikutnya.
   - Akun BANNED tidak menerima bonus; akun SUSPENDED tetap menerima.
-- **Dana.** Pembelian node dibayar ke dompet **NODE POOL** di digitalcoop.id, dan pencairan bonus dibayar dari dompet itu.
+- **Dana.** Pencairan bonus dibayar dari dompet **NODE POOL** di digitalcoop.id, yang diisi dari setoran escrow E-Book. Pembelian node lewat Simpanan Sukarela sudah ditutup; riwayatnya tetap tampil sebagai arsip.
 - **Pengaturan Superadmin** ada di *Aturan Program Node*:
   - **Cara pencairan bonus**, berlaku untuk semua anggota:
-    - **Otomatis (EOD):** seluruh saldo bonus diposting ke dompet anggota setelah pergantian hari. Pembelian node ditutup setiap hari pukul 00.00–01.00 WIB, supaya yang diposting hanya penghasilan sampai hari kemarin.
-    - **Manual:** anggota mencairkan sendiri nominal berapa pun hingga sebesar saldonya, dan pembelian terbuka 24 jam.
+    - **Otomatis (EOD):** seluruh saldo bonus diposting ke dompet anggota setelah pergantian hari. Join Node ditutup setiap hari pukul 00.00–01.00 WIB, supaya yang diposting hanya penghasilan sampai hari kemarin.
+    - **Manual:** anggota mencairkan sendiri nominal berapa pun hingga sebesar saldonya, dan Join Node terbuka 24 jam.
   - **Perhitungan Bonus Pairing:** interval 1–240 menit, bawaan 30. Bila cara pencairannya Otomatis, pertahankan paling lama 60 menit.
-- **Nomor referensi.** Transaksi dompet memakai standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` untuk pembayaran kursus, `NOD` untuk pembelian node dan pencairan bonus.
+- **Nomor referensi.** Transaksi dompet memakai standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` untuk pembayaran kursus, `NOD` untuk pencairan bonus (dan pembelian node lama).
 
 ### Job latar belakang
 

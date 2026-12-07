@@ -4,6 +4,7 @@ import { listSystemConfig, updateSystemConfig, getSystemConfigHistory } from "..
 import * as appointments from "../controllers/appointmentController";
 import * as nodeRule from "../controllers/nodeRuleController";
 import * as nodeTree from "../controllers/nodeTreeController";
+import * as nodeEscrow from "../controllers/nodeEscrowController";
 
 const router = Router();
 
@@ -27,6 +28,10 @@ router.put("/node-pairing-interval", nodeRule.updatePairingIntervalSetting);
 // Matriks binary Program Node: root ditetapkan sekali dan permanen
 router.get("/node-tree", nodeTree.getNodeTreeOverview);
 router.post("/node-tree/root", nodeTree.setNodeTreeRoot);
+
+// Escrow E-Book untuk NODE POOL: dicatat per pembelian, disetor manual oleh Lembaga
+router.get("/node-escrow", nodeEscrow.getNodeEscrow);
+router.post("/node-escrow/deposits", nodeEscrow.createNodeEscrowDeposit);
 
 // Pengangkatan Direktur / Admin Sistem
 router.get("/staff", appointments.listStaff);

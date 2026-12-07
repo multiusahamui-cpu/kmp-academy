@@ -111,3 +111,53 @@ export const settlePairingDay = (input: {
     carryRight: rightTotal - pairing.availablePoints,
   };
 };
+
+// ---------------------------------------------------------------------------
+// Poin Reward E-Book → Node Cadangan → Join Node
+// Node tidak lagi dibeli: diperoleh dari poin pembelian E-Book.
+// ---------------------------------------------------------------------------
+
+export const NODE_REWARD_DEFAULTS = {
+  /** Persen dari uang yang dibayar yang menjadi nilai poin (Rp1.000 = 1 poin). */
+  pointPercent: 50,
+  /** Persen dari uang yang dibayar yang disisihkan ke escrow NODE POOL untuk bonus. */
+  escrowPercent: 65,
+  /** Poin yang ditukar untuk 1 node. */
+  pointsPerNode: 50,
+} as const;
+
+/** Rupiah per 1 poin. */
+export const RUPIAH_PER_POINT = 1_000;
+
+const wholeRupiah = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+const clampPercent = (p: number): number => (Number.isFinite(p) ? Math.min(100, Math.max(0, Math.round(p))) : 0);
+
+/**
+ * Poin reward dari satu pembelian E-Book, dihitung dari uang yang BENAR-BENAR dibayar (sesudah promo).
+ * Tidak membayar (gratis, promo 100%, akses dari admin) → 0 poin.
+ * Contoh 50%: Rp200.000 → 100 poin, Rp240.000 → 120 poin, Rp1.000.000 → 500 poin.
+ */
+export const ebookRewardPoints = (amountPaid: number, pointPercent: number = NODE_REWARD_DEFAULTS.pointPercent): number =>
+  Math.floor((wholeRupiah(amountPaid) * clampPercent(pointPercent)) / 100 / RUPIAH_PER_POINT);
+
+/** Dana escrow (NODE POOL) dari satu pembelian E-Book, dari uang yang benar-benar dibayar. */
+export const ebookEscrowAmount = (amountPaid: number, escrowPercent: number = NODE_REWARD_DEFAULTS.escrowPercent): number =>
+  Math.floor((wholeRupiah(amountPaid) * clampPercent(escrowPercent)) / 100);
+
+/** Validasi penukaran poin → node cadangan. */
+export const redeemQuote = (nodes: number, pointBalance: number, pointsPerNode: number = NODE_REWARD_DEFAULTS.pointsPerNode):
+  { ok: true; nodes: number; points: number } | { ok: false; message: string } => {
+  if (!Number.isInteger(nodes) || nodes < 1 || nodes > 100_000) return { ok: false, message: "Jumlah node harus 1 sampai 100.000." };
+  if (!Number.isInteger(pointsPerNode) || pointsPerNode < 1) return { ok: false, message: "Aturan poin per node tidak valid." };
+  const points = nodes * pointsPerNode;
+  if (points > pointBalance) return { ok: false, message: `Poin tidak cukup. Butuh ${points} poin, saldo ${Math.max(0, pointBalance)} poin.` };
+  return { ok: true, nodes, points };
+};
+
+/** Validasi Join Node: node cadangan → node aktif di jaringan. */
+export const joinQuote = (nodes: number, reserveBalance: number):
+  { ok: true; nodes: number } | { ok: false; message: string } => {
+  if (!Number.isInteger(nodes) || nodes < 1 || nodes > 100_000) return { ok: false, message: "Jumlah node harus 1 sampai 100.000." };
+  if (nodes > reserveBalance) return { ok: false, message: `Node Cadangan tidak cukup. Tersedia ${Math.max(0, reserveBalance)} node.` };
+  return { ok: true, nodes };
+};

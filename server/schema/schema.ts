@@ -29,7 +29,8 @@ export const userStatusEnum = academySchema.enum("user_status", [
 export const courseTypeEnum = academySchema.enum("course_type", [
   "MANDIRI",
   "WORKSHOP",
-  "CERTIFICATION"
+  "CERTIFICATION",
+  "EBOOK" // hanya dibaca (reader PDF), tanpa ujian/sertifikat; pembelian memberi poin reward Program Node
 ]);
 
 export const courseStatusEnum = academySchema.enum("course_status", [
@@ -157,6 +158,8 @@ export const enrollments = academySchema.table("enrollments", {
   creatorSharePercent: integer("creator_share_percent"),
   creatorShare: integer("creator_share"),
   platformShare: integer("platform_share"),
+  // Khusus E-Book: bagian escrow NODE POOL (dana bonus Program Node), diambil sebelum bagian Creator/Lembaga.
+  escrowShare: integer("escrow_share"),
   // Khusus workshop: Mentor pengampu dan bagiannya (creator_share = bagian pemilik materi).
   mentorId: uuid("mentor_id").references(() => users.id, { onDelete: "set null" }),
   mentorSharePercent: integer("mentor_share_percent"),
@@ -895,7 +898,9 @@ export const nodeTopupOrders = nodeProgramSchema.table("topup_orders", {
 export const nodeLots = nodeProgramSchema.table("node_lots", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").references(() => users.id).notNull(),
-  topupOrderId: uuid("topup_order_id").references(() => nodeTopupOrders.id).notNull().unique(),
+  // Asal lot: TOPUP (pembelian node lama, wajib topup_order_id) atau JOIN (Join Node dari Node Cadangan).
+  source: varchar("source", { length: 8 }).notNull().default("TOPUP"),
+  topupOrderId: uuid("topup_order_id").references(() => nodeTopupOrders.id).unique(),
   ruleVersionId: uuid("rule_version_id").references(() => nodeRuleVersions.id).notNull(),
   issuedNodes: integer("issued_nodes").notNull(),
   activeNodes: integer("active_nodes").notNull(),
@@ -907,6 +912,53 @@ export const nodeLots = nodeProgramSchema.table("node_lots", {
 }, (t) => [
   index("node_lots_user_status_idx").on(t.userId, t.status),
   check("node_lots_counts_ck", sql`${t.issuedNodes} > 0 and ${t.activeNodes} >= 0 and ${t.activeNodes} <= ${t.issuedNodes}`),
+  check("node_lots_source_ck", sql`(${t.source} = 'TOPUP' and ${t.topupOrderId} is not null) or (${t.source} = 'JOIN' and ${t.topupOrderId} is null)`),
+]);
+
+/**
+ * Buku poin reward E-Book dan Node Cadangan per anggota. Saldo selalu dihitung dari jumlah delta (bisa diaudit):
+ * - EBOOK  : poin masuk dari pembelian E-Book (points_delta > 0).
+ * - REDEEM : tukar poin menjadi Node Cadangan (points_delta < 0, nodes_delta > 0).
+ * - JOIN   : Node Cadangan dipasang di jaringan (nodes_delta < 0), source_id = node_lots.id.
+ */
+export const nodeRewardLedger = nodeProgramSchema.table("reward_ledger", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  kind: varchar("kind", { length: 8 }).notNull(),
+  pointsDelta: integer("points_delta").notNull().default(0),
+  nodesDelta: integer("nodes_delta").notNull().default(0),
+  sourceId: uuid("source_id"),
+  idempotencyKey: varchar("idempotency_key", { length: 150 }).notNull().unique(),
+  note: text("note"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("node_reward_user_created_idx").on(t.userId, t.createdAt),
+  check("node_reward_kind_ck", sql`(${t.kind} = 'EBOOK' and ${t.pointsDelta} > 0 and ${t.nodesDelta} = 0)
+    or (${t.kind} = 'REDEEM' and ${t.pointsDelta} < 0 and ${t.nodesDelta} > 0)
+    or (${t.kind} = 'JOIN' and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)`),
+]);
+
+/**
+ * Escrow NODE POOL dari penjualan E-Book.
+ * - ACCRUE  : escrow terutang dari satu pembelian E-Book (enrollment_id).
+ * - DEPOSIT : setoran Lembaga ke dompet NODE POOL di digitalcoop.id, dicatat admin.
+ * Escrow belum disetor = jumlah ACCRUE − jumlah DEPOSIT.
+ */
+export const nodeEscrowLedger = nodeProgramSchema.table("escrow_ledger", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: varchar("kind", { length: 8 }).notNull(),
+  amount: bigint("amount", { mode: "number" }).notNull(),
+  enrollmentId: uuid("enrollment_id").references(() => enrollments.id),
+  userId: uuid("user_id").references(() => users.id),
+  reference: varchar("reference", { length: 100 }),
+  note: text("note"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  idempotencyKey: varchar("idempotency_key", { length: 150 }).notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("node_escrow_kind_created_idx").on(t.kind, t.createdAt),
+  check("node_escrow_amount_ck", sql`${t.amount} > 0`),
+  check("node_escrow_kind_ck", sql`(${t.kind} = 'ACCRUE' and ${t.enrollmentId} is not null) or (${t.kind} = 'DEPOSIT' and ${t.enrollmentId} is null)`),
 ]);
 
 export const nodeBonusLedger = nodeProgramSchema.table("bonus_ledger", {

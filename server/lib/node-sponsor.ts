@@ -5,10 +5,10 @@ import { bridge } from "./digitalcoop-bridge";
 import { ensureNodeAccount } from "./node-bonus";
 
 /**
- * Sponsor Program Node, ditetapkan sekali pada pembelian node pertama.
+ * Sponsor Program Node, ditetapkan sekali pada Join Node pertama.
  * - Kolom kode referral terisi otomatis dengan kode perujuk saat anggota mendaftar di digitalcoop.id
  *   (lewat link referral), bila perujuk itu sudah aktif di Program Node.
- * - Anggota boleh mengubah kode itu sebelum membeli node pertama (kode digitalcoop.id, atau kode Program Node lama KMP...).
+ * - Anggota boleh mengubah kode itu sebelum Join Node pertama (kode digitalcoop.id, atau kode Program Node lama KMP...).
  * - Kode dikosongkan → sponsor jatuh ke root (node pertama matriks).
  * Sesudah anggota punya posisi di matriks, sponsor tidak berubah.
  */
@@ -72,7 +72,7 @@ export const findSponsorByCode = async (userId: string, rawCode: string): Promis
 /**
  * Menentukan sponsor.
  * - commit=false: status untuk layar pembelian (FIRST berisi saran kode dari digitalcoop.id).
- * - commit=true (saat beli): `referralCode` = isi kolom. String kosong → root.
+ * - commit=true (saat Join Node): `referralCode` = isi kolom. String kosong → root.
  *   `undefined` (klien lama tanpa kolom) → saran dari digitalcoop.id, bila tidak ada → root.
  */
 export const resolveSponsor = async (userId: string, referralCode: string | null | undefined, commit: boolean): Promise<SponsorState> => {

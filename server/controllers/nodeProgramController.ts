@@ -3,17 +3,14 @@ import { z } from "zod";
 import { db } from "../db";
 import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
-import { activateNodeOrder } from "../lib/node-topup";
+import { joinNodes, redeemPoints, rewardBalance, rewardHistory, escrowSummary } from "../lib/node-reward";
+import { getConfigInt } from "../lib/system-config";
 import { resolveSponsor, findSponsorByCode } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
-import { dailyPairingCapacity, nodeTier, topupQuote } from "@shared/node-program";
-import { referralLinkOf, bridge, BridgeError, saldoAnggota } from "../lib/digitalcoop-bridge";
+import { RUPIAH_PER_POINT, dailyPairingCapacity, joinQuote, nodeTier } from "@shared/node-program";
+import { referralLinkOf, bridge, saldoAnggota } from "../lib/digitalcoop-bridge";
 
-const quoteSchema = z.object({ nodeCount: z.number().int().min(1).max(100_000) });
-const buySchema = z.object({ nodeCount: z.number().int().min(1).max(100_000), pin: z.string().min(4).max(12), referralCode: z.string().trim().max(24).optional() });
-// Status bridge yang pasti gagal (uang tidak terpotong): tolak order. Selain ini: tak pasti, biarkan CONFIRMING.
-const DEFINITE_FAIL = new Set([400, 401, 403, 404, 409, 423, 503]);
 const claimSchema = z.object({ amount: z.number().int().positive().max(2_000_000_000) });
 
 const ledgerBalance = async (tx: any, userId: string): Promise<number> => {
@@ -95,64 +92,62 @@ export const listMyNodeTopups = async (req: any, res: any) => {
   }
 };
 
-export const previewNodeTopup = async (req: any, res: any) => {
+/** Pembelian node sudah ditutup: node kini diperoleh dari poin reward E-Book (lihat redeemReward dan joinNode). */
+export const createNodeTopup = async (_req: any, res: any) =>
+  res.status(410).json({ success: false, code: "NODE_PURCHASE_CLOSED", message: "Pembelian node sudah ditutup. Node kini diperoleh dari poin reward pembelian E-Book: tukar poin menjadi Node Cadangan lalu Join Node di menu Atur Node." });
+
+const redeemSchema = z.object({ nodes: z.number().int().min(1).max(100_000) });
+const joinSchema = z.object({ nodes: z.number().int().min(1).max(100_000), referralCode: z.string().trim().max(32).optional() });
+
+/** Poin reward E-Book, Node Cadangan, aturan penukaran, dan riwayatnya. */
+export const getMyReward = async (req: any, res: any) => {
   try {
-    const parsed = quoteSchema.safeParse(req.body);
-    if (!parsed.success) return errorResponse(res, "Jumlah node harus 1 sampai 100.000.", 400);
-    const { rule, active } = await currentRule();
-    if (!rule) return errorResponse(res, "Aturan Program Node belum tersedia.", 503);
-    successResponse(res, { ...topupQuote(parsed.data.nodeCount, rule.nodePrice), ruleVersion: rule.version, programStatus: active ? "ACTIVE" : "DRAFT" }, "Perhitungan top up node");
-  } catch (error) {
-    errorResponse(res, "Gagal menghitung top up node", 500, error);
-  }
+    const userId: string = req.user.id;
+    const [balance, history, pointsPerNode, pointPercent] = await Promise.all([
+      rewardBalance(db, userId), rewardHistory(db, userId), getConfigInt("node_points_per_node"), getConfigInt("ebook_point_percent"),
+    ]);
+    successResponse(res, { ...balance, pointsPerNode, pointPercent, rupiahPerPoint: RUPIAH_PER_POINT, history }, "Poin reward dan Node Cadangan");
+  } catch (error) { errorResponse(res, "Gagal memuat poin reward", 500, error); }
 };
 
-/** Beli node dibayar dari dompet Simpanan Sukarela digitalcoop.id (bridge). Node aktif saat pembayaran sukses. */
-export const createNodeTopup = async (req: any, res: any) => {
+/** Tukar poin reward menjadi Node Cadangan. */
+export const redeemReward = async (req: any, res: any) => {
   try {
-    const parsed = buySchema.safeParse(req.body);
-    if (!parsed.success) return errorResponse(res, "Jumlah node (1-100.000) dan PIN transaksi wajib diisi.", 400);
+    const parsed = redeemSchema.safeParse(req.body);
+    if (!parsed.success) return errorResponse(res, "Jumlah node harus 1 sampai 100.000.", 400);
+    const pointsPerNode = await getConfigInt("node_points_per_node");
+    const r = await db.transaction((tx) => redeemPoints(tx, req.user.id, parsed.data.nodes, pointsPerNode));
+    if (!r.ok) return errorResponse(res, r.message, 400);
+    successResponse(res, r, `${r.points} poin ditukar menjadi ${r.nodes} Node Cadangan.`, 201);
+  } catch (error) { errorResponse(res, "Gagal menukar poin", 500, error); }
+};
+
+/**
+ * Join Node: pasang Node Cadangan ke jaringan. Join pertama menetapkan sponsor dari kode referral
+ * (kosong → root) dan menempatkan anggota otomatis di kaki sponsor. Khusus anggota tertaut digitalcoop.id,
+ * karena bonus dicairkan ke dompet digitalcoop.id.
+ */
+export const joinNode = async (req: any, res: any) => {
+  try {
+    const parsed = joinSchema.safeParse(req.body);
+    if (!parsed.success) return errorResponse(res, "Jumlah node harus 1 sampai 100.000.", 400);
     const eodBlock = await eodPurchaseBlock();
     if (eodBlock) return errorResponse(res, eodBlock, 423);
     const { rule, active } = await currentRule();
     if (!rule || !active) return errorResponse(res, "Program Node belum aktif. Hubungi admin.", 503);
-    const quote = topupQuote(parsed.data.nodeCount, rule.nodePrice);
+    const [u] = await db.select({ dcId: users.digitalcoopUserId }).from(users).where(eq(users.id, req.user.id)).limit(1);
+    if (!u?.dcId) return errorResponse(res, "Join Node khusus anggota yang tertaut ke digitalcoop.id (SSO), karena bonus dicairkan ke dompet digitalcoop.id.", 400);
 
-    const [u] = await db.select({ dcId: users.digitalcoopUserId, name: users.name }).from(users).where(eq(users.id, req.user.id)).limit(1);
-    if (!u?.dcId) return errorResponse(res, "Pembelian node memakai dompet Simpanan Sukarela digitalcoop.id. Fitur ini untuk anggota tertaut (SSO).", 400);
-
-    // Sponsor (pembelian pertama): kode dari kolom (terisi otomatis dari link referral digitalcoop.id, boleh diubah);
-    // kosong → sponsor jatuh ke root.
+    // Cek saldo dulu agar sponsor tidak ditetapkan untuk permintaan yang pasti ditolak (dicek ulang di transaksi).
+    const pre = joinQuote(parsed.data.nodes, (await rewardBalance(db, req.user.id)).reserveNodes);
+    if (!pre.ok) return errorResponse(res, pre.message, 400);
     const sponsor = await resolveSponsor(req.user.id, parsed.data.referralCode, true);
     if (sponsor.status === "INVALID") return res.status(400).json({ success: false, code: "REFERRAL_INVALID", message: sponsor.message });
 
-    // Order sebagai jangkar idempotensi; id-nya dipakai sebagai idempotencyKey bridge.
-    const [order] = await db.insert(nodeTopupOrders).values({
-      userId: req.user.id, ruleVersionId: rule.id, nodeCount: quote.nodeCount, nodePrice: quote.nodePrice,
-      amount: quote.total, status: "CONFIRMING",
-    }).returning({ id: nodeTopupOrders.id });
-
-    try {
-      const r = await bridge.debit({
-        digitalcoopUserId: u.dcId, amount: quote.total, pin: parsed.data.pin,
-        idempotencyKey: order.id, description: `Beli ${quote.nodeCount} node KMP-ADNG Academy`, tujuan: "NODE_POOL",
-      });
-      // Debit pasti berhasil. Bila aktivasi di bawah ini gagal, pesanan tetap CONFIRMING dan job node-topup-reconcile
-      // mengaktifkannya kemudian (status debit SUCCESS di digitalcoop.id) — saldo tidak pernah terpotong tanpa node.
-      await db.transaction((tx) => activateNodeOrder(tx, order.id, String(r.txId ?? "")));
-      return successResponse(res, { nodes: quote.nodeCount, amount: quote.total }, `${quote.nodeCount} node aktif. Dompet Simpanan Sukarela dipotong Rp ${quote.total.toLocaleString("id-ID")}.`, 201);
-    } catch (err: any) {
-      if (err instanceof BridgeError && DEFINITE_FAIL.has(err.status)) {
-        await db.update(nodeTopupOrders).set({ status: "REJECTED", decisionNote: err.message.slice(0, 200) }).where(eq(nodeTopupOrders.id, order.id));
-        return errorResponse(res, err.message, err.status === 423 ? 423 : err.status === 409 ? 400 : err.status);
-      }
-      // Tak pasti: order tetap CONFIRMING; rekonsiliasi lewat status debit menyusul.
-      console.error(`[node-topup] debit tak pasti order=${order.id}: ${err?.message}`);
-      return res.status(202).json({ success: true, message: "Pembayaran sedang dikonfirmasi. Status node diperbarui otomatis bila berhasil." });
-    }
-  } catch (error) {
-    errorResponse(res, "Gagal membeli node", 500, error);
-  }
+    const r = await db.transaction((tx) => joinNodes(tx, req.user.id, parsed.data.nodes, rule.id));
+    if (!r.ok) return errorResponse(res, r.message, 400);
+    successResponse(res, r, `${r.nodes} node berhasil dipasang di jaringan.`, 201);
+  } catch (error) { errorResponse(res, "Gagal Join Node", 500, error); }
 };
 
 /** Saldo bonus node dan riwayat pencairannya ke dompet. */
@@ -203,7 +198,7 @@ export const claimBonusToWallet = async (req: any, res: any) => {
   }
 };
 
-/** Cek kode referral yang diketik di layar pembelian node pertama → nama pemiliknya. */
+/** Cek kode referral yang diketik saat Join Node pertama → nama pemiliknya. */
 export const checkReferralCode = async (req: any, res: any) => {
   try {
     const code = String(req.query.code ?? "").trim().slice(0, 32);
@@ -214,7 +209,7 @@ export const checkReferralCode = async (req: any, res: any) => {
   } catch (error) { errorResponse(res, "Gagal memeriksa kode referral", 500, error); }
 };
 
-/** Status sponsor untuk layar pembelian: pembelian pertama (kolom kode + saran) atau sponsor yang sudah tetap. */
+/** Status sponsor untuk layar Atur Node: Join Node pertama (kolom kode + saran) atau sponsor yang sudah tetap. */
 export const getMySponsor = async (req: any, res: any) => {
   try {
     const r = await resolveSponsor(req.user.id, null, false);
@@ -243,7 +238,7 @@ export const getMySponsor = async (req: any, res: any) => {
   } catch (error) { errorResponse(res, "Gagal memuat sponsor", 500, error); }
 };
 
-/** Pohon pairing dari posisi anggota (atau salah satu downline-nya) ke bawah. */
+/** Pohon pairing dari posisi anggota (atau salah satu anggota tim penjualannya) ke bawah. */
 export const getMyNetwork = async (req: any, res: any) => {
   try {
     // Superadmin memantau seluruh jaringan: titik awalnya root matriks, dan boleh menelusuri anggota mana pun.
@@ -266,7 +261,8 @@ export const getMyToday = async (req: any, res: any) => {
       const own = root ? await loadTodaySummary(root) : null;
       const network = await loadNetworkToday();
       try { network.poolBalance = (await bridge.nodePool()).saldo; } catch (e: any) { console.warn(`[node-pool] saldo tidak terbaca: ${e?.message}`); }
-      return successResponse(res, { ...(own ?? await loadTodaySummary(req.user.id)), network }, "Bonus hari berjalan (root)");
+      const escrow = await escrowSummary(db);
+      return successResponse(res, { ...(own ?? await loadTodaySummary(req.user.id)), network: { ...network, escrow } }, "Bonus hari berjalan (root)");
     }
     successResponse(res, await loadTodaySummary(req.user.id), "Bonus hari berjalan");
   } catch (error) { errorResponse(res, "Gagal memuat bonus hari ini", 500, error); }

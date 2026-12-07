@@ -154,15 +154,15 @@ const setSetting = (key: string, value: string, by: string | null) =>
     .onConflictDoUpdate({ target: nodeSettings.key, set: { value, updatedBy: by, updatedAt: new Date() } });
 
 /**
- * Mode Otomatis: pembelian node ditutup tegas setiap hari pukul 00.00–01.00 WIB (jendela posting EOD), supaya yang
- * diposting tepat penghasilan sampai hari kemarin. Mode Manual: pembelian terbuka 24 jam. Mengembalikan pesan, atau null.
+ * Mode Otomatis: Join Node (dan pembelian node lama) ditutup tegas setiap hari pukul 00.00–01.00 WIB (jendela posting EOD), supaya yang
+ * diposting tepat penghasilan sampai hari kemarin. Mode Manual: terbuka 24 jam. Mengembalikan pesan, atau null.
  */
 export const eodPurchaseBlock = async (): Promise<string | null> => {
   if ((await getPayoutMode()) !== "AUTO") return null;
   const rowsOf = (r: any): any[] => (Array.isArray(r) ? r : r?.rows ?? []);
   const [d] = rowsOf(await db.execute(sql`select extract(hour from (now() at time zone 'Asia/Jakarta'))::int as h`));
   if (Number(d?.h) !== 0) return null;
-  return "Pembelian node ditutup setiap hari pukul 00.00–01.00 WIB selama posting bonus EOD. Silakan beli kembali mulai pukul 01.00 WIB.";
+  return "Join Node ditutup setiap hari pukul 00.00–01.00 WIB selama posting bonus EOD. Silakan coba lagi mulai pukul 01.00 WIB.";
 };
 
 /** Interval (menit) job perhitungan Bonus Pairing, diatur Superadmin. Rentang 1-240, bawaan 30. */

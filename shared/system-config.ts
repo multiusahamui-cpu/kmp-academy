@@ -34,7 +34,7 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "keamanan", label: "Keamanan Sesi", description: "Masa berlaku login, auto-logout, dan aturan password." },
   { id: "pembelajaran", label: "Pembelajaran", description: "Nilai bawaan ujian dan batas unggah materi." },
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
-  { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
+  { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus dan Lembaga, serta escrow dan poin reward E-Book untuk Program Node. Berlaku untuk pendaftaran berikutnya." },
 ];
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
@@ -165,6 +165,24 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     label: "Workshop: bagian Mentor",
     description: "Persentase hasil penjualan workshop untuk Mentor pengampu. Sisanya (setelah bagian pemilik materi dan Mentor) untuk Lembaga. Bila jumlah dengan bagian pemilik melebihi 100, bagian Mentor dipangkas.",
     defaultValue: "25", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "ebook_escrow_percent", group: "bagihasil", type: "integer", isPublic: false,
+    label: "E-Book: dana escrow Program Node",
+    description: "Persentase dari uang yang dibayar pembeli E-Book yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi Creator (memakai 'Bagian Creator pemilik kursus') dan Lembaga. Dicatat per pembelian saat terjadi.",
+    defaultValue: "65", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "ebook_point_percent", group: "bagihasil", type: "integer", isPublic: false,
+    label: "E-Book: nilai poin reward",
+    description: "Persentase dari uang yang dibayar pembeli E-Book yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin.",
+    defaultValue: "50", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "node_points_per_node", group: "bagihasil", type: "integer", isPublic: false,
+    label: "Poin untuk 1 node",
+    description: "Jumlah poin reward E-Book yang ditukar menjadi 1 Node Cadangan.",
+    defaultValue: "50", min: 1, max: 100000, unit: "poin",
   },
 ];
 

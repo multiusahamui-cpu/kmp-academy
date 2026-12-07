@@ -153,31 +153,45 @@ Disalin lalu disesuaikan (bukan di-import lintas repo), dengan tes ikut dipindah
 
 ## 9. Program Node (per 30 Nov 2026)
 
-Program bonus berbasis pembelian node, skema DB `academy_node`. Logika: `server/lib/node-*.ts`,
+Program bonus berbasis node, skema DB `academy_node`. Logika: `server/lib/node-*.ts`,
 `shared/node-program.ts`.
+
+- **Node dari poin E-Book (per 7 Des 2026).** Node tidak lagi dibeli (`POST /node-program/topups` → 410).
+  - Tipe kursus `EBOOK`: hanya modul PDF, tanpa ujian dan sertifikat (`shared/course.ts`, `shared/learning.ts`).
+  - Pemenuhan pendaftaran E-Book (`server/lib/enrollment.ts`) mencatat dua hal di `server/lib/node-reward.ts`:
+    - poin reward = floor(dibayar × `ebook_point_percent` / 100 / 1000), di `academy_node.reward_ledger` kind EBOOK;
+    - escrow = dibayar × `ebook_escrow_percent`, di `academy_node.escrow_ledger` kind ACCRUE.
+  - Sisa sesudah escrow dibagi Creator (`creator_share_percent`) dan Lembaga; `enrollments.escrow_share` menyimpan bagian escrow.
+  - Tidak membayar → 0 poin dan 0 escrow. Penulis yang membeli bukunya sendiri → 0 poin.
+  - Tukar poin: `node_points_per_node` poin = 1 Node Cadangan (kind REDEEM).
+  - Join Node: `POST /node-program/join` membuat `node_lots` dengan source JOIN dan `topup_order_id` null (kind JOIN).
+    Join pertama memakai `resolveSponsor` dan `placeMemberInTree`, lalu bonus dikreditkan seperti lot biasa dengan
+    nilai lot = node × `node_price` aturan aktif.
+  - Saldo poin dan cadangan = jumlah delta. Kunci advisory per anggota mencegah saldo dipakai dua kali.
+  - Escrow disetor manual ke NODE POOL; Superadmin mencatatnya (kind DEPOSIT) lewat `POST /superadmin/node-escrow/deposits`.
 
 - **Matriks biner.** Root = Superadmin, ditetapkan sekali lewat menu *Matriks Binary Node*; permanen kecuali
   lewat sistem reset di masa depan (dijaga trigger `binary_tree_guard`). Anggota baru ditempatkan otomatis ke
   kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
 - **Sponsor.** Dari perujuk saat pendaftaran digitalcoop.id (`referred_by`); bila kosong, kode referral
-  Program Node (`KMP…`) wajib pada pembelian pertama. Halaman beli node menampilkan link referral ke
-  pendaftaran digitalcoop.id dan kode Program Node.
+  Program Node (`KMP…`) diisi pada Join Node pertama (kosong → root). Halaman Atur Node menampilkan link referral ke
+  pendaftaran digitalcoop.id dan kode Program Node (kartu "Ajak tim penjualan Anda").
 - **Bonus.** Sponsor 20% dan Pangkat 1% hingga 10 pangkat (hanya sponsor yang punya node aktif), dikreditkan
   seketika. Pairing ditutup per hari bisnis WIB dengan carry-forward kaki kuat. Akun BANNED tidak menerima
   bonus; SUSPENDED tetap menerima.
-- **Dana.** Pembelian node didebit dari Simpanan Sukarela anggota ke dompet **NODE POOL** di digitalcoop.id;
-  pencairan bonus dibayar dari NODE POOL ke dompet anggota. Nomor referensi mengikuti standar digitalcoop.id
-  `{KODE}-{YY}-{URUT8}`: `ACA` pembayaran kursus, `NOD` pembelian node dan pencairan bonus.
+- **Dana.** Escrow E-Book disetor manual ke dompet **NODE POOL** di digitalcoop.id; pencairan bonus dibayar dari
+  NODE POOL ke dompet anggota. Pembelian node dari Simpanan Sukarela sudah ditutup (riwayat lama tetap ada). Nomor referensi mengikuti standar digitalcoop.id
+  `{KODE}-{YY}-{URUT8}`: `ACA` pembayaran kursus, `NOD` pencairan bonus (dan pembelian node lama).
 - **Pengaturan Superadmin** (*Aturan Program Node*, tabel `academy_node.settings`):
   - *Cara pencairan bonus* (berlaku semua anggota, anggota tidak memilih sendiri):
-    **Otomatis (EOD)**: seluruh saldo bonus diposting setelah pergantian hari, pembelian node ditutup setiap
+    **Otomatis (EOD)**: seluruh saldo bonus diposting setelah pergantian hari, Join Node ditutup setiap
     hari 00.00–01.00 WIB agar yang diposting hanya penghasilan sampai kemarin; layar pencairan anggota tetap
     tampil tetapi nonaktif, dengan notice kapital. **Manual**: anggota mencairkan nominal ≤ saldo bonus,
-    pembelian terbuka 24 jam.
+    Join Node terbuka 24 jam.
   - *Perhitungan Bonus Pairing*: interval job 1–240 menit (bawaan 30); untuk mode Otomatis sebaiknya ≤ 60.
-- **Layar anggota:** Beli/Top Up Node, Bonus Harian Saya (kredit hari berjalan), Jaringan Saya (pohon pairing
+- **Layar anggota:** Atur Node (poin, Tukar Poin, Join Node), Bonus Harian Saya (kredit hari berjalan), Jaringan Saya (pohon pairing
   dan bonus hari ini), Cairkan Bonus. **Layar Superadmin:** Aturan Program Node, Matriks Binary Node,
-  Analisa Jaringan.
+  Analisa Jaringan (termasuk kartu Escrow E-Book).
 - **Manajemen akun & persetujuan:** Suspend / Blokir tetap / Aktifkan dengan alasan tercatat
   (`user_status_events`); persetujuan KYC dan role menampilkan hasil pemeriksaan, dengan pilihan
   Tolak-dan-ajukan-ulang atau Setujui-paksa dengan alasan.
