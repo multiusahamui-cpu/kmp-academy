@@ -1,3 +1,4 @@
+import type { EscrowData } from './nodeProgram';
 import api from './api';
 
 export interface AdminStats {
@@ -12,8 +13,12 @@ export interface FinanceSummary {
   revenueTotal: number; revenueThisMonth: number; discountTotal: number; freeEnrollments: number; salesCount: number;
   creatorShareTotal: number; mentorShareTotal: number; platformShareTotal: number; platformShareThisMonth: number; creatorSharePercent: number;
   topupTotal: number; verifyingAmount: number; verifyingCount: number;
+  escrowShareTotal: number; escrowShareThisMonth: number; escrowDeposited: number; escrowUndeposited: number;
 }
-export interface SaleRow { id: string; at: string | null; buyer: string; course: string; base_price: number | null; discount_percent: number | null; amount_paid: number | null; channel: string }
+export interface SaleRow {
+  id: string; at: string | null; buyer: string; course: string; course_type: string; base_price: number | null; discount_percent: number | null; amount_paid: number | null; channel: string;
+  creator_share: number | null; mentor_share: number | null; platform_share: number | null; escrow_share: number | null; points: number;
+}
 export interface SettlementRow { id: string; amount: number; transfer_date: string; bank_ref: string; note: string | null; settled_by_name: string | null; created_at: string; recipient: string }
 export interface VoucherBatchRow {
   id: string; course_id: string; course_title: string; total_codes: number; used_codes: number; percent: number;
@@ -46,6 +51,8 @@ export const reportsApi = {
   sales: async (q: string, page: number) =>
     (await api.get('/admin/finance/sales', { params: { q, page } })).data.data as { rows: SaleRow[]; hasMore: boolean; page: number },
   settlements: async () => (await api.get('/admin/finance/settlements')).data.data as SettlementRow[],
+  nodeEscrow: async () => (await api.get('/admin/finance/node-escrow')).data.data as EscrowData,
+  nodeEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post('/admin/finance/node-escrow/deposits', data),
   voucherBatches: async () => (await api.get('/admin/finance/voucher-batches')).data.data as VoucherBatchRow[],
   createVoucherBatch: async (courseId: string, body: { count: number; percent: number; startsAt: string; endsAt: string; reason: string }) =>
     (await api.post(`/courses/${courseId}/discounts/bulk`, body)).data.data as { batchId: string; codes: string[] },

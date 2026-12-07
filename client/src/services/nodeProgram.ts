@@ -126,8 +126,15 @@ export interface EscrowSummary {
   pointsIssued: number; pointsUnredeemed: number; reserveNodes: number;
 }
 
+export interface EscrowPending {
+  sinceLastDeposit: string | null; firstAt: string | null; lastAt: string | null; asOf: string;
+  count: number; amount: number; byType: { type: string; count: number; amount: number }[];
+}
+
 export interface EscrowData extends EscrowSummary {
   deposits: { id: string; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
+  /** Escrow terkumpul sejak setoran terakhir, per jenis konten (untuk isi otomatis formulir setoran). */
+  pending?: EscrowPending;
 }
 
 export interface NodeSponsorInfo {

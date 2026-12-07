@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "../db";
 import { successResponse, errorResponse } from "../utils/response";
-import { escrowDeposits, escrowSummary, recordEscrowDeposit } from "../lib/node-reward";
+import { escrowDeposits, escrowPending, escrowSummary, recordEscrowDeposit } from "../lib/node-reward";
 
 const depositSchema = z.object({
   amount: z.number().int().positive().max(100_000_000_000),
@@ -9,11 +9,11 @@ const depositSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-/** Escrow E-Book: terkumpul, sudah disetor ke NODE POOL, belum disetor, dan riwayat setoran. */
+/** Escrow NODE POOL (Kursus Mandiri, Workshop, E-Book): terkumpul, sudah disetor ke NODE POOL, belum disetor, dan riwayat setoran. */
 export const getNodeEscrow = async (_req: any, res: any) => {
   try {
-    const [summary, deposits] = await Promise.all([escrowSummary(db), escrowDeposits(db)]);
-    successResponse(res, { ...summary, deposits }, "Escrow Program Node");
+    const [summary, deposits, pending] = await Promise.all([escrowSummary(db), escrowDeposits(db), escrowPending(db)]);
+    successResponse(res, { ...summary, deposits, pending }, "Escrow Program Node");
   } catch (error) { errorResponse(res, "Gagal memuat escrow", 500, error); }
 };
 
