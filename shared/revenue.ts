@@ -29,9 +29,18 @@ export interface EbookRevenueSplit extends RevenueSplit {
  * Contoh escrow 65%, Creator 70%: Rp200.000 → escrow 130.000, Creator 49.000, Lembaga 21.000.
  */
 export const splitEbookRevenue = (amountPaid: number, escrowPercent: number, creatorPercent: number): EbookRevenueSplit => {
+  const { escrow, rest: remaining } = takeEscrow(amountPaid, escrowPercent);
+  const rest = splitRevenue(remaining, creatorPercent);
+  return { ...rest, escrow };
+};
+
+/**
+ * Menyisihkan escrow NODE POOL lebih dulu dari uang yang dibayar (dibulatkan ke bawah); `rest` lalu dibagi
+ * seperti biasa (Creator/Lembaga, atau pemilik materi/Mentor/Lembaga untuk workshop). escrow + rest = jumlah dibayar.
+ */
+export const takeEscrow = (amountPaid: number, escrowPercent: number): { escrow: number; rest: number } => {
   const amount = Number.isFinite(amountPaid) && amountPaid > 0 ? Math.floor(amountPaid) : 0;
   const ep = Number.isFinite(escrowPercent) ? Math.min(100, Math.max(0, Math.round(escrowPercent))) : 0;
   const escrow = Math.floor((amount * ep) / 100);
-  const rest = splitRevenue(amount - escrow, creatorPercent);
-  return { ...rest, escrow };
+  return { escrow, rest: amount - escrow };
 };

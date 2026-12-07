@@ -267,6 +267,13 @@
       "when": 1796660598435,
       "tag": "0037_ebook_reward_nodes",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796663683197,
+      "tag": "0038_poin_per_jenis_unpublish",
+      "breakpoints": true
     }
   ]
 }

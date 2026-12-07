@@ -25,6 +25,7 @@ router.delete("/categories/:id", ...categoryAdmin, category.deleteCategory);
 // Admin: review kursus (sebelum "/:id" agar tidak tertangkap sebagai id)
 router.get("/reviews", ...reviewer, authoring.listCourseReviews);
 router.post("/reviews/:id/decision", ...reviewer, authoring.decideCourseReview);
+router.post("/reviews/:id/unpublish", ...reviewer, authoring.unpublishCourse);
 
 // Creator
 router.get("/creator/dashboard", ...creator, authoring.getCreatorCourses);

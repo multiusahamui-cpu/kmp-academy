@@ -113,7 +113,10 @@ export interface NodeReward {
   points: number;
   reserveNodes: number;
   pointsPerNode: number;
+  /** Persen poin E-Book (kompatibilitas). */
   pointPercent: number;
+  /** Persen poin per jenis konten; 0 = jenis itu tidak memberi poin. */
+  pointPercents?: { MANDIRI: number; WORKSHOP: number; EBOOK: number };
   rupiahPerPoint: number;
   history: RewardHistoryItem[];
 }

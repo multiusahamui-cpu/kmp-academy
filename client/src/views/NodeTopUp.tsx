@@ -66,7 +66,11 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
   const firstJoin = !!sponsor?.firstPurchase;
   const refBlocked = firstJoin && !!referral.trim() && refCheck?.ok !== true;
   const multiplier = summary?.rule?.dailyPointMultiplier ?? 16;
-  const examplePoints = Math.floor((200_000 * (reward?.pointPercent ?? 50)) / 100 / (reward?.rupiahPerPoint ?? 1000));
+  const percents = reward?.pointPercents ?? { MANDIRI: 0, WORKSHOP: 0, EBOOK: reward?.pointPercent ?? 50 };
+  const earning = (["EBOOK", "MANDIRI", "WORKSHOP"] as const).filter((k) => percents[k] > 0);
+  const earnList = earning.map((k) => `${t(`wal.nuType_${k}`)} ${percents[k]}%`).join(", ");
+  const exampleKind = earning.reduce<(typeof earning)[number] | null>((best, k) => (best && percents[best] >= percents[k] ? best : k), null);
+  const examplePoints = exampleKind ? Math.floor((200_000 * percents[exampleKind]) / 100 / (reward?.rupiahPerPoint ?? 1000)) : 0;
 
   const redeem = async () => {
     setWorking("redeem");
@@ -111,7 +115,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
       <div className="border-t border-gray-100 dark:border-slate-800 p-5 pt-4 space-y-4">
         <ol className="space-y-3">
           {[
-            { t: t('wal.nuS1t'), d: t('wal.nuS1d', { p: reward?.pointPercent ?? 50 }) },
+            { t: t('wal.nuS1t'), d: earning.length ? t('wal.nuS1d', { list: earnList }) : t('wal.nuS1none') },
             { t: t('wal.nuS2t'), d: t('wal.nuS2d', { n: perNode }) },
             { t: t('wal.nuS3t'), d: t('wal.nuS3d') },
             { t: t('wal.nuS4t'), d: t('wal.nuS4d', { m: multiplier }) },
@@ -151,7 +155,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
     <div className="card-surface flex flex-wrap items-center justify-between gap-4 p-5">
       <div className="flex items-center gap-3">
         <div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><BookOpen /></div>
-        <div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuEarnTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuEarnSub', { ex: examplePoints })}</p></div>
+        <div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuEarnTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{exampleKind ? t('wal.nuEarnSub', { list: earnList, type: t(`wal.nuType_${exampleKind}`), ex: examplePoints }) : t('wal.nuS1none')}</p></div>
       </div>
       {onNavigate && <button type="button" onClick={() => onNavigate("catalog")} className="btn-ghost text-sm">{t('wal.nuEarnBtn')}</button>}
     </div>

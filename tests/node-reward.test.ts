@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ebookEscrowAmount, ebookRewardPoints, joinQuote, redeemQuote } from "@shared/node-program";
-import { splitEbookRevenue } from "@shared/revenue";
+import { ebookEscrowAmount, ebookRewardPoints, joinQuote, redeemQuote, rewardConfigKeys, rewardKindForCourse } from "@shared/node-program";
+import { splitEbookRevenue, splitRevenue, takeEscrow } from "@shared/revenue";
+import { splitWorkshopRevenue } from "@shared/workshop";
+import { CONFIG_DEFINITIONS, getConfigDefinition } from "@shared/system-config";
 import { courseReadinessProblems, moduleTypeAllowed } from "@shared/course";
 import { examEligibility, issuesCertificate } from "@shared/learning";
 
@@ -31,6 +33,38 @@ describe("escrow dan bagi hasil E-Book", () => {
     expect(s).toEqual({ percent: 70, creator: 49_000, platform: 21_000, escrow: 130_000 });
     const odd = splitEbookRevenue(123_457, 65, 70);
     expect(odd.escrow + odd.creator + odd.platform).toBe(123_457);
+  });
+});
+
+describe("poin & escrow per jenis konten", () => {
+  it("jenis sumber reward dari tipe kursus; CERTIFICATION tidak memberi poin", () => {
+    expect(rewardKindForCourse("MANDIRI")).toBe("MANDIRI");
+    expect(rewardKindForCourse("WORKSHOP")).toBe("WORKSHOP");
+    expect(rewardKindForCourse("EBOOK")).toBe("EBOOK");
+    expect(rewardKindForCourse("CERTIFICATION")).toBeNull();
+    expect(rewardKindForCourse(undefined)).toBeNull();
+  });
+  it("kunci konfigurasi ada untuk tiap jenis; Mandiri/Workshop bawaan 0, E-Book 50/65", () => {
+    for (const k of ["MANDIRI", "WORKSHOP", "EBOOK"] as const) {
+      const keys = rewardConfigKeys(k);
+      expect(getConfigDefinition(keys.point)?.group).toBe("poin");
+      expect(getConfigDefinition(keys.escrow)?.group).toBe("poin");
+    }
+    expect(getConfigDefinition("mandiri_point_percent")?.defaultValue).toBe("0");
+    expect(getConfigDefinition("workshop_escrow_percent")?.defaultValue).toBe("0");
+    expect(getConfigDefinition("ebook_point_percent")?.defaultValue).toBe("50");
+    expect(getConfigDefinition("ebook_escrow_percent")?.defaultValue).toBe("65");
+    expect(new Set(CONFIG_DEFINITIONS.map((d) => d.key)).size).toBe(CONFIG_DEFINITIONS.length);
+  });
+  it("escrow diambil dulu, sisanya dibagi seperti biasa; total utuh", () => {
+    const { escrow, rest } = takeEscrow(500_000, 20);
+    expect(escrow).toBe(100_000);
+    const w = splitWorkshopRevenue(rest, 60, 25);
+    expect(escrow + w.owner + w.mentor + w.platform).toBe(500_000);
+    expect(w.owner).toBe(240_000);
+    const m = takeEscrow(123_457, 0);
+    expect(m).toEqual({ escrow: 0, rest: 123_457 });
+    expect(splitRevenue(m.rest, 70).creator).toBe(splitRevenue(123_457, 70).creator);
   });
 });
 

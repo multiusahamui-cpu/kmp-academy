@@ -1,10 +1,10 @@
-// Program Node berbasis poin reward E-Book (menggantikan pembelian node):
-//   beli E-Book → poin reward + escrow NODE POOL → tukar poin → Node Cadangan → Join Node → node aktif di jaringan.
+// Program Node berbasis poin reward (menggantikan pembelian node):
+//   beli konten (Kursus Mandiri / Workshop / E-Book, persentase per jenis) → poin reward + escrow NODE POOL → tukar poin → Node Cadangan → Join Node → node aktif di jaringan.
 // Bonus Sponsor/Pangkat/Pairing tidak berubah: node dari Join dinilai nilai dasar node aturan aktif (Rp50.000).
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { nodeAccounts, nodeEscrowLedger, nodeLots, nodeRewardLedger } from "../schema/schema";
-import { ebookRewardPoints, joinQuote, redeemQuote } from "@shared/node-program";
+import { joinQuote, redeemQuote, rewardPoints, type RewardSourceKind } from "@shared/node-program";
 import { notifyUser } from "./cards";
 import { placeMemberInTree } from "./node-tree";
 import { creditUserPendingLots } from "./node-bonus";
@@ -25,30 +25,34 @@ export const rewardBalance = async (tx: Tx, userId: string): Promise<RewardBalan
   return { points: Number(r?.points ?? 0), reserveNodes: Number(r?.nodes ?? 0) };
 };
 
+const KIND_LABEL: Record<RewardSourceKind, string> = { MANDIRI: "Kursus Mandiri", WORKSHOP: "Workshop", EBOOK: "E-Book" };
+
 /**
- * Pembelian E-Book (di dalam transaksi pemenuhan pendaftaran): catat escrow terutang ke NODE POOL dan poin reward.
+ * Pembelian konten berbayar (di dalam transaksi pemenuhan pendaftaran): catat escrow terutang ke NODE POOL dan poin reward,
+ * dengan persentase per jenis konten (Kursus Mandiri, Workshop, E-Book) dari Konfigurasi Sistem.
  * Poin dan escrow dihitung dari uang yang benar-benar dibayar; tidak membayar → tidak ada keduanya.
- * Pemilik E-Book yang membeli bukunya sendiri tidak mendapat poin (escrow tetap dicatat).
+ * Pemilik konten (atau Mentor workshop) yang membeli kontennya sendiri tidak mendapat poin (escrow tetap dicatat).
  * Idempoten per pendaftaran.
  */
-export const creditEbookPurchase = async (tx: Tx, input: {
-  enrollmentId: string; userId: string; courseTitle: string; amountPaid: number; escrow: number; pointPercent: number; isOwner: boolean;
+export const creditContentPurchase = async (tx: Tx, input: {
+  kind: RewardSourceKind; enrollmentId: string; userId: string; courseTitle: string; amountPaid: number; escrow: number; pointPercent: number; isOwner: boolean;
 }): Promise<{ points: number; escrow: number }> => {
+  const label = KIND_LABEL[input.kind];
   const escrow = Math.max(0, Math.floor(input.escrow));
   if (escrow > 0) {
     await tx.insert(nodeEscrowLedger).values({
       kind: "ACCRUE", amount: escrow, enrollmentId: input.enrollmentId, userId: input.userId,
-      idempotencyKey: `ESCROW-EBOOK:${input.enrollmentId}`, note: `Escrow E-Book: ${input.courseTitle}`.slice(0, 500),
+      idempotencyKey: `ESCROW-${input.kind}:${input.enrollmentId}`, note: `Escrow ${label}: ${input.courseTitle}`.slice(0, 500),
     }).onConflictDoNothing({ target: nodeEscrowLedger.idempotencyKey });
   }
-  const points = input.isOwner ? 0 : ebookRewardPoints(input.amountPaid, input.pointPercent);
+  const points = input.isOwner ? 0 : rewardPoints(input.amountPaid, input.pointPercent);
   if (points > 0) {
     const inserted = await tx.insert(nodeRewardLedger).values({
-      userId: input.userId, kind: "EBOOK", pointsDelta: points, nodesDelta: 0, sourceId: input.enrollmentId,
-      idempotencyKey: `REWARD-EBOOK:${input.enrollmentId}`, note: `Poin reward E-Book: ${input.courseTitle}`.slice(0, 500),
+      userId: input.userId, kind: input.kind, pointsDelta: points, nodesDelta: 0, sourceId: input.enrollmentId,
+      idempotencyKey: `REWARD-${input.kind}:${input.enrollmentId}`, note: `Poin reward ${label}: ${input.courseTitle}`.slice(0, 500),
     }).onConflictDoNothing({ target: nodeRewardLedger.idempotencyKey }).returning({ id: nodeRewardLedger.id });
     if (inserted.length > 0) {
-      await notifyUser(tx, input.userId, "Poin reward E-Book",
+      await notifyUser(tx, input.userId, `Poin reward ${label}`,
         `Anda mendapat ${points} poin dari pembelian ${input.courseTitle}. Tukarkan poin menjadi Node Cadangan di menu Atur Node.`, "PEMBAYARAN");
     }
   }

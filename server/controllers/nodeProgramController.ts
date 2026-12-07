@@ -92,21 +92,23 @@ export const listMyNodeTopups = async (req: any, res: any) => {
   }
 };
 
-/** Pembelian node sudah ditutup: node kini diperoleh dari poin reward E-Book (lihat redeemReward dan joinNode). */
+/** Pembelian node sudah ditutup: node kini diperoleh dari poin reward pembelian konten (lihat redeemReward dan joinNode). */
 export const createNodeTopup = async (_req: any, res: any) =>
-  res.status(410).json({ success: false, code: "NODE_PURCHASE_CLOSED", message: "Pembelian node sudah ditutup. Node kini diperoleh dari poin reward pembelian E-Book: tukar poin menjadi Node Cadangan lalu Join Node di menu Atur Node." });
+  res.status(410).json({ success: false, code: "NODE_PURCHASE_CLOSED", message: "Pembelian node sudah ditutup. Node kini diperoleh dari poin reward pembelian konten (E-Book, Kursus Mandiri, Workshop): tukar poin menjadi Node Cadangan lalu Join Node di menu Atur Node." });
 
 const redeemSchema = z.object({ nodes: z.number().int().min(1).max(100_000) });
 const joinSchema = z.object({ nodes: z.number().int().min(1).max(100_000), referralCode: z.string().trim().max(32).optional() });
 
-/** Poin reward E-Book, Node Cadangan, aturan penukaran, dan riwayatnya. */
+/** Poin reward, Node Cadangan, aturan penukaran (persen poin per jenis konten), dan riwayatnya. */
 export const getMyReward = async (req: any, res: any) => {
   try {
     const userId: string = req.user.id;
-    const [balance, history, pointsPerNode, pointPercent] = await Promise.all([
-      rewardBalance(db, userId), rewardHistory(db, userId), getConfigInt("node_points_per_node"), getConfigInt("ebook_point_percent"),
+    const [balance, history, pointsPerNode, mandiri, workshop, ebook] = await Promise.all([
+      rewardBalance(db, userId), rewardHistory(db, userId), getConfigInt("node_points_per_node"),
+      getConfigInt("mandiri_point_percent"), getConfigInt("workshop_point_percent"), getConfigInt("ebook_point_percent"),
     ]);
-    successResponse(res, { ...balance, pointsPerNode, pointPercent, rupiahPerPoint: RUPIAH_PER_POINT, history }, "Poin reward dan Node Cadangan");
+    const pointPercents = { MANDIRI: mandiri, WORKSHOP: workshop, EBOOK: ebook };
+    successResponse(res, { ...balance, pointsPerNode, pointPercent: ebook, pointPercents, rupiahPerPoint: RUPIAH_PER_POINT, history }, "Poin reward dan Node Cadangan");
   } catch (error) { errorResponse(res, "Gagal memuat poin reward", 500, error); }
 };
 

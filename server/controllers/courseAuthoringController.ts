@@ -170,7 +170,11 @@ export const getCourseDetails = async (req: any, res: any) => {
     const viewer = session.ok ? session.user : null;
     const isOwner = !!viewer && viewer.id === course.instructorId;
     const isReviewer = !!viewer && REVIEW_ROLES.includes(viewer.role);
-    if (course.status !== "PUBLISHED" && !isOwner && !isReviewer) return errorResponse(res, "Kursus tidak ditemukan", 404);
+    if (course.status !== "PUBLISHED" && !isOwner && !isReviewer) {
+      // Kursus yang ditarik dari etalase tetap terbuka bagi pembeli lamanya.
+      const [own] = viewer ? await db.select({ id: enrollments.id }).from(enrollments).where(and(eq(enrollments.courseId, course.id), eq(enrollments.userId, viewer.id))).limit(1) : [];
+      if (!own) return errorResponse(res, "Kursus tidak ditemukan", 404);
+    }
 
     const mods = await db.select().from(courseModules).where(eq(courseModules.courseId, course.contentSourceId ?? course.id)).orderBy(asc(courseModules.position));
     const [q] = await db.select({ n: count() }).from(courseExamQuestions).where(eq(courseExamQuestions.courseId, course.id));
@@ -599,18 +603,23 @@ export const requestPublish = async (req: any, res: any) => {
 export const listCourseReviews = async (req: any, res: any) => {
   try {
     const status = typeof req.query.status === "string" ? req.query.status : "PENDING_REVIEW";
-    if (!["PENDING_REVIEW", "PUBLISHED", "REJECTED", "ALL"].includes(status)) return errorResponse(res, "Status tidak valid", 400);
+    if (!["PENDING_REVIEW", "PUBLISHED", "REJECTED", "UNPUBLISHED", "ALL"].includes(status)) return errorResponse(res, "Status tidak valid", 400);
+    // UNPUBLISHED = ditarik dari etalase (kembali DRAFT) dan belum diajukan ulang.
+    const where = status === "ALL" ? sql`(${courses.status} <> 'DRAFT' or ${courses.unpublishedAt} is not null)`
+      : status === "UNPUBLISHED" ? sql`${courses.status} = 'DRAFT' and ${courses.unpublishedAt} is not null`
+      : eq(courses.status, status as any);
     const rows = await db
       .select({
         id: courses.id, title: courses.title, status: courses.status, price: courses.price, type: courses.type, submittedAt: courses.submittedAt,
         reviewedAt: courses.reviewedAt, reviewNote: courses.reviewNote, instructorName: courses.instructorName, thumbnail: courses.thumbnail,
-        description: courses.description, examEnabled: courses.examEnabled,
+        description: courses.description, examEnabled: courses.examEnabled, unpublishedAt: courses.unpublishedAt,
+        enrollmentCount: sql<number>`(select count(*)::int from academy.enrollments e where e.course_id = ${courseIdRef})`,
         moduleCount: sql<number>`(select count(*)::int from academy.course_modules m where m.course_id = ${courseIdRef})`,
         questionCount: sql<number>`(select count(*)::int from academy.course_exam_questions q where q.course_id = ${courseIdRef})`,
       })
       .from(courses)
-      .where(status === "ALL" ? sql`${courses.status} <> 'DRAFT'` : eq(courses.status, status as any))
-      .orderBy(desc(courses.submittedAt))
+      .where(where)
+      .orderBy(status === "UNPUBLISHED" ? desc(courses.unpublishedAt) : desc(courses.submittedAt))
       .limit(200);
     successResponse(res, rows, "Daftar review kursus");
   } catch (error) {
@@ -634,7 +643,10 @@ export const decideCourseReview = async (req: any, res: any) => {
       if (c.status !== "PENDING_REVIEW") return { code: 409 as const, message: "Kursus ini tidak sedang menunggu review." };
       const now = new Date();
       const approve = p.data.decision === "APPROVE";
-      await tx.update(courses).set({ status: approve ? "PUBLISHED" : "REJECTED", reviewedBy: req.user.id, reviewedAt: now, reviewNote: note || null, updatedAt: now }).where(eq(courses.id, c.id));
+      await tx.update(courses).set({
+        status: approve ? "PUBLISHED" : "REJECTED", reviewedBy: req.user.id, reviewedAt: now, reviewNote: note || null, updatedAt: now,
+        ...(approve ? { unpublishedAt: null, unpublishedBy: null } : {}),
+      }).where(eq(courses.id, c.id));
       if (c.instructorId) {
         await notifyUser(tx, c.instructorId, approve ? "Kursus Anda terbit" : "Kursus Anda ditolak", approve ? `"${c.title}" kini tampil di katalog.${note ? ` Catatan: ${note}` : ""}` : `"${c.title}" ditolak. Catatan: ${note}`, "BELAJAR");
       }
@@ -645,5 +657,43 @@ export const decideCourseReview = async (req: any, res: any) => {
     successResponse(res, null, result.message);
   } catch (error) {
     errorResponse(res, "Gagal memproses review", 500, error);
+  }
+};
+
+const unpublishSchema = z.object({ note: z.string().max(500) });
+export const UNPUBLISH_NOTE_PREFIX = "Ditarik dari etalase: ";
+
+/**
+ * Direktur/Admin menarik kursus yang sudah terbit dari etalase: status kembali DRAFT sehingga hilang dari katalog dan
+ * tidak bisa dibeli, sedangkan Creator bisa memperbaiki lalu mengajukan ulang (atau membiarkannya sebagai draft).
+ * Pembeli lama tetap bisa belajar karena akses Ruang Belajar mengikuti pendaftaran, bukan status kursus.
+ */
+export const unpublishCourse = async (req: any, res: any) => {
+  try {
+    if (!isUuid(req.params.id)) return errorResponse(res, "Kursus tidak ditemukan", 404);
+    const p = unpublishSchema.safeParse(req.body);
+    const note = p.success ? p.data.note.trim() : "";
+    if (note.length < 10) return errorResponse(res, "Alasan penarikan wajib diisi, minimal 10 karakter.", 400);
+
+    const result = await db.transaction(async (tx) => {
+      const [c] = await tx.select().from(courses).where(eq(courses.id, req.params.id)).for("update").limit(1);
+      if (!c) return { code: 404 as const, message: "Kursus tidak ditemukan" };
+      if (c.status !== "PUBLISHED") return { code: 409 as const, message: "Hanya kursus yang sedang terbit yang bisa ditarik dari etalase." };
+      const now = new Date();
+      await tx.update(courses).set({
+        status: "DRAFT", unpublishedAt: now, unpublishedBy: req.user.id, reviewedBy: req.user.id, reviewedAt: now,
+        reviewNote: `${UNPUBLISH_NOTE_PREFIX}${note}`, updatedAt: now,
+      }).where(eq(courses.id, c.id));
+      if (c.instructorId) {
+        await notifyUser(tx, c.instructorId, "Kursus Anda ditarik dari etalase",
+          `"${c.title}" ditarik dari katalog dan kembali menjadi draft. Alasan: ${note}. Perbaiki lalu ajukan ulang bila ingin diterbitkan kembali. Peserta yang sudah membeli tetap bisa belajar.`, "BELAJAR");
+      }
+      return { code: 200 as const, message: "Kursus ditarik dari etalase" };
+    });
+    if (result.code !== 200) return errorResponse(res, result.message, result.code);
+    console.info(`[kursus] unpublish courseId=${req.params.id} oleh=${req.user.id}`);
+    successResponse(res, null, result.message);
+  } catch (error) {
+    errorResponse(res, "Gagal menarik kursus dari etalase", 500, error);
   }
 };
