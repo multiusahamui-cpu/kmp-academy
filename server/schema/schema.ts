@@ -135,6 +135,9 @@ export const courses = academySchema.table("courses", {
   reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
   reviewedAt: timestamp("reviewed_at"),
   reviewNote: text("review_note"),
+  // Ditarik dari etalase oleh Direktur/Admin (status kembali DRAFT); pembeli lama tetap bisa belajar.
+  unpublishedAt: timestamp("unpublished_at"),
+  unpublishedBy: uuid("unpublished_by").references(() => users.id, { onDelete: "set null" }),
 
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -933,7 +936,7 @@ export const nodeRewardLedger = nodeProgramSchema.table("reward_ledger", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [
   index("node_reward_user_created_idx").on(t.userId, t.createdAt),
-  check("node_reward_kind_ck", sql`(${t.kind} = 'EBOOK' and ${t.pointsDelta} > 0 and ${t.nodesDelta} = 0)
+  check("node_reward_kind_ck", sql`(${t.kind} in ('MANDIRI', 'WORKSHOP', 'EBOOK') and ${t.pointsDelta} > 0 and ${t.nodesDelta} = 0)
     or (${t.kind} = 'REDEEM' and ${t.pointsDelta} < 0 and ${t.nodesDelta} > 0)
     or (${t.kind} = 'JOIN' and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)`),
 ]);

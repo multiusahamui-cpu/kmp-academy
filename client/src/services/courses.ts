@@ -25,6 +25,8 @@ export interface CourseDetail {
   sessions: number | null;
   instructorName: string | null;
   reviewNote?: string | null;
+  /** Diisi bila ditarik dari etalase oleh Direktur/Admin (status kembali DRAFT). */
+  unpublishedAt?: string | null;
   licenseAcceptedAt: string | null;
   pricing: { basePrice: number; discountPercent: number; discountEndsAt: string | null; finalPrice: number };
   exam: { enabled: boolean; passingGrade: number; durationMinutes: number; questionCount: number };
@@ -41,6 +43,7 @@ export interface CreatorCourse {
   moduleCount: number;
   questionCount: number;
   reviewNote?: string | null;
+  unpublishedAt?: string | null;
 }
 
 export interface CategoryDto { id: string; name: string; slug: string; description: string | null; count: number; totalCourses: number }
@@ -100,6 +103,8 @@ export const courseAuthoringApi = {
 export const courseReviewApi = {
   list: (status = 'PENDING_REVIEW') => api.get('/courses/reviews', { params: { status } }),
   decide: (id: string, decision: 'APPROVE' | 'REJECT', note: string) => api.post(`/courses/reviews/${id}/decision`, { decision, note }),
+  /** Tarik kursus terbit dari etalase (kembali draft); pembeli lama tetap bisa belajar. */
+  unpublish: (id: string, note: string) => api.post(`/courses/reviews/${id}/unpublish`, { note }),
 };
 
 const MIME_BY_EXT: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };

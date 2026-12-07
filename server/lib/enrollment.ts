@@ -1,11 +1,12 @@
 // Inti pembelian kursus: reservasi harga/promo, pemenuhan enrollment, dan pelepasan reservasi.
 // Semua fungsi berjalan di dalam transaksi pemanggil (tx).
-import { splitEbookRevenue, splitRevenue } from "@shared/revenue";
+import { splitRevenue, takeEscrow } from "@shared/revenue";
+import { rewardConfigKeys, rewardKindForCourse } from "@shared/node-program";
 import { splitWorkshopRevenue } from "@shared/workshop";
 import { getConfigInt } from "./system-config";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { classMembers, courseDiscounts, courses, discountRedemptions, enrollments, mentorClasses } from "../schema/schema";
-import { creditEbookPurchase } from "./node-reward";
+import { creditContentPurchase } from "./node-reward";
 import { issueCard, notifyUser } from "./cards";
 import { bestAutoDiscount, isDiscountActive, quotePrice, type PriceQuote } from "@shared/pricing";
 
@@ -74,18 +75,19 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   const [wsClass] = await tx.select({ id: mentorClasses.id, mentorId: mentorClasses.mentorId, name: mentorClasses.name }).from(mentorClasses)
     .where(and(eq(mentorClasses.courseId, f.courseId), eq(mentorClasses.archived, false))).limit(1);
   const [course] = await tx.select({ type: courses.type, title: courses.title, instructorId: courses.instructorId }).from(courses).where(eq(courses.id, f.courseId)).limit(1);
-  const ebook = course?.type === "EBOOK";
-  let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; escrowShare?: number; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
-  if (ebook) {
-    // E-Book: escrow NODE POOL diambil lebih dulu, sisanya dibagi Creator/Lembaga dengan persentase Creator biasa.
-    const e = splitEbookRevenue(f.amountPaid, await getConfigInt("ebook_escrow_percent"), await getConfigInt("creator_share_percent"));
-    shares = { creatorSharePercent: e.percent, creatorShare: e.creator, platformShare: e.platform, escrowShare: e.escrow };
-  } else if (wsClass) {
-    const w = splitWorkshopRevenue(f.amountPaid, await getConfigInt("workshop_owner_percent"), await getConfigInt("workshop_mentor_percent"));
-    shares = { creatorSharePercent: w.ownerPercent, creatorShare: w.owner, platformShare: w.platform, mentorId: wsClass.mentorId, mentorSharePercent: w.mentorPercent, mentorShare: w.mentor };
+  // Poin reward & escrow NODE POOL per jenis konten (persentase di Konfigurasi Sistem). Escrow diambil lebih dulu,
+  // sisanya dibagi seperti biasa. CERTIFICATION tidak memberi poin/escrow.
+  const kind = rewardKindForCourse(course?.type);
+  const keys = kind ? rewardConfigKeys(kind) : null;
+  const { escrow, rest } = takeEscrow(f.amountPaid, keys ? await getConfigInt(keys.escrow) : 0);
+  let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; escrowShare: number | null; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
+  if (wsClass) {
+    // Workshop punya kelas Mentor: sisa sesudah escrow dibagi pemilik materi / Mentor / Lembaga.
+    const w = splitWorkshopRevenue(rest, await getConfigInt("workshop_owner_percent"), await getConfigInt("workshop_mentor_percent"));
+    shares = { creatorSharePercent: w.ownerPercent, creatorShare: w.owner, platformShare: w.platform, escrowShare: kind ? escrow : null, mentorId: wsClass.mentorId, mentorSharePercent: w.mentorPercent, mentorShare: w.mentor };
   } else {
-    const split = splitRevenue(f.amountPaid, await getConfigInt("creator_share_percent"));
-    shares = { creatorSharePercent: split.percent, creatorShare: split.creator, platformShare: split.platform };
+    const split = splitRevenue(rest, await getConfigInt("creator_share_percent"));
+    shares = { creatorSharePercent: split.percent, creatorShare: split.creator, platformShare: split.platform, escrowShare: kind ? escrow : null };
   }
   const [enr] = await tx
     .insert(enrollments)
@@ -93,10 +95,10 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
     .onConflictDoNothing()
     .returning({ id: enrollments.id });
   if (!enr) return null;
-  if (ebook) {
-    await creditEbookPurchase(tx, {
-      enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid,
-      escrow: shares.escrowShare ?? 0, pointPercent: await getConfigInt("ebook_point_percent"), isOwner: course!.instructorId === f.userId,
+  if (kind && keys) {
+    await creditContentPurchase(tx, {
+      kind, enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid, escrow,
+      pointPercent: await getConfigInt(keys.point), isOwner: course!.instructorId === f.userId || wsClass?.mentorId === f.userId,
     });
   }
   if (wsClass && wsClass.mentorId !== f.userId) {

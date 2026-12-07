@@ -53,6 +53,13 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
           <p className="mt-1 text-xs">{t('creator.pbFixResubmit')}</p>
         </div>
       )}
+      {course.status === 'DRAFT' && course.unpublishedAt && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+          <p className="font-bold">{t('creator.pbUnpubTitle')}</p>
+          {course.reviewNote && <p>{course.reviewNote}</p>}
+          <p className="mt-1 text-xs">{t('creator.pbUnpubHint')}</p>
+        </div>
+      )}
       {course.status === 'PENDING_REVIEW' && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">{t('creator.pbPending')}</div>}
       {course.status === 'PUBLISHED' && <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300">{t('creator.pbPublished')}</div>}
 

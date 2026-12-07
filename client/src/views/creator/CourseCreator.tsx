@@ -47,10 +47,11 @@ const CourseCreator: React.FC<CourseCreatorProps> = ({ isCreateMode = false }) =
                 <div className="flex flex-1 flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-bold text-gray-900 dark:text-white">{c.title}</h3>
-                    <span className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{STATUS_LABEL[c.status] ? t(`creator.st${c.status}`) : st.label}</span>
+                    <span className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold ${c.status === 'DRAFT' && c.unpublishedAt ? 'bg-amber-100 text-amber-800' : st.cls}`}>{c.status === 'DRAFT' && c.unpublishedAt ? t('creator.stUNPUBLISHED') : STATUS_LABEL[c.status] ? t(`creator.st${c.status}`) : st.label}</span>
                   </div>
                   <p className="text-sm font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{c.price === 0 ? t('creator.ccFree') : rupiah(c.price)}</p>
                   <p className="flex items-center gap-3 text-xs text-gray-500"><span>{t('creator.ccModules', { n: c.moduleCount })}</span><span>{t('creator.ccQuestions', { n: c.questionCount })}</span><span className="flex items-center gap-1"><Users size={12} /> {c.studentsEnrolled}</span></p>
+                  {c.status === 'DRAFT' && c.unpublishedAt && <p className="rounded bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">{t('creator.ccUnpub')}{c.reviewNote ? ` ${c.reviewNote}` : ''}</p>}
                   {c.status === 'REJECTED' && c.reviewNote && <p className="rounded bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300">{t('creator.ccRejected')} {c.reviewNote}</p>}
                   <button onClick={() => { setEditingId(c.id); setMode('EDIT'); }} className="mt-auto rounded-lg border border-digitalcoop-600 py-2 text-sm font-bold text-digitalcoop-700 hover:bg-digitalcoop-50 dark:text-digitalcoop-300 dark:hover:bg-digitalcoop-900/20">{t('creator.ccManage')}</button>
                 </div>

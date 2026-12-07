@@ -144,6 +144,25 @@ export const ebookRewardPoints = (amountPaid: number, pointPercent: number = NOD
 export const ebookEscrowAmount = (amountPaid: number, escrowPercent: number = NODE_REWARD_DEFAULTS.escrowPercent): number =>
   Math.floor((wholeRupiah(amountPaid) * clampPercent(escrowPercent)) / 100);
 
+/** Poin reward dari pembelian jenis konten apa pun (rumus sama dengan E-Book, persentasenya per jenis). */
+export const rewardPoints = ebookRewardPoints;
+/** Escrow NODE POOL dari pembelian jenis konten apa pun. */
+export const escrowAmount = ebookEscrowAmount;
+
+/** Jenis konten yang dapat memberi poin reward dan escrow; juga dipakai sebagai `kind` di buku poin. */
+export const REWARD_SOURCE_KINDS = ["MANDIRI", "WORKSHOP", "EBOOK"] as const;
+export type RewardSourceKind = (typeof REWARD_SOURCE_KINDS)[number];
+
+/** Jenis sumber reward dari tipe kursus; null = tipe ini tidak pernah memberi poin/escrow (mis. CERTIFICATION). */
+export const rewardKindForCourse = (courseType: string | null | undefined): RewardSourceKind | null =>
+  (REWARD_SOURCE_KINDS as readonly string[]).includes(courseType ?? "") ? (courseType as RewardSourceKind) : null;
+
+/** Kunci konfigurasi persentase poin dan escrow per jenis konten. */
+export const rewardConfigKeys = (kind: RewardSourceKind): { point: string; escrow: string } => {
+  const p = kind.toLowerCase();
+  return { point: `${p}_point_percent`, escrow: `${p}_escrow_percent` };
+};
+
 /** Validasi penukaran poin → node cadangan. */
 export const redeemQuote = (nodes: number, pointBalance: number, pointsPerNode: number = NODE_REWARD_DEFAULTS.pointsPerNode):
   { ok: true; nodes: number; points: number } | { ok: false; message: string } => {

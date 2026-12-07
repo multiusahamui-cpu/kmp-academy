@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, ExternalLink, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle, ExternalLink, EyeOff, Loader2, XCircle } from 'lucide-react';
 import { CourseDetail, courseAuthoringApi, courseReviewApi } from '../../services/courses';
 import { apiMessage, rupiah } from '../../services/payments';
 import PromoTab from '../creator/PromoTab';
@@ -9,10 +9,10 @@ import { useI18n } from '../../i18n';
 interface ReviewRow {
   id: string; title: string; status: string; price: number; type: string; instructorName: string | null;
   submittedAt: string | null; reviewedAt: string | null; reviewNote: string | null; description: string | null;
-  moduleCount: number; questionCount: number; examEnabled: boolean;
+  moduleCount: number; questionCount: number; examEnabled: boolean; unpublishedAt?: string | null; enrollmentCount?: number;
 }
 
-const FILTERS = ['PENDING_REVIEW', 'PUBLISHED', 'REJECTED'];
+const FILTERS = ['PENDING_REVIEW', 'PUBLISHED', 'REJECTED', 'UNPUBLISHED'];
 
 const CourseReviews: React.FC = () => {
   const { t, lang } = useI18n();
@@ -52,6 +52,18 @@ const CourseReviews: React.FC = () => {
     setBusy(true); setError('');
     try {
       await courseReviewApi.decide(selected.id, decision, note.trim());
+      setSelected(null); setDetail(null);
+      await load();
+    } catch (err) { setError(apiMessage(err, t('adm2.crSaveFail'))); } finally { setBusy(false); }
+  };
+
+  const unpublish = async () => {
+    if (!selected) return;
+    if (note.trim().length < 10) { setError(t('adm2.crUnpubReq')); return; }
+    if (!window.confirm(t('adm2.crUnpubConfirm', { title: selected.title }))) return;
+    setBusy(true); setError('');
+    try {
+      await courseReviewApi.unpublish(selected.id, note.trim());
       setSelected(null); setDetail(null);
       await load();
     } catch (err) { setError(apiMessage(err, t('adm2.crSaveFail'))); } finally { setBusy(false); }
@@ -105,6 +117,15 @@ const CourseReviews: React.FC = () => {
           <>
             {error && <p className="text-sm text-red-600">{error}</p>}
             {selected.reviewNote && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700 dark:bg-slate-800 dark:text-slate-300">{t('adm2.crReviewNote', { n: selected.reviewNote })}</p>}
+            {selected.status === 'DRAFT' && selected.unpublishedAt && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('adm2.crUnpubState', { d: fmt(selected.unpublishedAt) })}</p>}
+            {selected.status === 'PUBLISHED' && (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-white p-6 dark:border-amber-900/50 dark:bg-slate-900">
+                <h3 className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><EyeOff size={18} /> {t('adm2.crUnpubTitle')}</h3>
+                <p className="text-sm text-gray-600 dark:text-slate-300">{t('adm2.crUnpubSub', { n: selected.enrollmentCount ?? 0 })}</p>
+                <textarea className={inputClass} rows={3} maxLength={500} placeholder={t('adm2.crUnpubPh')} value={note} onChange={(e) => setNote(e.target.value)} />
+                <button disabled={busy} onClick={() => void unpublish()} className="flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50"><EyeOff size={16} /> {t('adm2.crUnpubBtn')}</button>
+              </div>
+            )}
           </>
         )}
 
@@ -120,7 +141,7 @@ const CourseReviews: React.FC = () => {
   return (
     <div>
       <h2 className="mb-4 text-2xl font-bold text-gray-900 dark:text-white">{t('adm2.crTitle')}</h2>
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {FILTERS.map((id) => <button key={id} onClick={() => setFilter(id)} className={`rounded-full border px-4 py-1.5 text-sm font-medium ${filter === id ? 'border-digitalcoop-600 bg-digitalcoop-50 text-digitalcoop-700 dark:bg-digitalcoop-900/20' : 'border-gray-300 text-gray-600 dark:border-slate-600 dark:text-slate-300'}`}>{t(`adm2.cr${id}`)}</button>)}
       </div>
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
@@ -134,9 +155,9 @@ const CourseReviews: React.FC = () => {
               <button key={r.id} onClick={() => void open(r)} className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-gray-50 dark:hover:bg-slate-800">
                 <span>
                   <span className="block font-bold text-gray-900 dark:text-white">{r.title}</span>
-                  <span className="text-xs text-gray-500">{r.instructorName ?? '-'} · {t('adm2.crModCount', { n: r.moduleCount })} · {r.price === 0 ? t('adm2.crFree') : rupiah(r.price)} · {fmt(r.submittedAt)}</span>
+                  <span className="text-xs text-gray-500">{r.instructorName ?? '-'} · {t('adm2.crModCount', { n: r.moduleCount })} · {r.price === 0 ? t('adm2.crFree') : rupiah(r.price)} · {fmt(r.status === 'DRAFT' && r.unpublishedAt ? r.unpublishedAt : r.submittedAt)}</span>
                 </span>
-                <span className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{STATUS_LABEL[r.status] ? t(`creator.st${r.status}`) : st.label}</span>
+                <span className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold ${r.status === 'DRAFT' && r.unpublishedAt ? 'bg-amber-100 text-amber-800' : st.cls}`}>{r.status === 'DRAFT' && r.unpublishedAt ? t('adm2.crUNPUBLISHED') : STATUS_LABEL[r.status] ? t(`creator.st${r.status}`) : st.label}</span>
               </button>
             );
           })}

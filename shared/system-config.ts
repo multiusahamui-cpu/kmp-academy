@@ -10,7 +10,7 @@
  */
 
 export type ConfigType = "boolean" | "integer" | "text" | "longtext" | "email" | "phone";
-export type ConfigGroupId = "umum" | "keamanan" | "pembelajaran" | "pembayaran" | "bagihasil";
+export type ConfigGroupId = "umum" | "keamanan" | "pembelajaran" | "pembayaran" | "bagihasil" | "poin";
 
 export interface ConfigDefinition {
   key: string;
@@ -34,7 +34,8 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "keamanan", label: "Keamanan Sesi", description: "Masa berlaku login, auto-logout, dan aturan password." },
   { id: "pembelajaran", label: "Pembelajaran", description: "Nilai bawaan ujian dan batas unggah materi." },
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
-  { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus dan Lembaga, serta escrow dan poin reward E-Book untuk Program Node. Berlaku untuk pendaftaran berikutnya." },
+  { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus, Mentor, dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
+  { id: "poin", label: "Poin Reward & Escrow Node", description: "Per jenis konten (Kursus Mandiri, Workshop, E-Book): berapa persen uang yang dibayar pembeli menjadi poin reward (Rp1.000 = 1 poin) dan berapa persen disisihkan sebagai escrow NODE POOL. Escrow diambil lebih dulu; sisanya dibagi seperti biasa. Berlaku untuk pembelian berikutnya." },
 ];
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
@@ -166,22 +167,48 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     description: "Persentase hasil penjualan workshop untuk Mentor pengampu. Sisanya (setelah bagian pemilik materi dan Mentor) untuk Lembaga. Bila jumlah dengan bagian pemilik melebihi 100, bagian Mentor dipangkas.",
     defaultValue: "25", min: 0, max: 100, unit: "%",
   },
+
+  // ── Poin Reward & Escrow Node ──
   {
-    key: "ebook_escrow_percent", group: "bagihasil", type: "integer", isPublic: false,
-    label: "E-Book: dana escrow Program Node",
-    description: "Persentase dari uang yang dibayar pembeli E-Book yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi Creator (memakai 'Bagian Creator pemilik kursus') dan Lembaga. Dicatat per pembelian saat terjadi.",
-    defaultValue: "65", min: 0, max: 100, unit: "%",
+    key: "mandiri_point_percent", group: "poin", type: "integer", isPublic: false,
+    label: "Kursus Mandiri: nilai poin reward",
+    description: "Persentase dari uang yang dibayar pembeli Kursus Mandiri yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: kursus Rp200.000 memberi 20 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
-    key: "ebook_point_percent", group: "bagihasil", type: "integer", isPublic: false,
+    key: "mandiri_escrow_percent", group: "poin", type: "integer", isPublic: false,
+    label: "Kursus Mandiri: dana escrow Program Node",
+    description: "Persentase dari uang yang dibayar pembeli Kursus Mandiri yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    defaultValue: "0", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "workshop_point_percent", group: "poin", type: "integer", isPublic: false,
+    label: "Workshop: nilai poin reward",
+    description: "Persentase dari uang yang dibayar pembeli Workshop yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: workshop Rp500.000 memberi 50 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    defaultValue: "0", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "workshop_escrow_percent", group: "poin", type: "integer", isPublic: false,
+    label: "Workshop: dana escrow Program Node",
+    description: "Persentase dari uang yang dibayar pembeli Workshop yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    defaultValue: "0", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "ebook_point_percent", group: "poin", type: "integer", isPublic: false,
     label: "E-Book: nilai poin reward",
-    description: "Persentase dari uang yang dibayar pembeli E-Book yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin.",
+    description: "Persentase dari uang yang dibayar pembeli E-Book yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "50", min: 0, max: 100, unit: "%",
   },
   {
-    key: "node_points_per_node", group: "bagihasil", type: "integer", isPublic: false,
+    key: "ebook_escrow_percent", group: "poin", type: "integer", isPublic: false,
+    label: "E-Book: dana escrow Program Node",
+    description: "Persentase dari uang yang dibayar pembeli E-Book yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    defaultValue: "65", min: 0, max: 100, unit: "%",
+  },
+  {
+    key: "node_points_per_node", group: "poin", type: "integer", isPublic: false,
     label: "Poin untuk 1 node",
-    description: "Jumlah poin reward E-Book yang ditukar menjadi 1 Node Cadangan.",
+    description: "Jumlah poin reward yang ditukar menjadi 1 Node Cadangan.",
     defaultValue: "50", min: 1, max: 100000, unit: "poin",
   },
 ];
