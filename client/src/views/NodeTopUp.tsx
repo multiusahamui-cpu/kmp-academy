@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Loader2, Network, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Loader2, Network, Users, XCircle } from "lucide-react";
 import { nodeProgramApi, type NodeReward, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
 import { useT } from "../i18n";
@@ -164,7 +164,10 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
     <div className="card-surface p-6">
       <div className="mb-4 flex items-center gap-3"><div className="rounded-xl bg-gold-100 p-3 text-gold-700 dark:bg-gold-900/30 dark:text-gold-300"><ArrowRightLeft /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuRedeemTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuRedeemSub', { n: perNode })}</p></div></div>
       {maxRedeem < 1 ? (
-        <p className="text-sm text-gray-600 dark:text-slate-300">{t('wal.nuRedeemNone', { n: perNode, p: num(points) })}</p>
+        <>
+          <p className="flex items-start gap-2 rounded-xl bg-gray-50 p-3 text-sm text-gray-600 dark:bg-slate-800/60 dark:text-slate-300"><Info size={16} className="mt-0.5 shrink-0" /> <span><b>{t('wal.nuReqTitle')}</b> {t('wal.nuRedeemNone', { n: perNode, p: num(points) })}</span></p>
+          <button disabled className="btn-primary mt-4 w-full cursor-not-allowed opacity-50" title={t('wal.nuRedeemNone', { n: perNode, p: num(points) })}>{t('wal.nuRedeemBtn')}</button>
+        </>
       ) : (
         <>
           <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuCount')}</label>
@@ -181,7 +184,10 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
       <div className="mb-4 flex items-center gap-3"><div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Network /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuJoinTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuJoinSub')}</p></div></div>
       {summary?.isMember === false && <p className="mb-3 text-sm text-red-600">{t('wal.nuNotMember')}</p>}
       {reserve < 1 ? (
-        <p className="text-sm text-gray-600 dark:text-slate-300">{t('wal.nuJoinNone')}</p>
+        <>
+          <p className="flex items-start gap-2 rounded-xl bg-gray-50 p-3 text-sm text-gray-600 dark:bg-slate-800/60 dark:text-slate-300"><Info size={16} className="mt-0.5 shrink-0" /> <span><b>{t('wal.nuReqTitle')}</b> {t('wal.nuJoinNone')}</span></p>
+          <button disabled className="btn-primary mt-4 w-full cursor-not-allowed opacity-50" title={t('wal.nuJoinNone')}>{t('wal.nuJoinBtn')}</button>
+        </>
       ) : (
         <>
           <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.nuCount')}</label>
@@ -224,7 +230,8 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
           ) : sponsor?.sponsorName ? (
             <p className="mt-4 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuSponsor', { name: sponsor.sponsorName })}</p>
           ) : null}
-          <button disabled={!active || working !== "" || summary?.isMember === false || joinCount > reserve || refBlocked} onClick={() => void join()} className="btn-primary mt-4 w-full">{working === "join" ? t('wal.nuProcessing') : t('wal.nuJoinBtn')}</button>
+          <button disabled={!active || working !== "" || summary?.isMember === false || joinCount > reserve || refBlocked} onClick={() => void join()} className="btn-primary mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50">{working === "join" ? t('wal.nuProcessing') : t('wal.nuJoinBtn')}</button>
+          {!active && <p className="mt-2 flex items-center gap-2 text-xs text-gold-800 dark:text-gold-300"><Info size={14} className="shrink-0" /> {t('wal.nuJoinOff')}</p>}
         </>
       )}
     </div>
