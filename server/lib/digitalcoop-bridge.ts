@@ -109,6 +109,12 @@ export const createBridge = (env: NodeJS.ProcessEnv = process.env, fetchImpl: Fe
 
 export const bridge = createBridge();
 
+/** Saldo dompet NODE POOL di digitalcoop.id; null bila jembatan belum diatur atau tidak menjawab (tidak pernah melempar). */
+export const saldoNodePool = async (): Promise<number | null> => {
+  if (!bridgeConfigured()) return null;
+  try { return Number((await bridge.nodePool()).saldo); } catch (e: any) { console.warn(`[node-pool] saldo tidak terbaca: ${e?.message}`); return null; }
+};
+
 export type SaldoAnggota =
   | { tersedia: true; saldo: number; pinSet: boolean }
   | { tersedia: false; saldo: null; pinSet: null; alasan: string };

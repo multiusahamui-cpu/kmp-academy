@@ -282,7 +282,12 @@ const FinanceDashboard: React.FC = () => {
             <Tile title={t('adm5.fdPlat')} value={rupiah(summary.data.platformShareTotal)} hint={t('adm5.fdPlatHint', { m: rupiah(summary.data.platformShareThisMonth), c: summary.data.creatorSharePercent, p: 100 - summary.data.creatorSharePercent })} />
             <Tile title={t('adm5.fdCrt')} value={rupiah(summary.data.creatorShareTotal)} hint={t('adm5.fdCrtHint')} />
             <Tile title={t('adm5.fdMnt')} value={rupiah(summary.data.mentorShareTotal)} hint={t('adm5.fdMntHint')} />
-            <Tile title={t('adm5.fdEscrow')} value={rupiah(summary.data.escrowShareTotal)} hint={t('adm5.fdEscrowHint', { d: rupiah(summary.data.escrowDeposited), u: rupiah(summary.data.escrowUndeposited) })} icon={<Landmark size={18} />} />
+            <Tile title={t('adm5.fdPool')}
+              value={rupiah(summary.data.nodePoolPosition ?? summary.data.escrowUndeposited)}
+              hint={summary.data.nodePoolBalance === null
+                ? t('adm5.fdPoolNoWallet', { u: rupiah(summary.data.escrowUndeposited), today: rupiah(summary.data.escrowToday) })
+                : t('adm5.fdPoolHint', { w: rupiah(summary.data.nodePoolBalance), u: rupiah(summary.data.escrowUndeposited), today: rupiah(summary.data.escrowToday) })}
+              icon={<Landmark size={18} />} />
             <Tile title={t('adm5.fdRev')} value={rupiah(summary.data.revenueTotal)} hint={t('adm5.fdRevHint', { n: num(summary.data.salesCount) })} icon={<TrendingUp size={18} />} />
             <Tile title={t('adm5.fdRevM')} value={rupiah(summary.data.revenueThisMonth)} />
             <Tile title={t('adm5.fdDisc')} value={rupiah(summary.data.discountTotal)} hint={t('adm5.fdFree', { n: num(summary.data.freeEnrollments) })} />

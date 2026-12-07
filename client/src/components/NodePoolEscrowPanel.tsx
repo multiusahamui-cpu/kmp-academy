@@ -71,6 +71,12 @@ export default function NodePoolEscrowPanel({ escrow, onDeposit, onSaved }: {
       <p className="font-bold text-gray-900 dark:text-white">{t("net.escrowTitle")}</p>
       <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t("net.escrowSub")}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {"poolBalance" in escrow && (
+          <>
+            <Row k={t("net.poolWallet")} v={escrow.poolBalance == null ? t("net.poolUnknown") : rupiah(Number(escrow.poolBalance))} />
+            <Row k={t("net.poolPosition")} v={escrow.poolPosition == null ? "-" : rupiah(Number(escrow.poolPosition))} />
+          </>
+        )}
         <Row k={t("net.escrowAccrued")} v={rupiah(Number(escrow.accrued))} />
         <Row k={t("net.escrowDeposited")} v={rupiah(Number(escrow.deposited))} />
         <Row k={t("net.escrowUndeposited")} v={rupiah(Number(escrow.undeposited))} warn={Number(escrow.undeposited) > 0} />

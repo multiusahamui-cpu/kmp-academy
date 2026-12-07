@@ -135,6 +135,10 @@ export interface EscrowData extends EscrowSummary {
   deposits: { id: string; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
   /** Escrow terkumpul sejak setoran terakhir, per jenis konten (untuk isi otomatis formulir setoran). */
   pending?: EscrowPending;
+  /** Saldo asli dompet NODE POOL di digitalcoop.id (null bila tidak terbaca). */
+  poolBalance?: number | null;
+  /** Saldo dompet NODE POOL + escrow belum disetor. */
+  poolPosition?: number | null;
 }
 
 export interface NodeSponsorInfo {
