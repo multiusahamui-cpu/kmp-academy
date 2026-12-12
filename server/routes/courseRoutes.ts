@@ -36,6 +36,7 @@ router.get("/:id", authoring.getCourseDetails);
 router.put("/:id", ...creator, authoring.updateCourse);
 router.post("/:id/thumbnail", ...creator, uploadLimiter, authoring.thumbnailUploadMiddleware, authoring.uploadThumbnail);
 router.post("/:id/publish", ...creator, authoring.requestPublish);
+router.put("/:id/reward-points", ...creator, authoring.updateRewardPoints); // Creator ubah poin reward kapan saja (juga sesudah terbit)
 
 router.post("/:id/modules", ...creator, authoring.addModule);
 router.put("/:id/modules/reorder", ...creator, authoring.reorderModules);

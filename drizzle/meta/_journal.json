@@ -288,6 +288,13 @@
       "when": 1797096570443,
       "tag": "0040_sewa_node_poin_konten",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797097841407,
+      "tag": "0041_riwayat_poin_reward",
+      "breakpoints": true
     }
   ]
 }

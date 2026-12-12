@@ -32,6 +32,8 @@ export interface CourseDetail {
   rewardPointPercent?: number | null;
   /** Persentase poin yang berlaku untuk pembeli (termasuk bawaan untuk konten lama). */
   rewardPointPercentEffective?: number;
+  /** Riwayat perubahan poin reward (pemilik dan reviewer). */
+  rewardChanges?: { fromPercent: number | null; toPercent: number; note: string | null; createdAt: string }[];
   /** Poin untuk 1 Node Cadangan (Konfigurasi Sistem). */
   pointsPerNode?: number;
   pricing: { basePrice: number; discountPercent: number; discountEndsAt: string | null; finalPrice: number };
@@ -99,6 +101,7 @@ export const courseAuthoringApi = {
   addQuestion: (id: string, data: { question: string; options: string[]; correctIndex: number }) => api.post(`/courses/${id}/exam/questions`, data),
   updateQuestion: (id: string, qid: string, data: { question: string; options: string[]; correctIndex: number }) => api.put(`/courses/${id}/exam/questions/${qid}`, data),
   deleteQuestion: (id: string, qid: string) => api.delete(`/courses/${id}/exam/questions/${qid}`),
+  updateRewardPoints: (id: string, rewardPointPercent: number, note?: string) => api.put(`/courses/${id}/reward-points`, { rewardPointPercent, note }),
   publish: (id: string, acceptLicense: boolean, rewardPointPercent?: number | null) => api.post(`/courses/${id}/publish`, { acceptLicense, rewardPointPercent }),
   listDiscounts: (id: string) => api.get(`/courses/${id}/discounts`),
   createDiscount: (id: string, data: Record<string, unknown>) => api.post(`/courses/${id}/discounts`, data),

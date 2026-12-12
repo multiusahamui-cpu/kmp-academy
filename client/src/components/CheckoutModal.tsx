@@ -51,13 +51,17 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
     })();
   }, [t]);
 
+  // Dompet digitalcoop.id (Simpanan Sukarela) diutamakan dan menjadi pilihan bawaan bila tersedia.
   const available = useMemo(() => {
-    const list: MethodKey[] = ['WALLET'];
+    const list: MethodKey[] = [];
     if (methods?.dcWallet.enabled) list.push('DC_WALLET');
+    list.push('WALLET');
     if (methods?.va.enabled) list.push('VA');
     if (methods?.manual.enabled) list.push('MANUAL');
     return list;
   }, [methods]);
+  const [methodTouched, setMethodTouched] = useState(false);
+  useEffect(() => { if (!methodTouched && available[0] && available[0] !== method) setMethod(available[0]); }, [available, methodTouched, method]);
 
   const applyPromo = async () => {
     setPromoError('');
@@ -102,7 +106,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
 
   const row = (key: MethodKey, icon: React.ReactNode, title: string, hint: string) => (
     <label key={key} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${method === key ? 'border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 hover:border-digitalcoop-300 dark:border-slate-700'}`}>
-      <input type="radio" name="method" className="mt-1" checked={method === key} onChange={() => setMethod(key)} />
+      <input type="radio" name="method" className="mt-1" checked={method === key} onChange={() => { setMethod(key); setMethodTouched(true); }} />
       <span className="mt-0.5 text-digitalcoop-600">{icon}</span>
       <span className="flex-1"><span className="block text-sm font-bold text-gray-900 dark:text-white">{title}</span><span className="block text-xs text-gray-500 dark:text-slate-400">{hint}</span></span>
     </label>
@@ -149,8 +153,8 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
 
             {!free && (
               <div className="space-y-2">
-                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), balanceAvailable ? `${t('shop.balance')} ${rupiah(balance)}${balance < price ? t('shop.insufficient') : ''}` : t('shop.balUnavailable'))}
                 {available.includes('DC_WALLET') && row('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), dcWallet ? t('shop.mDcHint', { bal: rupiah(dcWallet.saldo) }) : t('shop.mDcHintNoBal'))}
+                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), balanceAvailable ? `${t('shop.balance')} ${rupiah(balance)}${balance < price ? t('shop.insufficient') : ''}` : t('shop.balUnavailable'))}
                 {available.includes('VA') && row('VA', <CreditCard size={18} />, t('shop.mVaTitle'), t('shop.mVaHint'))}
                 {available.includes('MANUAL') && row('MANUAL', <Building2 size={18} />, t('shop.mManualTitle'), t('shop.mManualHint'))}
 

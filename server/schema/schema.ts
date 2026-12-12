@@ -141,8 +141,9 @@ export const courses = academySchema.table("courses", {
   // Nomor Terbitan KMP (katalog internal, bukan ISBN), diberikan saat E-Book/Kursus Mandiri pertama kali disetujui.
   ntk: varchar("ntk", { length: 24 }).unique(),
   /**
-   * Poin reward yang dijanjikan Creator saat mengajukan terbit: persen dari uang yang dibayar pembeli (Rp1.000 = 1 poin).
-   * Null = belum ditetapkan (konten lama): memakai persentase bawaan per jenis di Konfigurasi Sistem.
+   * Poin reward yang ditetapkan Creator (persen dari uang yang dibayar pembeli, Rp1.000 = 1 poin). Bisa diubah kapan saja,
+   * juga sesudah terbit ("sale"); berlaku untuk pembelian berikutnya. Escrow NODE POOL = persentase yang sama.
+   * Null = belum ditetapkan (konten lama): poin dan escrow memakai bawaan per jenis di Konfigurasi Sistem.
    */
   rewardPointPercent: integer("reward_point_percent"),
 
@@ -150,6 +151,23 @@ export const courses = academySchema.table("courses", {
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (t) => [
   check("courses_reward_point_percent_ck", sql`${t.rewardPointPercent} is null or ${t.rewardPointPercent} between 0 and 100`),
+]);
+
+/**
+ * Riwayat perubahan poin reward per konten oleh Creator (termasuk "sale" sesudah terbit). Persentase yang berlaku saat
+ * pembelian menentukan poin pembeli DAN escrow NODE POOL (persentase sama dari uang yang dibayar).
+ */
+export const courseRewardChanges = academySchema.table("course_reward_changes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }).notNull(),
+  fromPercent: integer("from_percent"),
+  toPercent: integer("to_percent").notNull(),
+  changedBy: uuid("changed_by").references(() => users.id, { onDelete: "set null" }),
+  note: varchar("note", { length: 200 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("course_reward_changes_course_idx").on(t.courseId, t.createdAt),
+  check("course_reward_changes_pct_ck", sql`${t.toPercent} between 0 and 100`),
 ]);
 
 // Enrollments Table (Siswa mendaftar kursus)
