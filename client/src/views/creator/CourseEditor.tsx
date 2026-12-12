@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ContentTypeBadge, RewardBadge } from '../../components/ContentBadges';
 import { ArrowLeft, ImagePlus, Loader2 } from 'lucide-react';
 import { CategoryDto, CourseDetail, courseAuthoringApi } from '../../services/courses';
 import { apiMessage } from '../../services/payments';
@@ -81,6 +82,8 @@ const CourseEditor: React.FC<Props> = ({ courseId, onBack, onCreated }) => {
         <button onClick={onBack} className="rounded-full p-2 transition hover:bg-gray-100 dark:hover:bg-slate-800"><ArrowLeft size={24} className="text-gray-600 dark:text-slate-300" /></button>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{courseId ? t('courseEditor.manageTitle') : t('courseEditor.createTitle')}</h2>
         {st && <span className={`rounded px-2 py-0.5 text-xs font-bold ${st.cls}`}>{st.label}</span>}
+        {course && <ContentTypeBadge type={course.type} className="text-xs" />}
+        {course && ['EBOOK', 'MANDIRI', 'WORKSHOP'].includes(course.type) && <RewardBadge percent={course.rewardPointPercent} price={course.price} unset={course.rewardPointPercent == null} className="text-xs" />}
       </div>
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow dark:border-slate-800 dark:bg-slate-900">

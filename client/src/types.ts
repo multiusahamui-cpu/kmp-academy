@@ -177,6 +177,8 @@ export interface Course {
   finalPrice?: number;
   /** Persen poin reward untuk pembeli (ditetapkan Creator; konten lama memakai bawaan). */
   rewardPointPercentEffective?: number;
+  /** Waktu dibuat (untuk urutan terbaru). */
+  createdAt?: string;
   discountPercent?: number;
   discountEndsAt?: string | null;
   type: CourseType;

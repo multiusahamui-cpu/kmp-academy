@@ -19,6 +19,8 @@ export interface ApiCourse {
   discountPercent?: number;
   discountEndsAt?: string | null;
   examEnabled?: boolean;
+  rewardPointPercentEffective?: number;
+  createdAt?: string | null;
 }
 
 const PLACEHOLDER_THUMB = 'https://via.placeholder.com/640x360?text=Kursus';
@@ -42,4 +44,6 @@ export const mapApiCourse = (c: ApiCourse): Course => ({
   totalReviews: c.totalReviews ?? 0,
   categoryIds: c.categoryIds ?? [],
   examEnabled: c.examEnabled ?? false,
+  rewardPointPercentEffective: c.rewardPointPercentEffective ?? 0,
+  createdAt: c.createdAt ?? undefined,
 });
