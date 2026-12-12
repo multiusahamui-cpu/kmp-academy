@@ -5,6 +5,7 @@ import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nod
 import { successResponse, errorResponse } from "../utils/response";
 import { joinNodes, redeemPoints, rewardBalance, rewardHistory, escrowSummary } from "../lib/node-reward";
 import { getConfigInt } from "../lib/system-config";
+import { isCreatorUser, lapakConfig } from "../lib/studio-lapak";
 import { resolveSponsor, findSponsorByCode } from "../lib/node-sponsor";
 import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims";
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
@@ -107,8 +108,23 @@ export const getMyReward = async (req: any, res: any) => {
       rewardBalance(db, userId), rewardHistory(db, userId), getConfigInt("node_points_per_node"),
       getConfigInt("mandiri_point_percent"), getConfigInt("workshop_point_percent"), getConfigInt("ebook_point_percent"),
     ]);
+    // pointPercents: bawaan konten lama; konten baru memakai persentase yang ditetapkan Creator per konten.
     const pointPercents = { MANDIRI: mandiri, WORKSHOP: workshop, EBOOK: ebook };
-    successResponse(res, { ...balance, pointsPerNode, pointPercent: ebook, pointPercents, rupiahPerPoint: RUPIAH_PER_POINT, history }, "Poin reward dan Node Cadangan");
+    // Asal-usul Node Cadangan: dari tukar poin, dari Sewa Node (Lapak Studio), dan yang dipakai untuk sewa Lapak.
+    const srcRes: any = await db.execute(sql`
+      select coalesce(sum(nodes_delta) filter (where kind = 'REDEEM'), 0)::int as redeemed,
+             coalesce(sum(nodes_delta) filter (where kind = 'SEWA'), 0)::int as sewa,
+             coalesce(-sum(nodes_delta) filter (where kind = 'STUDIO'), 0)::int as studio,
+             coalesce(-sum(nodes_delta) filter (where kind = 'JOIN'), 0)::int as joined
+      from academy_node.reward_ledger where user_id = ${userId}`);
+    const [src] = (Array.isArray(srcRes) ? srcRes : srcRes?.rows ?? []) as any[];
+    const lapak = await lapakConfig();
+    const [me] = await db.select({ role: users.role, extraRoles: users.extraRoles }).from(users).where(eq(users.id, userId)).limit(1);
+    successResponse(res, {
+      ...balance, pointsPerNode, pointPercent: ebook, pointPercents, rupiahPerPoint: RUPIAH_PER_POINT, history,
+      nodeSources: { redeemed: Number(src?.redeemed ?? 0), sewa: Number(src?.sewa ?? 0), studio: Number(src?.studio ?? 0), joined: Number(src?.joined ?? 0) },
+      sewaNode: { price: lapak.price, nodesPerMonth: lapak.nodesPerMonth, quotaMb: lapak.quotaMb, canRent: me ? isCreatorUser(me) : false },
+    }, "Poin reward dan Node Cadangan");
   } catch (error) { errorResponse(res, "Gagal memuat poin reward", 500, error); }
 };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Loader2, Network, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Loader2, Network, Store, Users, XCircle } from "lucide-react";
 import { nodeProgramApi, type NodeReward, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
 import { useT } from "../i18n";
@@ -66,11 +66,8 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
   const firstJoin = !!sponsor?.firstPurchase;
   const refBlocked = firstJoin && !!referral.trim() && refCheck?.ok !== true;
   const multiplier = summary?.rule?.dailyPointMultiplier ?? 16;
-  const percents = reward?.pointPercents ?? { MANDIRI: 0, WORKSHOP: 0, EBOOK: reward?.pointPercent ?? 50 };
-  const earning = (["EBOOK", "MANDIRI", "WORKSHOP"] as const).filter((k) => percents[k] > 0);
-  const earnList = earning.map((k) => `${t(`wal.nuType_${k}`)} ${percents[k]}%`).join(", ");
-  const exampleKind = earning.reduce<(typeof earning)[number] | null>((best, k) => (best && percents[best] >= percents[k] ? best : k), null);
-  const examplePoints = exampleKind ? Math.floor((200_000 * percents[exampleKind]) / 100 / (reward?.rupiahPerPoint ?? 1000)) : 0;
+  const sources = reward?.nodeSources ?? { redeemed: 0, sewa: 0, studio: 0, joined: 0 };
+  const sewa = reward?.sewaNode ?? { price: 50_000, nodesPerMonth: 1, quotaMb: 50, canRent: false };
 
   const redeem = async () => {
     setWorking("redeem");
@@ -115,7 +112,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
       <div className="border-t border-gray-100 dark:border-slate-800 p-5 pt-4 space-y-4">
         <ol className="space-y-3">
           {[
-            { t: t('wal.nuS1t'), d: earning.length ? t('wal.nuS1d', { list: earnList }) : t('wal.nuS1none') },
+            { t: t('wal.nuS1t'), d: t('wal.nuS1d') },
             { t: t('wal.nuS2t'), d: t('wal.nuS2d', { n: perNode }) },
             { t: t('wal.nuS3t'), d: t('wal.nuS3d') },
             { t: t('wal.nuS4t'), d: t('wal.nuS4d', { m: multiplier }) },
@@ -151,13 +148,29 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
       <Tile label={t('wal.nuCap')} value={t('wal.nuPoints', { n: summary?.capacityPoints ?? 0 })} small />
     </div>
 
-    {/* Dapatkan poin */}
-    <div className="card-surface flex flex-wrap items-center justify-between gap-4 p-5">
-      <div className="flex items-center gap-3">
-        <div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><BookOpen /></div>
-        <div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuEarnTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{exampleKind ? t('wal.nuEarnSub', { list: earnList, type: t(`wal.nuType_${exampleKind}`), ex: examplePoints }) : t('wal.nuS1none')}</p></div>
+    {/* Dua cara memperoleh Node Cadangan */}
+    <div className="card-surface p-5">
+      <div className="mb-4 flex items-center gap-3">
+        <div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Coins /></div>
+        <div><p className="font-bold text-gray-900 dark:text-white">{t('wal.nuWaysTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.nuWaysSub')}</p></div>
       </div>
-      {onNavigate && <button type="button" onClick={() => onNavigate("catalog")} className="btn-ghost text-sm">{t('wal.nuEarnBtn')}</button>}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex flex-col rounded-xl border border-gray-200 p-4 dark:border-slate-700">
+          <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><BookOpen size={16} className="text-digitalcoop-600" /> {t('wal.nuWay1t')}</p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuWay1d', { n: perNode })}</p>
+          <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-600 dark:bg-slate-800/60 dark:text-slate-300">{t('wal.nuWay1ex', { nodes: num(Math.floor(1000 / perNode)) })}</p>
+          <p className="mt-3 text-sm font-bold text-digitalcoop-700 dark:text-digitalcoop-300">{t('wal.nuWay1n', { n: num(sources.redeemed) })}</p>
+          {onNavigate && <button type="button" onClick={() => onNavigate("catalog")} className="btn-ghost mt-3 self-start text-sm">{t('wal.nuEarnBtn')}</button>}
+        </div>
+        <div className="flex flex-col rounded-xl border border-gray-200 p-4 dark:border-slate-700">
+          <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Store size={16} className="text-digitalcoop-600" /> {t('wal.nuWay2t')}</p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuWay2d', { a: rupiah(sewa.price), n: sewa.nodesPerMonth, mb: sewa.quotaMb })}</p>
+          {!sewa.canRent && <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuWay2only')}</p>}
+          <p className="mt-3 text-sm font-bold text-digitalcoop-700 dark:text-digitalcoop-300">{t('wal.nuWay2n', { n: num(sources.sewa) })}</p>
+          {onNavigate && sewa.canRent && <button type="button" onClick={() => onNavigate("studio-lapak")} className="btn-ghost mt-3 self-start text-sm">{t('wal.nuWay2btn')}</button>}
+        </div>
+      </div>
+      <p className="mt-3 flex items-start gap-2 text-xs text-gray-500 dark:text-slate-400"><Info size={14} className="mt-0.5 shrink-0" /> {t('wal.nuWayUsed', { n: num(sources.studio) })}</p>
     </div>
 
     {/* Tukar Poin */}

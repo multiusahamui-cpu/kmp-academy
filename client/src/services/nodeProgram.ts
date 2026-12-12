@@ -106,7 +106,7 @@ export interface NodeToday {
   };
 }
 
-export interface RewardHistoryItem { id: string; kind: "EBOOK" | "REDEEM" | "JOIN"; pointsDelta: number; nodesDelta: number; note: string | null; createdAt: string }
+export interface RewardHistoryItem { id: string; kind: "EBOOK" | "MANDIRI" | "WORKSHOP" | "REDEEM" | "JOIN" | "STUDIO" | "SEWA"; pointsDelta: number; nodesDelta: number; note: string | null; createdAt: string }
 
 /** Poin reward E-Book dan Node Cadangan anggota. */
 export interface NodeReward {
@@ -115,8 +115,12 @@ export interface NodeReward {
   pointsPerNode: number;
   /** Persen poin E-Book (kompatibilitas). */
   pointPercent: number;
-  /** Persen poin per jenis konten; 0 = jenis itu tidak memberi poin. */
+  /** Persen poin bawaan per jenis konten untuk konten lama; konten baru memakai persentase yang ditetapkan Creator per konten. */
   pointPercents?: { MANDIRI: number; WORKSHOP: number; EBOOK: number };
+  /** Asal-usul Node Cadangan: tukar poin, Sewa Node, dipakai sewa Lapak, dan sudah di-Join. */
+  nodeSources?: { redeemed: number; sewa: number; studio: number; joined: number };
+  /** Sewa Node di Lapak Content Studio: harga per bulan, node per bulan; canRent = anggota ini Creator. */
+  sewaNode?: { price: number; nodesPerMonth: number; quotaMb: number; canRent: boolean };
   rupiahPerPoint: number;
   history: RewardHistoryItem[];
 }
@@ -131,7 +135,7 @@ export interface EscrowSummary {
 }
 
 export interface LapakFinance {
-  count: number; revenue: number; revenueThisMonth: number; nodesSpent: number; escrowReleased: number; activeLapak: number;
+  count: number; revenue: number; revenueThisMonth: number; nodesSpent: number; nodesGranted: number; directToPool: number; escrowReleased: number; activeLapak: number;
 }
 
 export interface EscrowPending {
@@ -143,7 +147,7 @@ export interface EscrowPending {
 export interface EscrowData extends EscrowSummary {
   deposits: { id: string; kind?: "DEPOSIT" | "WITHDRAW"; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
   lapak?: LapakFinance;
-  lapakRows?: { id: string; method: string; months: number; amount: number; nodesSpent: number; escrowReleased: number; periodStart: string; periodEnd: string; createdAt: string; userName: string }[];
+  lapakRows?: { id: string; method: string; months: number; amount: number; nodesSpent: number; nodesGranted: number; escrowReleased: number; periodStart: string; periodEnd: string; createdAt: string; userName: string }[];
   /** Escrow terkumpul sejak setoran terakhir, per jenis konten (untuk isi otomatis formulir setoran). */
   pending?: EscrowPending;
   /** Saldo asli dompet NODE POOL di digitalcoop.id (null bila tidak terbaca). */

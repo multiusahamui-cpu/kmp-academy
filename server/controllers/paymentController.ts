@@ -129,7 +129,7 @@ export const createOrder = async (req: any, res: any) => {
             userId, kind: "STUDIO", studioMonths: months, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",
             amount: months * cfg.price, basePrice: months * cfg.price, bank, expiresAt,
           }).returning();
-          courseTitle = `Sewa Lapak Content Studio ${months} bulan`;
+          courseTitle = `Sewa Node: Lapak Content Studio ${months} bulan`;
           return { order: o, free: null };
         }
         if (!b.courseId) throw new Error("BAD:Kursus wajib dipilih.");
@@ -180,7 +180,12 @@ export const createOrder = async (req: any, res: any) => {
 
     if (b.method === "DC_WALLET" && user.digitalcoopUserId) {
       try {
-        const r = await bridge.debit({ digitalcoopUserId: user.digitalcoopUserId, amount: order.amount, pin, idempotencyKey: order.id, description: (order.kind === "STUDIO" ? courseTitle ?? "Sewa Lapak Content Studio" : `Pembelian kursus: ${courseTitle ?? ""}`).slice(0, 120) });
+        // Sewa Node: debit Simpanan Sukarela anggota, kredit langsung dompet NODE POOL. Pembelian kursus: ke dompet institusi Academy.
+        const r = await bridge.debit({
+          digitalcoopUserId: user.digitalcoopUserId, amount: order.amount, pin, idempotencyKey: order.id,
+          description: (order.kind === "STUDIO" ? courseTitle ?? "Sewa Node Lapak Content Studio" : `Pembelian kursus: ${courseTitle ?? ""}`).slice(0, 120),
+          ...(order.kind === "STUDIO" ? { tujuan: "NODE_POOL" as const } : {}),
+        });
         const done = await db.transaction(async (tx) => {
           const l = await lockOrder(tx, order.id);
           return l ? markPaid(tx, l, { debitTxId: String(r.txId ?? "").slice(0, 100) || null }) : { done: false, cardNumber: null };

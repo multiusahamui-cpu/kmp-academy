@@ -163,6 +163,17 @@ export const rewardConfigKeys = (kind: RewardSourceKind): { point: string; escro
   return { point: `${p}_point_percent`, escrow: `${p}_escrow_percent` };
 };
 
+/**
+ * Persentase poin reward yang berlaku untuk satu konten: yang ditetapkan Creator saat mengajukan terbit,
+ * atau (konten lama yang belum menetapkan) persentase bawaan per jenis dari Konfigurasi Sistem.
+ */
+export const effectivePointPercent = (coursePercent: number | null | undefined, defaultPercent: number): number =>
+  coursePercent == null ? clampPercent(defaultPercent) : clampPercent(coursePercent);
+
+/** Validasi persentase poin reward yang diisi Creator (bilangan bulat 0–100). */
+export const validRewardPercent = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 100 ? v : null;
+
 /** Validasi penukaran poin → node cadangan. */
 export const redeemQuote = (nodes: number, pointBalance: number, pointsPerNode: number = NODE_REWARD_DEFAULTS.pointsPerNode):
   { ok: true; nodes: number; points: number } | { ok: false; message: string } => {

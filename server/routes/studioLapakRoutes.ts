@@ -6,7 +6,7 @@ import {
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
 
-// Sewa Lapak Content Studio (khusus Creator). Bayar dengan VA/transfer manual/dompet digitalcoop.id lewat POST /payments/orders kind STUDIO.
+// Sewa Lapak Content Studio (khusus Creator). Sewa Node dengan VA/transfer manual/dompet digitalcoop.id lewat POST /payments/orders kind STUDIO.
 const router = Router();
 router.use(authenticateToken);
 router.get("/lapak", getMyLapak);

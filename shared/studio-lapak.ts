@@ -1,5 +1,5 @@
 // Lapak Content Studio: ruang kerja Creator di Content Studio untuk menyusun E-Book dan Kursus Mandiri.
-// Disewa per bulan, dibayar dengan Node Cadangan atau uang. Fungsi di berkas ini murni agar bisa diuji tanpa database.
+// Disewa per bulan: bayar dengan Node Cadangan (node berkurang), atau Sewa Node dengan uang (uang ke NODE POOL, node bertambah). Fungsi di berkas ini murni agar bisa diuji tanpa database.
 
 export const LAPAK_MAX_MONTHS = 12;
 export const LAPAK_METHODS = ["NODE", "WALLET", "VA", "MANUAL", "DC_WALLET"] as const;
@@ -50,11 +50,20 @@ export const validMonths = (v: unknown): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= LAPAK_MAX_MONTHS ? v : null;
 
 /**
- * Escrow NODE POOL di balik 1 Node Cadangan milik anggota: rata-rata escrow per poin dari pembelian yang memberinya poin,
- * dikali poin per node. Dipakai saat Node Cadangan ditukar untuk sewa Lapak: node itu tidak akan pernah menghasilkan bonus,
+ * Escrow NODE POOL di balik 1 Node Cadangan milik anggota, rata-rata dari semua cara anggota memperoleh node:
+ * - pembelian konten: escrow pembelian, setara (poin ÷ poin per node) node;
+ * - Sewa Node: uang sewa yang seluruhnya masuk NODE POOL, untuk node yang diberikan.
+ * Dipakai saat Node Cadangan ditukar untuk sewa Lapak: node itu tidak akan pernah menghasilkan bonus,
  * jadi escrow-nya dikembalikan ke Lembaga.
  */
-export const escrowPerNode = (escrowTotal: number, pointsTotal: number, pointsPerNode: number): number => {
-  if (!(pointsTotal > 0) || !(escrowTotal > 0) || !(pointsPerNode > 0)) return 0;
-  return Math.floor((escrowTotal * pointsPerNode) / pointsTotal);
+export const escrowPerNode = (escrowTotal: number, pointsTotal: number, pointsPerNode: number, sewaEscrow = 0, sewaNodes = 0): number => {
+  if (!(pointsPerNode > 0)) return 0;
+  const pts = Math.max(0, pointsTotal) + Math.max(0, sewaNodes) * pointsPerNode;
+  const esc = Math.max(0, escrowTotal) + Math.max(0, sewaEscrow);
+  if (!(pts > 0) || !(esc > 0)) return 0;
+  return Math.floor((esc * pointsPerNode) / pts);
 };
+
+/** Node Cadangan yang diberikan Sewa Node untuk sejumlah bulan. */
+export const sewaNodes = (months: number, nodesPerMonth: number): number =>
+  Math.max(0, Math.floor(months)) * Math.max(0, Math.floor(nodesPerMonth));

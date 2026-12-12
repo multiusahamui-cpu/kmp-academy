@@ -58,6 +58,9 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     <h3 className="text-2xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">
                        {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.finalPrice ?? course.price)}
                     </h3>
+                    {(course.rewardPointPercentEffective ?? 0) > 0 && (course.finalPrice ?? course.price) > 0 && (
+                       <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">{t('shop.rewardPoints', { p: Math.floor(((course.finalPrice ?? course.price) * (course.rewardPointPercentEffective ?? 0)) / 100 / 1000).toLocaleString('id-ID'), pct: course.rewardPointPercentEffective ?? 0 })}</p>
+                    )}
                     {(course.finalPrice ?? course.price) < course.price && (
                        <p className="text-xs text-gray-400"><s>{new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.price)}</s> {t('shop.discountPct', { percent: course.discountPercent ?? 0 })}{course.discountEndsAt ? t('shop.until', { date: new Date(course.discountEndsAt).toLocaleDateString('id-ID') }) : ''}</p>
                     )}

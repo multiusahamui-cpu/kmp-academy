@@ -5,6 +5,8 @@ import { eq, desc, inArray, sql } from "drizzle-orm";
 import { applyPercent } from "@shared/pricing";
 import { autoDiscountMap } from "./pricingController";
 import { courseIdRef } from "../lib/sql-refs";
+import { getConfigInt } from "../lib/system-config";
+import { REWARD_SOURCE_KINDS, effectivePointPercent, rewardConfigKeys, rewardKindForCourse } from "@shared/node-program";
 
 // Katalog publik. Pembuatan dan review kursus ada di courseAuthoringController.
 
@@ -18,12 +20,16 @@ export const getCourses = async (_req: any, res: any) => {
     .where(eq(courses.status, "PUBLISHED"))
     .orderBy(desc(courses.createdAt));
     const autos = await autoDiscountMap(rows.map((r) => r.course.id));
+    // Poin reward per konten (ditetapkan Creator; konten lama memakai bawaan per jenis).
+    const defaults = Object.fromEntries(await Promise.all(REWARD_SOURCE_KINDS.map(async (k) => [k, await getConfigInt(rewardConfigKeys(k).point)] as const)));
     successResponse(
       res,
       rows.map(({ course, studentsEnrolled }) => {
         const { reviewedBy: _rb, reviewNote: _rn, ...pub } = course;
         const a = autos.get(course.id);
-        return { ...pub, studentsEnrolled, discountPercent: a?.percent ?? 0, discountEndsAt: a?.endsAt ?? null, finalPrice: applyPercent(course.price, a?.percent ?? 0) };
+        const rk = rewardKindForCourse(course.type);
+        const rewardPointPercentEffective = rk ? effectivePointPercent(course.rewardPointPercent, defaults[rk] ?? 0) : 0;
+        return { ...pub, studentsEnrolled, discountPercent: a?.percent ?? 0, discountEndsAt: a?.endsAt ?? null, finalPrice: applyPercent(course.price, a?.percent ?? 0), rewardPointPercentEffective };
       }),
       "List of courses",
     );

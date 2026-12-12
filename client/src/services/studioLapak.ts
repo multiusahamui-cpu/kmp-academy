@@ -8,6 +8,7 @@ export interface LapakRental {
   months: number;
   amount: number;
   nodesSpent: number;
+  nodesGranted: number;
   escrowReleased: number;
   periodStart: string;
   periodEnd: string;

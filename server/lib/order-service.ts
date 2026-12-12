@@ -42,7 +42,7 @@ export const markPaid = async (tx: Tx, order: OrderRow, extra: Partial<typeof pa
       await notifyUser(tx, order.userId, "Pembayaran dikembalikan ke dompet", `Anda sudah terdaftar di kursus ini. Rp ${order.amount.toLocaleString("id-ID")} dikreditkan ke dompet Academy.`, "PEMBAYARAN");
     }
   } else if (order.kind === "STUDIO") {
-    // Sewa Lapak Content Studio: 100% pendapatan Lembaga; periode sewa diperpanjang (notifikasi dikirim di sana).
+    // Sewa Node: uang untuk NODE POOL, Creator mendapat Node Cadangan, periode Lapak diperpanjang (notifikasi dikirim di sana).
     await fulfillLapakOrder(tx, order);
   } else {
     await creditWallet(tx, order.userId, order.amount, `Top Up Saldo via ${methodLabel(order.method)}`, order.id, order.method);

@@ -35,8 +35,8 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "pembelajaran", label: "Pembelajaran", description: "Nilai bawaan ujian dan batas unggah materi." },
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
   { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus, Mentor, dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
-  { id: "poin", label: "Poin Reward & Escrow Node", description: "Per jenis konten (Kursus Mandiri, Workshop, E-Book): berapa persen uang yang dibayar pembeli menjadi poin reward (Rp1.000 = 1 poin) dan berapa persen disisihkan sebagai escrow NODE POOL. Escrow diambil lebih dulu; sisanya dibagi seperti biasa. Berlaku untuk pembelian berikutnya." },
-  { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dibayar dengan Node Cadangan atau uang (100% pendapatan Lembaga). Escrow NODE POOL di balik Node Cadangan yang dipakai dikembalikan ke Lembaga." },
+  { id: "poin", label: "Poin Reward & Escrow Node", description: "Poin reward kini ditetapkan Creator per konten saat mengajukan terbit (persen dari uang yang dibayar pembeli, Rp1.000 = 1 poin). Persentase poin di sini hanya bawaan untuk konten lama yang belum menetapkan sendiri. Escrow NODE POOL tetap per jenis konten: diambil lebih dulu, sisanya dibagi seperti biasa. Berlaku untuk pembelian berikutnya." },
+  { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dua cara: bayar dengan Node Cadangan (node berkurang; escrow NODE POOL di baliknya kembali ke Lembaga), atau Sewa Node dengan uang (seluruh uang masuk NODE POOL dan Creator mendapat Node Cadangan)." },
 ];
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
@@ -172,8 +172,8 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   // ── Poin Reward & Escrow Node ──
   {
     key: "mandiri_point_percent", group: "poin", type: "integer", isPublic: false,
-    label: "Kursus Mandiri: nilai poin reward",
-    description: "Persentase dari uang yang dibayar pembeli Kursus Mandiri yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: kursus Rp200.000 memberi 20 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    label: "Kursus Mandiri: poin reward bawaan (konten lama)",
+    description: "Hanya untuk Kursus Mandiri yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: kursus Rp200.000 memberi 20 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
@@ -184,8 +184,8 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   {
     key: "workshop_point_percent", group: "poin", type: "integer", isPublic: false,
-    label: "Workshop: nilai poin reward",
-    description: "Persentase dari uang yang dibayar pembeli Workshop yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: workshop Rp500.000 memberi 50 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    label: "Workshop: poin reward bawaan (konten lama)",
+    description: "Hanya untuk Workshop yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: workshop Rp500.000 memberi 50 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
@@ -196,8 +196,8 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   {
     key: "ebook_point_percent", group: "poin", type: "integer", isPublic: false,
-    label: "E-Book: nilai poin reward",
-    description: "Persentase dari uang yang dibayar pembeli E-Book yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    label: "E-Book: poin reward bawaan (konten lama)",
+    description: "Hanya untuk E-Book yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "50", min: 0, max: 100, unit: "%",
   },
   {
@@ -216,14 +216,14 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   // ── Lapak Content Studio ──
   {
     key: "studio_lapak_price", group: "studio", type: "integer", isPublic: false,
-    label: "Harga sewa Lapak per bulan",
-    description: "Harga sewa 1 Lapak Content Studio untuk 1 bulan bila dibayar dengan uang (dompet Academy, Virtual Account, transfer manual, atau dompet digitalcoop.id). Seluruhnya pendapatan Lembaga.",
+    label: "Harga Sewa Node per bulan",
+    description: "Harga Sewa Node: biaya 1 bulan Lapak Content Studio bila dibayar dengan uang (dompet digitalcoop.id, dompet Academy, Virtual Account, atau transfer manual). Seluruh uang masuk NODE POOL (dompet digitalcoop.id langsung ke dompet NODE POOL; cara lain menjadi escrow yang disetor Admin), dan Creator mendapat Node Cadangan.",
     defaultValue: "50000", min: 1000, max: 10000000, unit: "Rp",
   },
   {
     key: "studio_lapak_nodes_per_month", group: "studio", type: "integer", isPublic: false,
     label: "Node Cadangan per bulan sewa",
-    description: "Jumlah Node Cadangan yang dipakai untuk membayar 1 bulan sewa Lapak. Node yang dipakai hangus (tidak dipasang di jaringan) dan escrow NODE POOL di baliknya dikembalikan ke Lembaga.",
+    description: "Jumlah Node Cadangan per 1 bulan sewa Lapak. Bayar dengan node: sejumlah ini dipakai (hangus, tidak dipasang di jaringan; escrow NODE POOL di baliknya kembali ke Lembaga). Sewa Node dengan uang: sejumlah ini diberikan kepada Creator.",
     defaultValue: "1", min: 1, max: 100, unit: "node",
   },
   {

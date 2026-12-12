@@ -281,6 +281,13 @@
       "when": 1797071585132,
       "tag": "0039_lapak_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797096570443,
+      "tag": "0040_sewa_node_poin_konten",
+      "breakpoints": true
     }
   ]
 }

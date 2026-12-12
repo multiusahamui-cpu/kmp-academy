@@ -110,7 +110,7 @@ export const getFinanceSummary = async (_req: any, res: any) => {
       escrowShareTotal: num(s?.escrow_share_total), escrowShareThisMonth: num(s?.escrow_share_month),
       escrowDeposited: num(d?.deposited), escrowUndeposited, escrowToday: num(d?.accrued_today),
       escrowReleased: num(d?.released), escrowWithdrawn: num(d?.withdrawn),
-      // Sewa Lapak Content Studio: pendapatan uang 100% Lembaga, ditambah escrow Node Cadangan yang dikembalikan ke Lembaga.
+      // Sewa Lapak Content Studio: uang Sewa Node (untuk NODE POOL) dan node yang diberikan; escrow Node Cadangan yang dipakai kembali ke Lembaga.
       lapak,
       // Posisi dana NODE POOL = saldo dompet NODE POOL + escrow yang sudah terkumpul tetapi belum disetor.
       nodePoolBalance: poolBalance, nodePoolPosition: poolBalance === null ? null : poolBalance + escrowUndeposited,
