@@ -146,7 +146,7 @@ export const escrowPending = async (tx: Tx) => {
   const [last] = rowsOf(await tx.execute(sql`select max(created_at) as at from academy_node.escrow_ledger where kind = 'DEPOSIT'`));
   const since: Date | null = last?.at ? new Date(last.at) : null;
   const rows = rowsOf(await tx.execute(sql`
-    select coalesce(c.type::text, 'LAINNYA') as type, count(*)::int as n, coalesce(sum(l.amount), 0)::bigint as amount,
+    select coalesce(c.type::text, case when l.enrollment_id is null then 'SEWA_NODE' end, 'LAINNYA') as type, count(*)::int as n, coalesce(sum(l.amount), 0)::bigint as amount,
            min(l.created_at) as first_at, max(l.created_at) as last_at
     from academy_node.escrow_ledger l
     left join academy.enrollments e on e.id = l.enrollment_id

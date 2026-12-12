@@ -140,10 +140,17 @@ export const courses = academySchema.table("courses", {
   unpublishedBy: uuid("unpublished_by").references(() => users.id, { onDelete: "set null" }),
   // Nomor Terbitan KMP (katalog internal, bukan ISBN), diberikan saat E-Book/Kursus Mandiri pertama kali disetujui.
   ntk: varchar("ntk", { length: 24 }).unique(),
+  /**
+   * Poin reward yang dijanjikan Creator saat mengajukan terbit: persen dari uang yang dibayar pembeli (Rp1.000 = 1 poin).
+   * Null = belum ditetapkan (konten lama): memakai persentase bawaan per jenis di Konfigurasi Sistem.
+   */
+  rewardPointPercent: integer("reward_point_percent"),
 
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (t) => [
+  check("courses_reward_point_percent_ck", sql`${t.rewardPointPercent} is null or ${t.rewardPointPercent} between 0 and 100`),
+]);
 
 // Enrollments Table (Siswa mendaftar kursus)
 export const enrollments = academySchema.table("enrollments", {
@@ -517,7 +524,9 @@ export const studioAiUsage = academySchema.table("studio_ai_usage", {
 
 /**
  * Sewa Lapak Content Studio: satu baris per pembayaran (periode berurutan, tanpa celah selama masih dalam masa tenggang).
- * Lapak aktif sampai period_end terbesar. Dibayar dengan Node Cadangan (NODE) atau uang (100% pendapatan Lembaga).
+ * Lapak aktif sampai period_end terbesar. Dua cara:
+ * - NODE: bayar dengan Node Cadangan (node hangus, escrow di baliknya kembali ke Lembaga).
+ * - Sewa Node (WALLET/VA/MANUAL/DC_WALLET): bayar uang yang seluruhnya masuk NODE POOL, dan anggota MENDAPAT Node Cadangan (nodes_granted).
  */
 export const studioRentals = academySchema.table("studio_rentals", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -526,6 +535,8 @@ export const studioRentals = academySchema.table("studio_rentals", {
   months: integer("months").notNull(),
   amount: bigint("amount", { mode: "number" }).notNull().default(0), // rupiah yang dibayar (0 bila dengan node)
   nodesSpent: integer("nodes_spent").notNull().default(0),
+  /** Node Cadangan yang diberikan karena Sewa Node (bayar uang). */
+  nodesGranted: integer("nodes_granted").notNull().default(0),
   /** Escrow NODE POOL di balik node yang dipakai, dikembalikan ke Lembaga (escrow_ledger RELEASE). */
   escrowReleased: bigint("escrow_released", { mode: "number" }).notNull().default(0),
   periodStart: timestamp("period_start").notNull(),
@@ -535,7 +546,7 @@ export const studioRentals = academySchema.table("studio_rentals", {
 }, (t) => [
   index("studio_rentals_user_end_idx").on(t.userId, t.periodEnd),
   check("studio_rentals_months_ck", sql`${t.months} between 1 and 12 and ${t.periodEnd} > ${t.periodStart}`),
-  check("studio_rentals_pay_ck", sql`(${t.method} = 'NODE' and ${t.nodesSpent} > 0 and ${t.amount} = 0 and ${t.paymentOrderId} is null)
+  check("studio_rentals_pay_ck", sql`(${t.method} = 'NODE' and ${t.nodesSpent} > 0 and ${t.amount} = 0 and ${t.nodesGranted} = 0 and ${t.paymentOrderId} is null)
     or (${t.method} = 'WALLET' and ${t.amount} > 0 and ${t.nodesSpent} = 0 and ${t.escrowReleased} = 0 and ${t.paymentOrderId} is null)
     or (${t.method} in ('VA', 'MANUAL', 'DC_WALLET') and ${t.amount} > 0 and ${t.nodesSpent} = 0 and ${t.escrowReleased} = 0 and ${t.paymentOrderId} is not null)`),
 ]);
@@ -1022,13 +1033,15 @@ export const nodeRewardLedger = nodeProgramSchema.table("reward_ledger", {
   index("node_reward_user_created_idx").on(t.userId, t.createdAt),
   check("node_reward_kind_ck", sql`(${t.kind} in ('MANDIRI', 'WORKSHOP', 'EBOOK') and ${t.pointsDelta} > 0 and ${t.nodesDelta} = 0)
     or (${t.kind} = 'REDEEM' and ${t.pointsDelta} < 0 and ${t.nodesDelta} > 0)
-    or (${t.kind} in ('JOIN', 'STUDIO') and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)`),
+    or (${t.kind} in ('JOIN', 'STUDIO') and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)
+    or (${t.kind} = 'SEWA' and ${t.pointsDelta} = 0 and ${t.nodesDelta} > 0)`),
 ]);
 
 /**
  * Escrow NODE POOL dari penjualan E-Book.
- * - ACCRUE  : escrow terutang dari satu pembelian E-Book (enrollment_id).
- * - DEPOSIT : setoran Lembaga ke dompet NODE POOL di digitalcoop.id, dicatat admin.
+ * - ACCRUE  : escrow terutang dari satu pembelian konten (enrollment_id), atau uang Sewa Node Lapak Studio (reference = studio_rentals.id).
+ * - DEPOSIT : setoran Lembaga ke dompet NODE POOL di digitalcoop.id, dicatat admin; atau otomatis saat Sewa Node dibayar
+ *             langsung dari Simpanan Sukarela ke dompet NODE POOL (reference = studio_rentals.id).
  * - RELEASE : escrow di balik Node Cadangan yang dipakai sewa Lapak Studio, dikembalikan ke Lembaga (reference = studio_rentals.id).
  * - WITHDRAW: penarikan kelebihan dana dari dompet NODE POOL ke rekening Lembaga, dicatat admin.
  * Escrow belum disetor = ACCRUE − RELEASE − DEPOSIT + WITHDRAW (negatif = kelebihan di NODE POOL, perlu ditarik ke Lembaga).
@@ -1047,7 +1060,7 @@ export const nodeEscrowLedger = nodeProgramSchema.table("escrow_ledger", {
 }, (t) => [
   index("node_escrow_kind_created_idx").on(t.kind, t.createdAt),
   check("node_escrow_amount_ck", sql`${t.amount} > 0`),
-  check("node_escrow_kind_ck", sql`(${t.kind} = 'ACCRUE' and ${t.enrollmentId} is not null)
+  check("node_escrow_kind_ck", sql`(${t.kind} = 'ACCRUE' and (${t.enrollmentId} is not null or (${t.userId} is not null and ${t.reference} is not null)))
     or (${t.kind} in ('DEPOSIT', 'WITHDRAW') and ${t.enrollmentId} is null)
     or (${t.kind} = 'RELEASE' and ${t.enrollmentId} is null and ${t.userId} is not null)`),
 ]);

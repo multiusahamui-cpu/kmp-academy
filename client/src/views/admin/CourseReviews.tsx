@@ -10,6 +10,7 @@ interface ReviewRow {
   id: string; title: string; status: string; price: number; type: string; instructorName: string | null;
   submittedAt: string | null; reviewedAt: string | null; reviewNote: string | null; description: string | null;
   moduleCount: number; questionCount: number; examEnabled: boolean; unpublishedAt?: string | null; enrollmentCount?: number;
+  rewardPointPercent?: number | null;
 }
 
 const FILTERS = ['PENDING_REVIEW', 'PUBLISHED', 'REJECTED', 'UNPUBLISHED'];
@@ -77,6 +78,11 @@ const CourseReviews: React.FC = () => {
         <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">{selected.title}</h2>
           <p className="mt-1 text-sm text-gray-500">{t('adm2.crMeta', { c: selected.instructorName ?? '-', p: selected.price === 0 ? t('adm2.crFree') : rupiah(selected.price), d: fmt(selected.submittedAt) })}</p>
+          {['EBOOK', 'MANDIRI', 'WORKSHOP'].includes(selected.type) && (
+            <p className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+              {selected.rewardPointPercent == null ? t('adm2.crRewardNone') : t('adm2.crReward', { p: selected.rewardPointPercent, pts: Math.floor((selected.price * selected.rewardPointPercent) / 100 / 1000).toLocaleString('id-ID') })}
+            </p>
+          )}
           <p className="mt-4 whitespace-pre-line text-sm text-gray-700 dark:text-slate-300">{selected.description}</p>
           {detail?.licenseAcceptedAt && <p className="mt-3 text-xs text-green-600">{t('adm2.crLicense', { d: fmt(detail.licenseAcceptedAt) })}</p>}
         </div>

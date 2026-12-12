@@ -1,0 +1,16 @@
+ALTER TABLE "academy_node"."escrow_ledger" DROP CONSTRAINT "node_escrow_kind_ck";--> statement-breakpoint
+ALTER TABLE "academy_node"."reward_ledger" DROP CONSTRAINT "node_reward_kind_ck";--> statement-breakpoint
+ALTER TABLE "academy"."studio_rentals" DROP CONSTRAINT "studio_rentals_pay_ck";--> statement-breakpoint
+ALTER TABLE "academy"."courses" ADD COLUMN "reward_point_percent" integer;--> statement-breakpoint
+ALTER TABLE "academy"."studio_rentals" ADD COLUMN "nodes_granted" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "academy"."courses" ADD CONSTRAINT "courses_reward_point_percent_ck" CHECK ("academy"."courses"."reward_point_percent" is null or "academy"."courses"."reward_point_percent" between 0 and 100);--> statement-breakpoint
+ALTER TABLE "academy_node"."escrow_ledger" ADD CONSTRAINT "node_escrow_kind_ck" CHECK (("academy_node"."escrow_ledger"."kind" = 'ACCRUE' and ("academy_node"."escrow_ledger"."enrollment_id" is not null or ("academy_node"."escrow_ledger"."user_id" is not null and "academy_node"."escrow_ledger"."reference" is not null)))
+    or ("academy_node"."escrow_ledger"."kind" in ('DEPOSIT', 'WITHDRAW') and "academy_node"."escrow_ledger"."enrollment_id" is null)
+    or ("academy_node"."escrow_ledger"."kind" = 'RELEASE' and "academy_node"."escrow_ledger"."enrollment_id" is null and "academy_node"."escrow_ledger"."user_id" is not null));--> statement-breakpoint
+ALTER TABLE "academy_node"."reward_ledger" ADD CONSTRAINT "node_reward_kind_ck" CHECK (("academy_node"."reward_ledger"."kind" in ('MANDIRI', 'WORKSHOP', 'EBOOK') and "academy_node"."reward_ledger"."points_delta" > 0 and "academy_node"."reward_ledger"."nodes_delta" = 0)
+    or ("academy_node"."reward_ledger"."kind" = 'REDEEM' and "academy_node"."reward_ledger"."points_delta" < 0 and "academy_node"."reward_ledger"."nodes_delta" > 0)
+    or ("academy_node"."reward_ledger"."kind" in ('JOIN', 'STUDIO') and "academy_node"."reward_ledger"."points_delta" = 0 and "academy_node"."reward_ledger"."nodes_delta" < 0)
+    or ("academy_node"."reward_ledger"."kind" = 'SEWA' and "academy_node"."reward_ledger"."points_delta" = 0 and "academy_node"."reward_ledger"."nodes_delta" > 0));--> statement-breakpoint
+ALTER TABLE "academy"."studio_rentals" ADD CONSTRAINT "studio_rentals_pay_ck" CHECK (("academy"."studio_rentals"."method" = 'NODE' and "academy"."studio_rentals"."nodes_spent" > 0 and "academy"."studio_rentals"."amount" = 0 and "academy"."studio_rentals"."nodes_granted" = 0 and "academy"."studio_rentals"."payment_order_id" is null)
+    or ("academy"."studio_rentals"."method" = 'WALLET' and "academy"."studio_rentals"."amount" > 0 and "academy"."studio_rentals"."nodes_spent" = 0 and "academy"."studio_rentals"."escrow_released" = 0 and "academy"."studio_rentals"."payment_order_id" is null)
+    or ("academy"."studio_rentals"."method" in ('VA', 'MANUAL', 'DC_WALLET') and "academy"."studio_rentals"."amount" > 0 and "academy"."studio_rentals"."nodes_spent" = 0 and "academy"."studio_rentals"."escrow_released" = 0 and "academy"."studio_rentals"."payment_order_id" is not null));

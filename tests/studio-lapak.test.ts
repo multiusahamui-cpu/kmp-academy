@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, escrowPerNode, lapakState, nextPeriod, validMonths } from "@shared/studio-lapak";
+import { addMonths, escrowPerNode, lapakState, nextPeriod, sewaNodes, validMonths } from "@shared/studio-lapak";
+import { effectivePointPercent, rewardPoints, validRewardPercent } from "@shared/node-program";
 import { getConfigDefinition } from "@shared/system-config";
 
 const d = (s: string) => new Date(s);
@@ -51,5 +52,43 @@ describe("Lapak Content Studio", () => {
     expect(getConfigDefinition("studio_lapak_nodes_per_month")?.defaultValue).toBe("1");
     expect(getConfigDefinition("studio_lapak_quota_mb")?.defaultValue).toBe("50");
     expect(getConfigDefinition("studio_lapak_grace_days")?.defaultValue).toBe("7");
+  });
+});
+
+describe("Sewa Node dan poin reward per konten", () => {
+  it("Sewa Node memberi Node Cadangan per bulan sewa", () => {
+    expect(sewaNodes(1, 1)).toBe(1);
+    expect(sewaNodes(3, 1)).toBe(3);
+    expect(sewaNodes(2, 2)).toBe(4);
+    expect(sewaNodes(0, 1)).toBe(0);
+  });
+
+  it("escrow per node ikut menghitung node dari Sewa Node", () => {
+    // Hanya Sewa Node: Rp50.000 untuk 1 node.
+    expect(escrowPerNode(0, 0, 50, 50_000, 1)).toBe(50_000);
+    // E-Book (65.000 escrow, 50 poin = 1 node) + Sewa Node (50.000, 1 node): rata-rata 57.500 per node.
+    expect(escrowPerNode(65_000, 50, 50, 50_000, 1)).toBe(57_500);
+    // Tanpa sewa: perilaku lama.
+    expect(escrowPerNode(65_000, 50, 50, 0, 0)).toBe(65_000);
+  });
+
+  it("persentase poin: yang ditetapkan Creator, atau bawaan untuk konten lama", () => {
+    expect(effectivePointPercent(null, 100)).toBe(100);
+    expect(effectivePointPercent(undefined, 50)).toBe(50);
+    expect(effectivePointPercent(25, 100)).toBe(25);
+    expect(effectivePointPercent(0, 100)).toBe(0);
+    // Contoh pemilik: Rp1.000.000 dengan 100% = 1.000 poin = 20 node (50 poin per node).
+    const points = rewardPoints(1_000_000, effectivePointPercent(100, 0));
+    expect(points).toBe(1_000);
+    expect(Math.floor(points / 50)).toBe(20);
+  });
+
+  it("validasi persentase poin dari Creator", () => {
+    expect(validRewardPercent(0)).toBe(0);
+    expect(validRewardPercent(100)).toBe(100);
+    expect(validRewardPercent(101)).toBeNull();
+    expect(validRewardPercent(-1)).toBeNull();
+    expect(validRewardPercent(12.5)).toBeNull();
+    expect(validRewardPercent("50")).toBeNull();
   });
 });

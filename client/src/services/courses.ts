@@ -28,6 +28,12 @@ export interface CourseDetail {
   /** Diisi bila ditarik dari etalase oleh Direktur/Admin (status kembali DRAFT). */
   unpublishedAt?: string | null;
   licenseAcceptedAt: string | null;
+  /** Poin reward yang ditetapkan Creator (persen); null = belum ditetapkan. */
+  rewardPointPercent?: number | null;
+  /** Persentase poin yang berlaku untuk pembeli (termasuk bawaan untuk konten lama). */
+  rewardPointPercentEffective?: number;
+  /** Poin untuk 1 Node Cadangan (Konfigurasi Sistem). */
+  pointsPerNode?: number;
   pricing: { basePrice: number; discountPercent: number; discountEndsAt: string | null; finalPrice: number };
   exam: { enabled: boolean; passingGrade: number; durationMinutes: number; questionCount: number };
   modules: ModuleDto[];
@@ -93,7 +99,7 @@ export const courseAuthoringApi = {
   addQuestion: (id: string, data: { question: string; options: string[]; correctIndex: number }) => api.post(`/courses/${id}/exam/questions`, data),
   updateQuestion: (id: string, qid: string, data: { question: string; options: string[]; correctIndex: number }) => api.put(`/courses/${id}/exam/questions/${qid}`, data),
   deleteQuestion: (id: string, qid: string) => api.delete(`/courses/${id}/exam/questions/${qid}`),
-  publish: (id: string, acceptLicense: boolean) => api.post(`/courses/${id}/publish`, { acceptLicense }),
+  publish: (id: string, acceptLicense: boolean, rewardPointPercent?: number | null) => api.post(`/courses/${id}/publish`, { acceptLicense, rewardPointPercent }),
   listDiscounts: (id: string) => api.get(`/courses/${id}/discounts`),
   createDiscount: (id: string, data: Record<string, unknown>) => api.post(`/courses/${id}/discounts`, data),
   createBulkCodes: (id: string, data: Record<string, unknown>) => api.post(`/courses/${id}/discounts/bulk`, data),

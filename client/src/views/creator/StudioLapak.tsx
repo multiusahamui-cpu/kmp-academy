@@ -46,19 +46,24 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
     void (async () => { try { setMethods((await paymentApi.methods()).data.data as PaymentMethods); } catch { setMethods(null); } })();
   }, [load]);
 
+  // Sewa Node: dompet digitalcoop.id diutamakan (Simpanan Sukarela langsung ke dompet NODE POOL).
   const available = useMemo(() => {
-    const list: MoneyMethod[] = ['WALLET'];
+    const list: MoneyMethod[] = [];
     if (methods?.dcWallet.enabled) list.push('DC_WALLET');
+    list.push('WALLET');
     if (methods?.va.enabled) list.push('VA');
     if (methods?.manual.enabled) list.push('MANUAL');
     return list;
   }, [methods]);
+  const [methodTouched, setMethodTouched] = useState(false);
+  useEffect(() => { if (!methodTouched && available[0] && available[0] !== method) setMethod(available[0]); }, [available, methodTouched, method]);
 
   if (loadError) return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{loadError}</div>;
   if (!data) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-digitalcoop-600" /></div>;
 
   const nodesNeeded = months * data.nodesPerMonth;
   const total = months * data.price;
+  const nodesGranted = months * data.nodesPerMonth;
   const enoughNodes = data.reserveNodes >= nodesNeeded;
   const enoughWallet = data.walletBalance >= total;
   const openOrderId = order?.id ?? data.openOrder?.id ?? null;
@@ -85,7 +90,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
     setBusy('MONEY'); setError('');
     try {
       if (method === 'WALLET') {
-        if (!window.confirm(t('lapak.walletConfirm', { a: rupiah(total), m: months }))) return;
+        if (!window.confirm(t('lapak.walletConfirm', { a: rupiah(total), m: months, n: nodesGranted }))) return;
         await lapakApi.payWallet(months);
         toast.success(t('lapak.paid'));
         await load();
@@ -103,7 +108,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
 
   const methodRow = (key: MoneyMethod, icon: React.ReactNode, title: string, hint: string) => (
     <label key={key} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${method === key ? 'border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 dark:border-slate-700'}`}>
-      <input type="radio" name="lapak-method" className="mt-1" checked={method === key} onChange={() => setMethod(key)} />
+      <input type="radio" name="lapak-method" className="mt-1" checked={method === key} onChange={() => { setMethod(key); setMethodTouched(true); }} />
       <span className="mt-0.5 text-digitalcoop-600">{icon}</span>
       <span className="flex-1"><span className="block text-sm font-bold text-gray-900 dark:text-white">{title}</span><span className="block text-xs text-gray-500 dark:text-slate-400">{hint}</span></span>
     </label>
@@ -171,9 +176,11 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
               <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Wallet size={18} className="text-digitalcoop-600" /> {t('lapak.byMoney')}</p>
               <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{rupiah(total)}</p>
               <p className="text-xs text-gray-500 dark:text-slate-400">{t('lapak.pricePer', { a: rupiah(data.price) })}</p>
+              <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-digitalcoop-50 px-2.5 py-1 text-xs font-bold text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Coins size={14} /> {t('lapak.sewaGet', { n: nodesGranted })}</p>
+              <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('lapak.sewaNote', { n: nodesGranted })}</p>
               <div className="mt-3 space-y-2">
+                {available.includes('DC_WALLET') && methodRow('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), `${t('shop.mDcHintNoBal')} · ${t('lapak.sewaDcNote')}`)}
                 {methodRow('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), `${t('shop.balance')} ${rupiah(data.walletBalance)}${enoughWallet ? '' : t('shop.insufficient')}`)}
-                {available.includes('DC_WALLET') && methodRow('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), t('shop.mDcHintNoBal'))}
                 {available.includes('VA') && methodRow('VA', <CreditCard size={18} />, t('shop.mVaTitle'), t('shop.mVaHint'))}
                 {available.includes('MANUAL') && methodRow('MANUAL', <Building2 size={18} />, t('shop.mManualTitle'), t('shop.mManualHint'))}
                 {method === 'VA' && (
@@ -203,7 +210,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-600 dark:bg-slate-800 dark:text-slate-300">
-                <tr><th className="px-3 py-2">{t('lapak.thDate')}</th><th className="px-3 py-2">{t('lapak.thMethod')}</th><th className="px-3 py-2">{t('lapak.thMonths')}</th><th className="px-3 py-2 text-right">{t('lapak.thPaid')}</th><th className="px-3 py-2">{t('lapak.thPeriod')}</th></tr>
+                <tr><th className="px-3 py-2">{t('lapak.thDate')}</th><th className="px-3 py-2">{t('lapak.thMethod')}</th><th className="px-3 py-2">{t('lapak.thMonths')}</th><th className="px-3 py-2 text-right">{t('lapak.thPaid')}</th><th className="px-3 py-2 text-right">{t('lapak.thNodes')}</th><th className="px-3 py-2">{t('lapak.thPeriod')}</th></tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {data.history.map((h) => (
@@ -211,7 +218,8 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
                     <td className="whitespace-nowrap px-3 py-2">{date(h.createdAt)}</td>
                     <td className="px-3 py-2">{methodLabel(h.method)}</td>
                     <td className="px-3 py-2">{h.months}</td>
-                    <td className="px-3 py-2 text-right font-mono">{h.method === 'NODE' ? t('lapak.nodeCost', { n: h.nodesSpent }) : rupiah(Number(h.amount))}</td>
+                    <td className="px-3 py-2 text-right font-mono">{h.method === 'NODE' ? '–' : rupiah(Number(h.amount))}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${h.method === 'NODE' ? 'text-gray-600 dark:text-slate-300' : 'text-digitalcoop-700 dark:text-digitalcoop-300'}`}>{h.method === 'NODE' ? `−${h.nodesSpent}` : `+${h.nodesGranted ?? 0}`}</td>
                     <td className="whitespace-nowrap px-3 py-2">{date(h.periodStart)} – {date(h.periodEnd)}</td>
                   </tr>
                 ))}

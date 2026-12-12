@@ -41,7 +41,7 @@ export default function NodePoolEscrowPanel({ escrow, onDeposit, onWithdraw, onS
   const released = Number(escrow.released ?? 0);
   const withdrawn = Number(escrow.withdrawn ?? 0);
   const lapak = "lapak" in escrow ? escrow.lapak : undefined;
-  const typeLabel = (k: string) => (["EBOOK", "MANDIRI", "WORKSHOP"].includes(k) ? t(`wal.nuType_${k}`) : k);
+  const typeLabel = (k: string) => (["EBOOK", "MANDIRI", "WORKSHOP", "SEWA_NODE"].includes(k) ? t(`wal.nuType_${k}`) : k);
   const dateOf = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-");
 
   // Nominal dan uraian setoran diisi otomatis dari data: Admin cukup memeriksa, mentransfer, lalu mengisi referensi transfer.
@@ -105,7 +105,8 @@ export default function NodePoolEscrowPanel({ escrow, onDeposit, onWithdraw, onS
           <p className="font-bold text-gray-900 dark:text-white">{t("net.lapakTitle")}</p>
           <div className="mt-1 grid gap-2 sm:grid-cols-2">
             <Row k={t("net.lapakActive")} v={num(lapak.activeLapak)} />
-            <Row k={t("net.lapakRevenue")} v={`${rupiah(lapak.revenue)} · ${t("net.lapakMonth", { a: rupiah(lapak.revenueThisMonth) })}`} />
+            <Row k={t("net.lapakRevenue")} v={`${rupiah(lapak.revenue)} · ${t("net.lapakMonth", { a: rupiah(lapak.revenueThisMonth) })} · ${t("net.lapakDirect", { a: rupiah(lapak.directToPool ?? 0) })}`} />
+            <Row k={t("net.lapakGranted")} v={num(lapak.nodesGranted ?? 0)} />
             <Row k={t("net.lapakNodes")} v={num(lapak.nodesSpent)} />
             <Row k={t("net.lapakReleased")} v={rupiah(lapak.escrowReleased)} />
           </div>

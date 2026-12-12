@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { categories, courseExamQuestions, courseModules, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
 import { NTK_KIND, formatNtk, validNtk } from "@shared/studio";
+import { effectivePointPercent, rewardConfigKeys, rewardKindForCourse, validRewardPercent } from "@shared/node-program";
 import { successResponse, errorResponse } from "../utils/response";
 import { notifyUser } from "../lib/cards";
 import { checkSession } from "../lib/session-user";
@@ -188,10 +189,14 @@ export const getCourseDetails = async (req: any, res: any) => {
 
     const { reviewedBy: _rb, reviewNote, ...pub } = course;
     const auto = (await autoDiscountMap([course.id])).get(course.id);
+    const rk = rewardKindForCourse(course.type);
+    // Persentase poin reward yang berlaku untuk pembeli (yang ditetapkan Creator, atau bawaan untuk konten lama).
+    const rewardPointPercentEffective = rk ? effectivePointPercent(course.rewardPointPercent, await getConfigInt(rewardConfigKeys(rk).point)) : 0;
     successResponse(
       res,
       {
         ...pub,
+        rewardPointPercentEffective, pointsPerNode: await getConfigInt("node_points_per_node"),
         pricing: { basePrice: course.price, discountPercent: auto?.percent ?? 0, discountEndsAt: auto?.endsAt ?? null, finalPrice: applyPercent(course.price, auto?.percent ?? 0) },
         ...(isOwner || isReviewer ? { reviewNote } : {}),
         studentsEnrolled: Number(enr?.n ?? 0),
@@ -570,6 +575,10 @@ export const requestPublish = async (req: any, res: any) => {
     if (!course) return;
     if (!(await requireAcceptance(req, res, "CREATOR_AGREEMENT"))) return;
     const accept = req.body?.acceptLicense === true;
+    // Poin reward yang dijanjikan Creator untuk konten ini (persen dari uang yang dibayar pembeli).
+    const rawPct = req.body?.rewardPointPercent;
+    const pctIn = rawPct === undefined || rawPct === null || rawPct === "" ? null : validRewardPercent(typeof rawPct === "string" ? Number(rawPct) : rawPct);
+    if (rawPct !== undefined && rawPct !== null && rawPct !== "" && pctIn === null) return errorResponse(res, "Persentase poin reward harus bilangan bulat 0 sampai 100.", 400);
 
     const result = await db.transaction(async (tx) => {
       const [c] = await tx.select().from(courses).where(eq(courses.id, course.id)).for("update").limit(1);
@@ -585,9 +594,12 @@ export const requestPublish = async (req: any, res: any) => {
         questionCount: Number(q?.n ?? 0),
         licenseAccepted: accept || !!c.licenseAcceptedAt,
       });
+      const rewardKind = rewardKindForCourse(c.type);
+      const rewardPct = rewardKind ? pctIn ?? c.rewardPointPercent : null;
+      if (rewardKind && rewardPct == null) problems.push("Tetapkan persentase poin reward untuk pembeli (0–100%).");
       if (problems.length > 0) return { code: 400 as const, message: "Kursus belum siap diajukan.", problems };
       const now = new Date();
-      await tx.update(courses).set({ status: "PENDING_REVIEW", submittedAt: now, reviewNote: null, licenseAcceptedAt: c.licenseAcceptedAt ?? now, licenseVersion: c.licenseVersion ?? LICENSE_VERSION, sessions: mods.length, updatedAt: now }).where(eq(courses.id, c.id));
+      await tx.update(courses).set({ status: "PENDING_REVIEW", submittedAt: now, reviewNote: null, rewardPointPercent: rewardPct, licenseAcceptedAt: c.licenseAcceptedAt ?? now, licenseVersion: c.licenseVersion ?? LICENSE_VERSION, sessions: mods.length, updatedAt: now }).where(eq(courses.id, c.id));
       const admins = await tx.select({ id: users.id }).from(users).where(eq(users.role, "ADMIN_SYSTEM"));
       for (const a of admins) await notifyUser(tx, a.id, "Kursus menunggu review", `"${c.title}" diajukan untuk terbit. Tinjau di menu Review Kursus.`, "ADMIN");
       return { code: 200 as const, message: "Kursus diajukan. Admin akan meninjau sebelum terbit." };
@@ -613,7 +625,7 @@ export const listCourseReviews = async (req: any, res: any) => {
       .select({
         id: courses.id, title: courses.title, status: courses.status, price: courses.price, type: courses.type, submittedAt: courses.submittedAt,
         reviewedAt: courses.reviewedAt, reviewNote: courses.reviewNote, instructorName: courses.instructorName, thumbnail: courses.thumbnail,
-        description: courses.description, examEnabled: courses.examEnabled, unpublishedAt: courses.unpublishedAt,
+        description: courses.description, examEnabled: courses.examEnabled, unpublishedAt: courses.unpublishedAt, rewardPointPercent: courses.rewardPointPercent,
         enrollmentCount: sql<number>`(select count(*)::int from academy.enrollments e where e.course_id = ${courseIdRef})`,
         moduleCount: sql<number>`(select count(*)::int from academy.course_modules m where m.course_id = ${courseIdRef})`,
         questionCount: sql<number>`(select count(*)::int from academy.course_exam_questions q where q.course_id = ${courseIdRef})`,

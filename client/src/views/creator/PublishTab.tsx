@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle, Circle, Loader2, ShieldCheck } from 'lucide-react';
+import { CheckCircle, Circle, Coins, Loader2, ShieldCheck } from 'lucide-react';
 import { CourseDetail, courseAuthoringApi } from '../../services/courses';
 import { apiMessage } from '../../services/payments';
 import { btnPrimary } from './ui';
@@ -18,6 +18,13 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
   const [error, setError] = useState('');
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState('');
+  // Poin reward yang dijanjikan Creator untuk pembeli (E-Book, Kursus Mandiri, Workshop).
+  const rewardKind = ['EBOOK', 'MANDIRI', 'WORKSHOP'].includes(course.type);
+  const [rewardPct, setRewardPct] = useState<string>(course.rewardPointPercent == null ? '' : String(course.rewardPointPercent));
+  const pctNum = rewardPct === '' ? null : Number(rewardPct);
+  const pctOk = pctNum !== null && Number.isInteger(pctNum) && pctNum >= 0 && pctNum <= 100;
+  const PER_NODE = course.pointsPerNode && course.pointsPerNode > 0 ? course.pointsPerNode : 50;
+  const examplePoints = pctOk ? Math.floor((course.price * (pctNum as number)) / 100 / 1000) : 0;
 
   const emptyModules = course.modules.filter((m) => !m.hasContent).length;
   const checks: [boolean, string][] = [
@@ -26,13 +33,14 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
     [course.modules.length > 0, t('creator.pbOneMod')],
     [course.modules.length > 0 && emptyModules === 0, t('creator.pbAllContent')],
     [!course.exam.enabled || course.exam.questionCount >= 3, course.exam.enabled ? t('creator.pbExamOn', { n: course.exam.questionCount }) : t('creator.pbExamOff')],
+    ...(rewardKind ? [[pctOk, t('creator.pbReward')] as [boolean, string]] : []),
     [accepted, t('creator.pbLicense')],
   ];
 
   const submit = async () => {
     setBusy(true); setError(''); setProblems([]);
     try {
-      await courseAuthoringApi.publish(course.id, accepted);
+      await courseAuthoringApi.publish(course.id, accepted, rewardKind && pctOk ? pctNum : null);
       setDone(t('creator.pbDone'));
       onChanged();
     } catch (err) {
@@ -71,6 +79,23 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
           </p>
         ))}
       </div>
+
+      {rewardKind && (
+        <div className="rounded-lg border border-gray-200 p-5 dark:border-slate-700">
+          <h3 className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Coins size={18} className="text-amber-500" /> {t('creator.pbRewardTitle')}</h3>
+          <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">{t('creator.pbRewardSub', { n: PER_NODE })}</p>
+          <label htmlFor="reward-pct" className="mt-3 block text-sm font-medium text-gray-700 dark:text-slate-300">{t('creator.pbRewardLabel')}</label>
+          <div className="mt-1 flex items-center gap-2">
+            <input id="reward-pct" type="number" min={0} max={100} step={1} inputMode="numeric" disabled={!editable} value={rewardPct}
+              onChange={(e) => setRewardPct(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+              className="w-28 rounded-lg border border-gray-300 p-2 text-right dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+            <span className="text-sm text-gray-600 dark:text-slate-300">%</span>
+          </div>
+          {pctOk && (course.price > 0
+            ? <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('creator.pbRewardEx', { a: new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.price), p: examplePoints.toLocaleString('id-ID'), nodes: (Math.floor((examplePoints / PER_NODE) * 10) / 10).toLocaleString('id-ID') })}</p>
+            : <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('creator.pbRewardFree')}</p>)}
+        </div>
+      )}
 
       <div className="rounded-lg border border-gray-200 bg-gray-50 p-6 dark:border-slate-700 dark:bg-slate-800/50">
         <h3 className="mb-4 flex items-center text-lg font-bold text-gray-900 dark:text-white"><ShieldCheck className="mr-2 text-digitalcoop-600" /> {t('creator.pbLicTitle')}</h3>

@@ -1,7 +1,7 @@
 // Inti pembelian kursus: reservasi harga/promo, pemenuhan enrollment, dan pelepasan reservasi.
 // Semua fungsi berjalan di dalam transaksi pemanggil (tx).
 import { splitRevenue, takeEscrow } from "@shared/revenue";
-import { rewardConfigKeys, rewardKindForCourse } from "@shared/node-program";
+import { effectivePointPercent, rewardConfigKeys, rewardKindForCourse } from "@shared/node-program";
 import { splitWorkshopRevenue } from "@shared/workshop";
 import { getConfigInt } from "./system-config";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
@@ -74,9 +74,10 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   // Kursus WORKSHOP punya kelas Mentor: hasil dibagi pemilik materi / Mentor / Lembaga.
   const [wsClass] = await tx.select({ id: mentorClasses.id, mentorId: mentorClasses.mentorId, name: mentorClasses.name }).from(mentorClasses)
     .where(and(eq(mentorClasses.courseId, f.courseId), eq(mentorClasses.archived, false))).limit(1);
-  const [course] = await tx.select({ type: courses.type, title: courses.title, instructorId: courses.instructorId }).from(courses).where(eq(courses.id, f.courseId)).limit(1);
-  // Poin reward & escrow NODE POOL per jenis konten (persentase di Konfigurasi Sistem). Escrow diambil lebih dulu,
-  // sisanya dibagi seperti biasa. CERTIFICATION tidak memberi poin/escrow.
+  const [course] = await tx.select({ type: courses.type, title: courses.title, instructorId: courses.instructorId, rewardPointPercent: courses.rewardPointPercent }).from(courses).where(eq(courses.id, f.courseId)).limit(1);
+  // Poin reward: persentase yang ditetapkan Creator untuk konten ini (konten lama: bawaan per jenis di Konfigurasi Sistem).
+  // Escrow NODE POOL per jenis konten (Konfigurasi Sistem), diambil lebih dulu; sisanya dibagi seperti biasa.
+  // CERTIFICATION tidak memberi poin/escrow.
   const kind = rewardKindForCourse(course?.type);
   const keys = kind ? rewardConfigKeys(kind) : null;
   const { escrow, rest } = takeEscrow(f.amountPaid, keys ? await getConfigInt(keys.escrow) : 0);
@@ -98,7 +99,7 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   if (kind && keys) {
     await creditContentPurchase(tx, {
       kind, enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid, escrow,
-      pointPercent: await getConfigInt(keys.point), isOwner: course!.instructorId === f.userId || wsClass?.mentorId === f.userId,
+      pointPercent: effectivePointPercent(course!.rewardPointPercent, await getConfigInt(keys.point)), isOwner: course!.instructorId === f.userId || wsClass?.mentorId === f.userId,
     });
   }
   if (wsClass && wsClass.mentorId !== f.userId) {

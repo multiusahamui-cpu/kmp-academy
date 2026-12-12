@@ -175,6 +175,8 @@ export interface Course {
   price: number;
   /** Harga setelah diskon otomatis yang sedang berlaku (dihitung server). */
   finalPrice?: number;
+  /** Persen poin reward untuk pembeli (ditetapkan Creator; konten lama memakai bawaan). */
+  rewardPointPercentEffective?: number;
   discountPercent?: number;
   discountEndsAt?: string | null;
   type: CourseType;
