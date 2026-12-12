@@ -5,7 +5,8 @@ import { apiMessage, paymentAdminApi, rupiah } from '../../services/payments';
 
 interface Item {
   id: string;
-  kind: 'COURSE' | 'TOPUP';
+  kind: 'COURSE' | 'TOPUP' | 'STUDIO';
+  studioMonths?: number | null;
   method: 'VA' | 'MANUAL' | 'DC_WALLET';
   status: string;
   amount: number;
@@ -129,7 +130,7 @@ const PaymentVerification: React.FC = () => {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-bold text-gray-900 dark:text-white">{it.userName} <span className="text-xs font-normal text-gray-400">{it.userEmail}</span></p>
-                  <p className="text-sm text-gray-600 dark:text-slate-300">{it.kind === 'COURSE' ? it.courseTitle ?? t('adm2.pvCourse') : t('adm2.pvTopup')} • {t(`adm2.pvm${it.method}`)}{it.bank ? ` ${it.bank.toUpperCase()}` : ''}</p>
+                  <p className="text-sm text-gray-600 dark:text-slate-300">{it.kind === 'COURSE' ? it.courseTitle ?? t('adm2.pvCourse') : it.kind === 'STUDIO' ? t('adm2.pvStudio', { m: it.studioMonths ?? 1 }) : t('adm2.pvTopup')} • {t(`adm2.pvm${it.method}`)}{it.bank ? ` ${it.bank.toUpperCase()}` : ''}</p>
                   <p className="text-xs text-gray-400">{t('adm2.pvCreated', { d: new Date(it.createdAt).toLocaleString(loc) })}{it.proofUploadedAt ? t('adm2.pvProof', { d: new Date(it.proofUploadedAt).toLocaleString(loc) }) : ''}</p>
                   {it.decisionNote && <p className="text-xs text-gray-500">{t('adm2.pvNoteL', { n: it.decisionNote })}</p>}
                   {it.paidReference && <p className="text-xs text-gray-500">{t('adm2.pvRefL', { r: it.paidReference, d: it.paidDate ?? '-' })}</p>}

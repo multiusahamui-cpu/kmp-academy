@@ -32,6 +32,7 @@ router.post("/node-tree/root", nodeTree.setNodeTreeRoot);
 // Escrow E-Book untuk NODE POOL: dicatat per pembelian, disetor manual oleh Lembaga
 router.get("/node-escrow", nodeEscrow.getNodeEscrow);
 router.post("/node-escrow/deposits", nodeEscrow.createNodeEscrowDeposit);
+router.post("/node-escrow/withdrawals", nodeEscrow.createNodeEscrowWithdraw);
 
 // Pengangkatan Direktur / Admin Sistem
 router.get("/staff", appointments.listStaff);

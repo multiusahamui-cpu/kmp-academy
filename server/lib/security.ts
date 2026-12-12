@@ -67,3 +67,5 @@ export const emailChangeLimiter = limiter(15, 10, "Terlalu banyak percobaan gant
 // Lupa password: minta kode (anti banjir email) dan setel ulang (anti tebak kode), per IP.
 export const forgotLimiter = limiter(15, 5, "Terlalu banyak permintaan kode. Coba lagi dalam 15 menit.");
 export const resetLimiter = limiter(15, 10, "Terlalu banyak percobaan. Coba lagi dalam 15 menit.");
+// Bantuan AI Content Studio (selain kuota bulanan per Creator).
+export const aiLimiter = limiter(10, 15, "Terlalu banyak permintaan AI. Tunggu beberapa menit.");

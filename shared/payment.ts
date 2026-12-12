@@ -1,6 +1,6 @@
 // Aturan order pembayaran Academy (murni, tanpa DB) agar bisa diuji. Server memakai ulang saat membuat dan memutuskan order.
 
-export const ORDER_KINDS = ["COURSE", "TOPUP"] as const;
+export const ORDER_KINDS = ["COURSE", "TOPUP", "STUDIO"] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 export const ORDER_METHODS = ["VA", "MANUAL", "DC_WALLET"] as const;
 export type OrderMethod = (typeof ORDER_METHODS)[number];

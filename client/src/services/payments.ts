@@ -5,9 +5,10 @@ export type OrderMethod = 'VA' | 'MANUAL' | 'DC_WALLET';
 
 export interface PaymentOrder {
   id: string;
-  kind: 'COURSE' | 'TOPUP';
+  kind: 'COURSE' | 'TOPUP' | 'STUDIO';
   courseId: string | null;
   courseTitle: string | null;
+  studioMonths?: number | null;
   method: OrderMethod;
   status: OrderStatus;
   amount: number;
@@ -31,7 +32,8 @@ export interface PaymentMethods {
 }
 
 export interface CreateOrderInput {
-  kind: 'COURSE' | 'TOPUP';
+  kind: 'COURSE' | 'TOPUP' | 'STUDIO';
+  months?: number;
   method: OrderMethod;
   courseId?: string;
   promoCode?: string;

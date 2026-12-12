@@ -1,0 +1,62 @@
+import api from "./api";
+import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/studio";
+import type { LapakStatus } from "./studioLapak";
+
+export interface StudioUsage {
+  lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number };
+  quotaBytes: number;
+  usedBytes: number;
+  aiUsed: number;
+  aiQuota: number;
+  aiReady: boolean;
+}
+
+export interface StudioProjectRow {
+  id: string;
+  kind: StudioKind;
+  title: string;
+  courseId: string | null;
+  sentAt: string | null;
+  updatedAt: string;
+  courseStatus: string | null;
+}
+
+export interface StudioAsset { id: string; mime: string; bytes: number; caption: string | null; createdAt: string }
+
+export interface StudioProject {
+  id: string;
+  kind: StudioKind;
+  title: string;
+  data: EbookData | MandiriData;
+  courseId: string | null;
+  sentAt: string | null;
+  updatedAt: string;
+  assets: StudioAsset[];
+  course: null | { id: string; status: string; ntk: string | null; reviewNote: string | null };
+  usage: StudioUsage;
+  checks: CheckItem[];
+  jp: number | null;
+}
+
+export type AiTask = "OUTLINE" | "CHAPTER" | "SESSION" | "QUIZ" | "EXAM";
+
+export const studioApi = {
+  list: () => api.get("/studio/projects"),
+  create: (kind: StudioKind, title: string) => api.post("/studio/projects", { kind, title }),
+  get: (id: string) => api.get(`/studio/projects/${id}`),
+  save: (id: string, title: string, data: EbookData | MandiriData) => api.put(`/studio/projects/${id}`, { title, data }),
+  remove: (id: string) => api.delete(`/studio/projects/${id}`),
+  upload: (id: string, file: File, caption: string) => {
+    const fd = new FormData();
+    fd.append("caption", caption);
+    fd.append("file", file);
+    return api.post(`/studio/projects/${id}/assets`, fd);
+  },
+  removeAsset: (assetId: string) => api.delete(`/studio/assets/${assetId}`),
+  ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; data: EbookData | MandiriData }) =>
+    api.post(`/studio/projects/${id}/ai`, body, { timeout: 200_000 }),
+  send: (id: string) => api.post(`/studio/projects/${id}/send`),
+};
+
+export const assetUrl = (assetId: string) => `${api.defaults.baseURL}/studio/assets/${assetId}`;
+export const pdfUrl = (projectId: string) => `${api.defaults.baseURL}/studio/projects/${projectId}/pdf`;

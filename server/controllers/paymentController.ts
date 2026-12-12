@@ -11,6 +11,8 @@ import { deletePrivate, putPrivate } from "../lib/storage";
 import { BridgeError, bridge, bridgeConfigured } from "../lib/digitalcoop-bridge";
 import { MidtransError, midtrans, midtransConfigured, verifyNotificationSignature } from "../lib/midtrans";
 import { PRICE_CHANGED, PROMO_INVALID, fulfillCourse, reservePrice } from "../lib/enrollment";
+import { isCreatorUser, lapakConfig } from "../lib/studio-lapak";
+import { validMonths } from "@shared/studio-lapak";
 import { applyGatewayStatus, closeOrder, expireStaleOrders, lockOrder, markPaid, type OrderRow } from "../lib/order-service";
 import { PROOF_MAX_BYTES, detectProofType } from "@shared/account-deletion";
 import { normalizeCode } from "@shared/pricing";
@@ -27,7 +29,7 @@ const manualBank = async () => {
 
 /** Bentuk order untuk pemilik: tanpa kunci berkas bukti dan data internal. */
 const publicOrder = async (o: OrderRow, courseTitle: string | null = null) => ({
-  id: o.id, kind: o.kind, courseId: o.courseId, courseTitle, method: o.method, status: o.status, amount: o.amount,
+  id: o.id, kind: o.kind, courseId: o.courseId, courseTitle, studioMonths: o.studioMonths, method: o.method, status: o.status, amount: o.amount,
   basePrice: o.basePrice, discountPercent: o.discountPercent, bank: o.bank, vaNumber: o.vaNumber, expiresAt: o.expiresAt,
   hasProof: !!o.proofKey, decisionNote: o.status === "REJECTED" || o.status === "CANCELLED" ? o.decisionNote : null,
   paidAt: o.paidAt, createdAt: o.createdAt,
@@ -70,6 +72,7 @@ const createSchema = z.object({
   amount: z.unknown().optional(),
   bank: z.string().max(10).optional(),
   pin: z.string().max(20).optional(),
+  months: z.unknown().optional(),
 });
 
 export const createOrder = async (req: any, res: any) => {
@@ -93,7 +96,7 @@ export const createOrder = async (req: any, res: any) => {
     } else if (b.method === "MANUAL") {
       if (!(await manualBank())) return errorResponse(res, "Transfer manual belum tersedia.", 503);
     } else {
-      if (b.kind !== "COURSE") return errorResponse(res, "Dompet digitalcoop.id hanya untuk pembelian kursus.", 400);
+      if (b.kind === "TOPUP") return errorResponse(res, "Dompet digitalcoop.id hanya untuk pembelian kursus dan sewa Lapak Studio.", 400);
       if (!bridgeConfigured()) return errorResponse(res, "Dompet digitalcoop.id belum tersedia.", 503);
       if (!user.digitalcoopUserId) return errorResponse(res, "Akun Anda tidak tertaut ke digitalcoop.id.", 400);
       const v = validatePin(b.pin);
@@ -115,6 +118,19 @@ export const createOrder = async (req: any, res: any) => {
           if (Number(open?.n ?? 0) >= MAX_OPEN_TOPUPS) throw new Error(`BAD:Maksimal ${MAX_OPEN_TOPUPS} top-up yang belum selesai. Selesaikan atau batalkan dulu.`);
           const [o] = await tx.insert(paymentOrders).values({ userId, kind: "TOPUP", method: b.method, amount: a.value, bank, expiresAt }).returning();
           return { order: o, free: null as null | { cardNumber: string | null } };
+        }
+        if (b.kind === "STUDIO") {
+          // Sewa Lapak Content Studio: nominal dihitung server (bulan × harga), satu order terbuka per anggota.
+          if (!isCreatorUser(user)) throw new Error("BAD:Lapak Content Studio khusus Creator.");
+          const months = validMonths(b.months);
+          if (!months) throw new Error("BAD:Jumlah bulan sewa harus 1 sampai 12.");
+          const cfg = await lapakConfig();
+          const [o] = await tx.insert(paymentOrders).values({
+            userId, kind: "STUDIO", studioMonths: months, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",
+            amount: months * cfg.price, basePrice: months * cfg.price, bank, expiresAt,
+          }).returning();
+          courseTitle = `Sewa Lapak Content Studio ${months} bulan`;
+          return { order: o, free: null };
         }
         if (!b.courseId) throw new Error("BAD:Kursus wajib dipilih.");
         const [course] = await tx.select().from(courses).where(eq(courses.id, b.courseId)).limit(1);
@@ -144,7 +160,9 @@ export const createOrder = async (req: any, res: any) => {
       if (m === "ALREADY") return errorResponse(res, "Anda sudah mengikuti kursus ini", 409);
       if (m === PROMO_INVALID) return errorResponse(res, "Kode promo tidak valid atau sudah tidak berlaku.", 400);
       if (m === PRICE_CHANGED) return errorResponse(res, "Harga kursus berubah. Muat ulang halaman lalu coba lagi.", 409);
-      if (isUniqueViolation(e)) return errorResponse(res, "Anda masih memiliki pesanan terbuka untuk kursus ini. Selesaikan atau batalkan dulu.", 409);
+      if (isUniqueViolation(e)) {
+        return errorResponse(res, b.kind === "STUDIO" ? "Anda masih memiliki pembayaran sewa Lapak yang belum selesai. Selesaikan atau batalkan dulu." : "Anda masih memiliki pesanan terbuka untuk kursus ini. Selesaikan atau batalkan dulu.", 409);
+      }
       throw e;
     }
 
@@ -162,12 +180,12 @@ export const createOrder = async (req: any, res: any) => {
 
     if (b.method === "DC_WALLET" && user.digitalcoopUserId) {
       try {
-        const r = await bridge.debit({ digitalcoopUserId: user.digitalcoopUserId, amount: order.amount, pin, idempotencyKey: order.id, description: `Pembelian kursus: ${courseTitle ?? ""}`.slice(0, 120) });
+        const r = await bridge.debit({ digitalcoopUserId: user.digitalcoopUserId, amount: order.amount, pin, idempotencyKey: order.id, description: (order.kind === "STUDIO" ? courseTitle ?? "Sewa Lapak Content Studio" : `Pembelian kursus: ${courseTitle ?? ""}`).slice(0, 120) });
         const done = await db.transaction(async (tx) => {
           const l = await lockOrder(tx, order.id);
           return l ? markPaid(tx, l, { debitTxId: String(r.txId ?? "").slice(0, 100) || null }) : { done: false, cardNumber: null };
         });
-        return successResponse(res, { status: "PAID", enrolled: true, cardNumber: done.cardNumber, amountPaid: order.amount }, "Pembayaran berhasil", 201);
+        return successResponse(res, { status: "PAID", enrolled: order.kind === "COURSE", cardNumber: done.cardNumber, amountPaid: order.amount }, "Pembayaran berhasil", 201);
       } catch (err: any) {
         if (err instanceof BridgeError && DEFINITE_BRIDGE_FAILURES.has(err.status)) {
           await db.transaction(async (tx) => { const l = await lockOrder(tx, order.id); if (l) await closeOrder(tx, l, "CANCELLED", { decisionNote: err.message.slice(0, 200) }); });

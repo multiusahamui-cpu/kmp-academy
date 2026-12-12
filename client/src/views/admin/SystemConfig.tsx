@@ -36,7 +36,7 @@ const formatTime = (iso: string | null, lang: string): string =>
 
 // Tampilan nilai di riwayat: on/off dibaca Aktif/Nonaktif, kosong ditandai.
 type TFn = (key: string, vars?: Record<string, string | number>) => string;
-const UNIT_KEYS = ['jam', 'menit', 'karakter', 'poin'];
+const UNIT_KEYS = ['jam', 'menit', 'karakter', 'poin', 'hari', 'node'];
 const unitLabel = (unit: string, t: TFn): string => (UNIT_KEYS.includes(unit) ? t(`adm6.u_${unit}`) : unit);
 const displayValue = (def: Pick<ConfigDefinition, 'type' | 'unit'> | undefined, value: string | null, t: TFn): string => {
   if (value === null) return '-';

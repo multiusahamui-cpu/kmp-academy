@@ -81,7 +81,7 @@ export default function NodeNetwork() {
             {today.network.pendingClaims.count > 0 && <Row k={t("net.poolPending")} v={`${num(today.network.pendingClaims.count)} · ${rupiah(today.network.pendingClaims.amount)}`} warn />}
             {today.network.poolBalance !== null && today.network.poolBalance < today.network.outstandingBonus && <p className="mt-2 text-xs font-semibold text-red-700 dark:text-red-300">{t("net.poolShort")}</p>}
           </div>
-          {today.network.escrow && <div className="mt-4"><NodePoolEscrowPanel escrow={today.network.escrow} onDeposit={(d) => nodeProgramApi.superEscrowDeposit(d)} onSaved={() => void load()} /></div>}
+          {today.network.escrow && <div className="mt-4"><NodePoolEscrowPanel escrow={today.network.escrow} onDeposit={(d) => nodeProgramApi.superEscrowDeposit(d)} onWithdraw={(d) => nodeProgramApi.superEscrowWithdraw(d)} onSaved={() => void load()} /></div>}
           {today.network.lastPairingRun && (
             <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">{t("net.saLastRun", { d: today.network.lastPairingRun.date, m: num(today.network.lastPairingRun.members), a: rupiah(today.network.lastPairingRun.totalAmount), x: num(today.network.lastPairingRun.expiredPoints) })}</p>
           )}

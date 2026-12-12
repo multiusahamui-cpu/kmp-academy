@@ -10,7 +10,7 @@
  */
 
 export type ConfigType = "boolean" | "integer" | "text" | "longtext" | "email" | "phone";
-export type ConfigGroupId = "umum" | "keamanan" | "pembelajaran" | "pembayaran" | "bagihasil" | "poin";
+export type ConfigGroupId = "umum" | "keamanan" | "pembelajaran" | "pembayaran" | "bagihasil" | "poin" | "studio";
 
 export interface ConfigDefinition {
   key: string;
@@ -36,6 +36,7 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
   { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus, Mentor, dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
   { id: "poin", label: "Poin Reward & Escrow Node", description: "Per jenis konten (Kursus Mandiri, Workshop, E-Book): berapa persen uang yang dibayar pembeli menjadi poin reward (Rp1.000 = 1 poin) dan berapa persen disisihkan sebagai escrow NODE POOL. Escrow diambil lebih dulu; sisanya dibagi seperti biasa. Berlaku untuk pembelian berikutnya." },
+  { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dibayar dengan Node Cadangan atau uang (100% pendapatan Lembaga). Escrow NODE POOL di balik Node Cadangan yang dipakai dikembalikan ke Lembaga." },
 ];
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
@@ -210,6 +211,38 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     label: "Poin untuk 1 node",
     description: "Jumlah poin reward yang ditukar menjadi 1 Node Cadangan.",
     defaultValue: "50", min: 1, max: 100000, unit: "poin",
+  },
+
+  // ── Lapak Content Studio ──
+  {
+    key: "studio_lapak_price", group: "studio", type: "integer", isPublic: false,
+    label: "Harga sewa Lapak per bulan",
+    description: "Harga sewa 1 Lapak Content Studio untuk 1 bulan bila dibayar dengan uang (dompet Academy, Virtual Account, transfer manual, atau dompet digitalcoop.id). Seluruhnya pendapatan Lembaga.",
+    defaultValue: "50000", min: 1000, max: 10000000, unit: "Rp",
+  },
+  {
+    key: "studio_lapak_nodes_per_month", group: "studio", type: "integer", isPublic: false,
+    label: "Node Cadangan per bulan sewa",
+    description: "Jumlah Node Cadangan yang dipakai untuk membayar 1 bulan sewa Lapak. Node yang dipakai hangus (tidak dipasang di jaringan) dan escrow NODE POOL di baliknya dikembalikan ke Lembaga.",
+    defaultValue: "1", min: 1, max: 100, unit: "node",
+  },
+  {
+    key: "studio_lapak_quota_mb", group: "studio", type: "integer", isPublic: false,
+    label: "Kapasitas penyimpanan per Lapak",
+    description: "Batas total berkas hasil Content Studio per Lapak. Unggahan baru ditolak bila kuota habis.",
+    defaultValue: "50", min: 1, max: 10000, unit: "MB",
+  },
+  {
+    key: "studio_lapak_grace_days", group: "studio", type: "integer", isPublic: false,
+    label: "Masa tenggang setelah sewa habis",
+    description: "Selama masa tenggang Lapak masih bisa dipakai dan perpanjangan melanjutkan periode lama. Setelah lewat, Lapak terkunci (tidak bisa mengunggah atau membuat baru); materi yang sudah terbit di KMP Academy tetap tayang.",
+    defaultValue: "7", min: 0, max: 60, unit: "hari",
+  },
+  {
+    key: "studio_ai_quota_per_month", group: "studio", type: "integer", isPublic: false,
+    label: "Kuota AI per Lapak per bulan",
+    description: "Jumlah permintaan ke AI-Aggregator (buat kerangka, tulis bab/sesi, buat soal) per Creator per bulan kalender selama Lapak aktif. 0 = AI dimatikan.",
+    defaultValue: "40", min: 0, max: 10000, unit: "permintaan",
   },
 ];
 

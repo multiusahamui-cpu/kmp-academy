@@ -31,6 +31,8 @@ import ClassRoom from './views/mentor/ClassRoom';
 import ContentExplorer from './views/mentor/ContentExplorer';
 import StudentCatalog from './views/student/StudentCatalog';
 import NodeTopUp from './views/NodeTopUp';
+import StudioLapak from './views/creator/StudioLapak';
+import Studio from './views/creator/Studio';
 import MyDailyBonus from './views/MyDailyBonus';
 import BonusWithdrawal from './views/BonusWithdrawal';
 import NodeTopupVerification from './views/admin/NodeTopupVerification';
@@ -433,6 +435,10 @@ const App: React.FC = () => {
         return <CourseCreator />;
       case 'create-course':
         return <CourseCreator isCreateMode />;
+      case 'studio-lapak':
+        return <StudioLapak onOpenStudio={() => setCurrentView('studio')} />;
+      case 'studio':
+        return <Studio onOpenLapak={() => setCurrentView('studio-lapak')} onOpenCourses={() => setCurrentView('my-courses')} />;
       
       // Wallet
       case 'wallet':

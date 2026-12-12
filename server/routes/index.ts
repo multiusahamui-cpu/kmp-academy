@@ -17,8 +17,10 @@ import reviewRoutes from "./reviewRoutes";
 import superadminRoutes from "./superadminRoutes";
 import paymentRoutes from "./paymentRoutes";
 import nodeProgramRoutes from "./nodeProgramRoutes";
+import studioLapakRoutes from "./studioLapakRoutes";
 import { midtransNotify } from "../controllers/paymentController";
 import { verifyCertificate } from "../controllers/learningController";
+import { verifyNtk } from "../controllers/courseAuthoringController";
 import { verifyLimiter } from "../lib/security";
 import { getPublicSystemConfig } from "../controllers/systemConfigController";
 import { maintenanceGuard } from "../middleware/maintenance";
@@ -39,6 +41,7 @@ router.use(maintenanceGuard);
 
 // Publik: pemeriksaan keaslian sertifikat dari nomornya.
 router.get("/certificates/verify/:serial", verifyLimiter, verifyCertificate);
+router.get("/ntk/verify/:ntk", verifyLimiter, verifyNtk);
 
 // Module Routes
 router.use("/auth", authRoutes);
@@ -56,6 +59,7 @@ router.use("/helpdesk", helpdeskRoutes); // Tiket bantuan
 router.use("/admin", adminRoutes); // Includes Finance, Helpdesk, Approvals
 router.use("/", reviewRoutes); // Root level for clean /courses/:id/reviews path
 router.use("/superadmin", superadminRoutes); // Restricted IT Ops
+router.use("/studio", studioLapakRoutes); // Sewa Lapak Content Studio (Creator)
   router.use("/node-program", nodeProgramRoutes); // Program Node: node, bonus harian & pencairan (terpisah dari kursus/dompet)
 
 export default router;

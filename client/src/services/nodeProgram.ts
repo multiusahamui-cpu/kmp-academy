@@ -124,15 +124,26 @@ export interface NodeReward {
 export interface EscrowSummary {
   accrued: number; deposited: number; undeposited: number; bonusCreditedAllTime: number;
   pointsIssued: number; pointsUnredeemed: number; reserveNodes: number;
+  /** Escrow Node Cadangan yang dipakai sewa Lapak Studio, kembali ke Lembaga. */
+  released?: number;
+  /** Kelebihan dana yang sudah ditarik dari NODE POOL ke rekening Lembaga. */
+  withdrawn?: number;
+}
+
+export interface LapakFinance {
+  count: number; revenue: number; revenueThisMonth: number; nodesSpent: number; escrowReleased: number; activeLapak: number;
 }
 
 export interface EscrowPending {
   sinceLastDeposit: string | null; firstAt: string | null; lastAt: string | null; asOf: string;
   count: number; amount: number; byType: { type: string; count: number; amount: number }[];
+  released?: { count: number; amount: number };
 }
 
 export interface EscrowData extends EscrowSummary {
-  deposits: { id: string; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
+  deposits: { id: string; kind?: "DEPOSIT" | "WITHDRAW"; amount: number; reference: string; note: string | null; createdAt: string; createdByName: string | null }[];
+  lapak?: LapakFinance;
+  lapakRows?: { id: string; method: string; months: number; amount: number; nodesSpent: number; escrowReleased: number; periodStart: string; periodEnd: string; createdAt: string; userName: string }[];
   /** Escrow terkumpul sejak setoran terakhir, per jenis konten (untuk isi otomatis formulir setoran). */
   pending?: EscrowPending;
   /** Saldo asli dompet NODE POOL di digitalcoop.id (null bila tidak terbaca). */
@@ -197,5 +208,6 @@ export const nodeProgramApi = {
   superTreeOverview: () => api.get("/superadmin/node-tree"),
   superEscrow: () => api.get("/superadmin/node-escrow"),
   superEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post("/superadmin/node-escrow/deposits", data),
+  superEscrowWithdraw: (data: { amount: number; reference: string; note?: string }) => api.post("/superadmin/node-escrow/withdrawals", data),
   superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),
 };

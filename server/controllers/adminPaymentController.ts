@@ -22,7 +22,7 @@ export const listPaymentOrders = async (req: any, res: any) => {
     const [total] = await db.select({ n: count() }).from(paymentOrders).where(where);
     const rows = await db
       .select({
-        id: paymentOrders.id, kind: paymentOrders.kind, method: paymentOrders.method, status: paymentOrders.status, amount: paymentOrders.amount,
+        id: paymentOrders.id, kind: paymentOrders.kind, studioMonths: paymentOrders.studioMonths, method: paymentOrders.method, status: paymentOrders.status, amount: paymentOrders.amount,
         discountPercent: paymentOrders.discountPercent, bank: paymentOrders.bank, vaNumber: paymentOrders.vaNumber, hasProof: sql<boolean>`${paymentOrders.proofKey} is not null`,
         proofUploadedAt: paymentOrders.proofUploadedAt, paidReference: paymentOrders.paidReference, paidDate: paymentOrders.paidDate, decisionNote: paymentOrders.decisionNote,
         decidedAt: paymentOrders.decidedAt, createdAt: paymentOrders.createdAt, expiresAt: paymentOrders.expiresAt,

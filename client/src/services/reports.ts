@@ -1,4 +1,4 @@
-import type { EscrowData } from './nodeProgram';
+import type { EscrowData, LapakFinance } from './nodeProgram';
 import api from './api';
 
 export interface AdminStats {
@@ -15,6 +15,7 @@ export interface FinanceSummary {
   topupTotal: number; verifyingAmount: number; verifyingCount: number;
   escrowShareTotal: number; escrowShareThisMonth: number; escrowDeposited: number; escrowUndeposited: number;
   escrowToday: number; nodePoolBalance: number | null; nodePoolPosition: number | null;
+  escrowReleased: number; escrowWithdrawn: number; lapak: LapakFinance;
 }
 export interface SaleRow {
   id: string; at: string | null; buyer: string; course: string; course_type: string; base_price: number | null; discount_percent: number | null; amount_paid: number | null; channel: string;
@@ -54,6 +55,7 @@ export const reportsApi = {
   settlements: async () => (await api.get('/admin/finance/settlements')).data.data as SettlementRow[],
   nodeEscrow: async () => (await api.get('/admin/finance/node-escrow')).data.data as EscrowData,
   nodeEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post('/admin/finance/node-escrow/deposits', data),
+  nodeEscrowWithdraw: (data: { amount: number; reference: string; note?: string }) => api.post('/admin/finance/node-escrow/withdrawals', data),
   voucherBatches: async () => (await api.get('/admin/finance/voucher-batches')).data.data as VoucherBatchRow[],
   createVoucherBatch: async (courseId: string, body: { count: number; percent: number; startsAt: string; endsAt: string; reason: string }) =>
     (await api.post(`/courses/${courseId}/discounts/bulk`, body)).data.data as { batchId: string; codes: string[] },

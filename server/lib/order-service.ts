@@ -4,6 +4,7 @@ import { db } from "../db";
 import { paymentOrders, transactions, users } from "../schema/schema";
 import { notifyUser } from "./cards";
 import { fulfillCourse, releaseReservation } from "./enrollment";
+import { fulfillLapakOrder } from "./studio-lapak";
 import { bridge } from "./digitalcoop-bridge";
 import { midtrans, midtransConfigured } from "./midtrans";
 import { CONFIRMING_GIVE_UP_MINUTES, isOpenStatus, mapMidtransStatus, parseGrossAmount } from "@shared/payment";
@@ -40,6 +41,9 @@ export const markPaid = async (tx: Tx, order: OrderRow, extra: Partial<typeof pa
       await creditWallet(tx, order.userId, order.amount, "Pengembalian pembayaran: sudah terdaftar di kursus ini", order.id);
       await notifyUser(tx, order.userId, "Pembayaran dikembalikan ke dompet", `Anda sudah terdaftar di kursus ini. Rp ${order.amount.toLocaleString("id-ID")} dikreditkan ke dompet Academy.`, "PEMBAYARAN");
     }
+  } else if (order.kind === "STUDIO") {
+    // Sewa Lapak Content Studio: 100% pendapatan Lembaga; periode sewa diperpanjang (notifikasi dikirim di sana).
+    await fulfillLapakOrder(tx, order);
   } else {
     await creditWallet(tx, order.userId, order.amount, `Top Up Saldo via ${methodLabel(order.method)}`, order.id, order.method);
     await notifyUser(tx, order.userId, "Top-up berhasil", `Saldo dompet Academy bertambah Rp ${order.amount.toLocaleString("id-ID")}.`, "PEMBAYARAN");

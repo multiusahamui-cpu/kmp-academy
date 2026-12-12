@@ -129,6 +129,22 @@ export const deletePrivate = async (key: string): Promise<void> => {
   }
 };
 
+/** Membaca isi berkas privat (mis. gambar Studio untuk disusun ke PDF). null bila tidak ada. */
+export const readPrivate = async (key: string): Promise<Buffer | null> => {
+  assertSafeKey(key);
+  const { driver, cfg } = ctx();
+  try {
+    if (driver === "r2" && cfg) {
+      const r = await r2Client(cfg).send(new GetObjectCommand({ Bucket: cfg.bucketPrivate, Key: key }));
+      const bytes = await r.Body?.transformToByteArray();
+      return bytes ? Buffer.from(bytes) : null;
+    }
+    return await fs.readFile(path.join(localPrivateDir(), key));
+  } catch {
+    return null;
+  }
+};
+
 export type PrivateAccess = { type: "redirect"; url: string } | { type: "file"; path: string };
 
 /** Cara membuka berkas privat: R2 = tautan bertanda tangan berumur pendek; local = path berkas untuk dikirim server. */

@@ -1,0 +1,274 @@
+// Content Studio (di dalam KMP Academy): penyusun E-Book dan Kursus Mandiri sesuai Standar Penulisan KMP Academy.
+// Berkas ini murni (tanpa database) agar struktur, daftar periksa, dan NTK bisa diuji.
+
+export const STUDIO_KINDS = ["EBOOK", "MANDIRI"] as const;
+export type StudioKind = (typeof STUDIO_KINDS)[number];
+export const LEVELS = ["DASAR", "MENENGAH", "LANJUT"] as const;
+export type Level = (typeof LEVELS)[number];
+export const Q_LEVELS = ["MUDAH", "SEDANG", "SULIT"] as const;
+export type QLevel = (typeof Q_LEVELS)[number];
+
+/** Penanda yang ditulis AI bila tidak yakin akan fakta; pengajuan ditolak selama masih ada. */
+export const NEED_SOURCE = "[PERLU SUMBER]";
+
+export interface StudioQuestion {
+  question: string;
+  options: string[]; // tepat 4
+  correctIndex: number; // 0-3
+  explanation: string;
+  level: QLevel;
+}
+
+export interface EbookChapter {
+  title: string;
+  objectives: string[];
+  intro: string;
+  /** Isi bab, format ringkas: paragraf dipisah baris kosong, "## " subbab, "### " sub-subbab, "- " butir, "1. " langkah, **tebal**, ![keterangan](asset:<id>). */
+  content: string;
+  example: string;
+  caution: string;
+  summary: string[];
+  exercises: string[];
+}
+
+export interface EbookData {
+  subtitle: string;
+  audience: string;
+  level: Level;
+  edition: string;
+  preface: string;
+  introduction: string;
+  chapters: EbookChapter[];
+  closing: string;
+  references: string[];
+  glossary: { term: string; definition: string }[];
+  appendices: { title: string; content: string }[];
+  aboutAuthor: string;
+}
+
+export interface MandiriSession {
+  title: string;
+  objectives: string[];
+  content: string;
+  videoUrl: string;
+  videoMinutes: number;
+  example: string;
+  summary: string[];
+  quiz: StudioQuestion[];
+}
+
+export interface MandiriData {
+  subtitle: string;
+  description: string;
+  audience: string;
+  level: Level;
+  outcomes: string[];
+  prerequisites: string;
+  sessions: MandiriSession[];
+  exam: StudioQuestion[];
+  examShown: number;
+}
+
+export const emptyEbook = (): EbookData => ({
+  subtitle: "", audience: "", level: "DASAR", edition: "Edisi 1", preface: "", introduction: "",
+  chapters: [emptyChapter()], closing: "", references: [], glossary: [], appendices: [], aboutAuthor: "",
+});
+export const emptyChapter = (): EbookChapter => ({ title: "", objectives: [], intro: "", content: "", example: "", caution: "", summary: [], exercises: [] });
+export const emptyMandiri = (): MandiriData => ({
+  subtitle: "", description: "", audience: "", level: "DASAR", outcomes: [], prerequisites: "Tidak ada",
+  sessions: [emptySession()], exam: [], examShown: 20,
+});
+export const emptySession = (): MandiriSession => ({ title: "", objectives: [], content: "", videoUrl: "", videoMinutes: 0, example: "", summary: [], quiz: [] });
+export const emptyQuestion = (): StudioQuestion => ({ question: "", options: ["", "", "", ""], correctIndex: 0, explanation: "", level: "SEDANG" });
+
+// ------------------------------------------------------------------ normalisasi masukan (dipakai server)
+/* eslint-disable @typescript-eslint/no-explicit-any -- masukan mentah dari klien/AI dinormalisasi di sini */
+const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+const strs = (v: unknown, maxItems: number, max: number): string[] =>
+  Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, maxItems).map((x) => (x as string).slice(0, max)) : [];
+const level = (v: unknown): Level => ((LEVELS as readonly string[]).includes(v as string) ? (v as Level) : "DASAR");
+const int = (v: unknown, min: number, max: number, dflt: number): number => {
+  const n = Number(v);
+  return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : dflt;
+};
+
+export const normQuestion = (v: any): StudioQuestion => {
+  const options = Array.isArray(v?.options) ? v.options.slice(0, 4).map((o: unknown) => str(o, 200)) : [];
+  while (options.length < 4) options.push("");
+  return {
+    question: str(v?.question, 500), options, correctIndex: int(v?.correctIndex, 0, 3, 0), explanation: str(v?.explanation, 1000),
+    level: (Q_LEVELS as readonly string[]).includes(v?.level) ? v.level : "SEDANG",
+  };
+};
+
+export const normEbook = (v: any): EbookData => ({
+  subtitle: str(v?.subtitle, 200), audience: str(v?.audience, 300), level: level(v?.level), edition: str(v?.edition, 40) || "Edisi 1",
+  preface: str(v?.preface, 8000), introduction: str(v?.introduction, 20000),
+  chapters: (Array.isArray(v?.chapters) ? v.chapters : []).slice(0, 20).map((c: any) => ({
+    title: str(c?.title, 150), objectives: strs(c?.objectives, 8, 300), intro: str(c?.intro, 5000), content: str(c?.content, 60000),
+    example: str(c?.example, 8000), caution: str(c?.caution, 3000), summary: strs(c?.summary, 10, 400), exercises: strs(c?.exercises, 10, 600),
+  })),
+  closing: str(v?.closing, 10000), references: strs(v?.references, 200, 600),
+  glossary: (Array.isArray(v?.glossary) ? v.glossary : []).slice(0, 200).map((g: any) => ({ term: str(g?.term, 120), definition: str(g?.definition, 600) })),
+  appendices: (Array.isArray(v?.appendices) ? v.appendices : []).slice(0, 26).map((a: any) => ({ title: str(a?.title, 150), content: str(a?.content, 30000) })),
+  aboutAuthor: str(v?.aboutAuthor, 3000),
+});
+
+export const normMandiri = (v: any): MandiriData => ({
+  subtitle: str(v?.subtitle, 200), description: str(v?.description, 5000), audience: str(v?.audience, 300), level: level(v?.level),
+  outcomes: strs(v?.outcomes, 10, 300), prerequisites: str(v?.prerequisites, 1000),
+  sessions: (Array.isArray(v?.sessions) ? v.sessions : []).slice(0, 20).map((s: any) => ({
+    title: str(s?.title, 150), objectives: strs(s?.objectives, 6, 300), content: str(s?.content, 15000), videoUrl: str(s?.videoUrl, 500),
+    videoMinutes: int(s?.videoMinutes, 0, 120, 0), example: str(s?.example, 5000), summary: strs(s?.summary, 8, 400),
+    quiz: (Array.isArray(s?.quiz) ? s.quiz : []).slice(0, 15).map(normQuestion),
+  })),
+  exam: (Array.isArray(v?.exam) ? v.exam : []).slice(0, 120).map(normQuestion),
+  examShown: int(v?.examShown, 3, 60, 20),
+});
+
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+// ------------------------------------------------------------------ hitungan
+export const wordCount = (s: string): number => (s.trim() ? s.trim().split(/\s+/).length : 0);
+const join = (...parts: (string | string[])[]): string => parts.map((p) => (Array.isArray(p) ? p.join(" ") : p)).join(" ");
+
+export const ebookWords = (d: EbookData): number =>
+  wordCount(join(d.introduction, d.closing, ...d.chapters.map((c) => join(c.intro, c.content, c.example, c.caution, c.summary, c.exercises))));
+export const chapterWords = (c: EbookChapter): number => wordCount(join(c.intro, c.content, c.example, c.caution));
+
+/** Menit belajar satu sesi: baca 200 kata/menit + video + 1 menit per soal kuis. */
+export const sessionMinutes = (s: MandiriSession): number =>
+  Math.ceil(wordCount(join(s.content, s.example, s.summary)) / 200) + Math.max(0, s.videoMinutes) + s.quiz.length;
+/** Jam Pelajaran (1 JP = 45 menit), dibulatkan ke bawah ke 0,5 JP. Ujian dihitung 1 menit per soal tampil. */
+export const totalJp = (d: MandiriData): number => {
+  const minutes = d.sessions.reduce((t, s) => t + sessionMinutes(s), 0) + Math.min(d.examShown, d.exam.length);
+  return Math.floor((minutes / 45) * 2) / 2;
+};
+
+// ------------------------------------------------------------------ daftar periksa
+export type CheckLevel = "BLOCK" | "WARN";
+export interface CheckItem { level: CheckLevel; message: string }
+
+const blank = (s: string) => s.trim().length === 0;
+const hasNeedSource = (s: string) => s.includes(NEED_SOURCE);
+
+export const questionProblems = (q: StudioQuestion): string | null => {
+  if (q.question.trim().length < 5) return "pertanyaan kosong";
+  if (q.options.length !== 4 || q.options.some((o) => blank(o))) return "opsi belum lengkap 4";
+  if (new Set(q.options.map((o) => o.trim().toLowerCase())).size !== 4) return "ada opsi yang sama";
+  if (q.options.some((o) => /^(semua|tidak ada)\s+(jawaban\s+)?(di atas\s+)?(benar|salah)/i.test(o.trim()))) return "opsi \"semua benar/salah\" dilarang";
+  if (blank(q.explanation)) return "pembahasan kosong";
+  return null;
+};
+
+/** Daftar periksa E-Book (Standar Penulisan KMP Academy). BLOCK = pengajuan ditolak; WARN = disarankan diperbaiki. */
+export const checkEbook = (title: string, d: EbookData): CheckItem[] => {
+  const out: CheckItem[] = [];
+  const B = (m: string) => out.push({ level: "BLOCK", message: m });
+  const W = (m: string) => out.push({ level: "WARN", message: m });
+  if (title.trim().length < 5) B("Judul E-Book minimal 5 karakter.");
+  if (blank(d.audience)) B("Sasaran pembaca wajib diisi.");
+  if (blank(d.preface)) B("Kata pengantar wajib diisi.");
+  else { const w = wordCount(d.preface); if (w < 150 || w > 400) W(`Kata pengantar ${w} kata (standar 150–400).`); }
+  if (blank(d.introduction)) B("Pendahuluan wajib diisi.");
+  if (blank(d.closing)) B("Penutup wajib diisi.");
+  if (blank(d.aboutAuthor)) B("Tentang penulis wajib diisi.");
+  if (d.chapters.length < 3) B(`Minimal 3 bab (sekarang ${d.chapters.length}).`);
+  if (d.chapters.length > 12) W(`Lebih dari 12 bab (${d.chapters.length}).`);
+  d.chapters.forEach((c, i) => {
+    const n = `Bab ${i + 1}`;
+    if (blank(c.title)) B(`${n}: judul kosong.`);
+    if (blank(c.content)) B(`${n}: isi kosong.`);
+    if (c.objectives.filter((x) => !blank(x)).length < 2) B(`${n}: tujuan bab minimal 2 butir.`);
+    if (c.summary.filter((x) => !blank(x)).length < 3) B(`${n}: rangkuman minimal 3 butir.`);
+    if (c.exercises.filter((x) => !blank(x)).length < 3) B(`${n}: latihan/refleksi minimal 3.`);
+    if (blank(c.example)) W(`${n}: belum ada kotak Contoh/Studi kasus.`);
+    const w = chapterWords(c);
+    if (w > 0 && (w < 1500 || w > 4000)) W(`${n}: ${w} kata (standar 1.500–4.000).`);
+    const subs = (c.content.match(/^##\s+/gm) ?? []).length;
+    if (subs === 1) W(`${n}: hanya satu subbab; subbab tunggal tidak dianjurkan.`);
+  });
+  const total = ebookWords(d);
+  if (total > 0 && (total < 8000 || total > 40000)) W(`Panjang isi ${total.toLocaleString("id-ID")} kata (standar 8.000–40.000).`);
+  const cites = /\([^()]*\b(19|20)\d{2}[a-z]?(,\s*hlm\.[^)]*)?\)/.test(join(d.introduction, ...d.chapters.map((c) => c.content)));
+  if (cites && d.references.filter((r) => !blank(r)).length === 0) B("Ada kutipan di teks tetapi daftar pustaka kosong.");
+  if (d.glossary.length > 0 && d.glossary.some((g) => blank(g.term) || blank(g.definition))) W("Ada istilah glosarium yang belum lengkap.");
+  const all = JSON.stringify(d);
+  if (hasNeedSource(all)) B(`Masih ada penanda ${NEED_SOURCE}. Lengkapi sumbernya dulu.`);
+  return out;
+};
+
+/** Daftar periksa Kursus Mandiri. */
+export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
+  const out: CheckItem[] = [];
+  const B = (m: string) => out.push({ level: "BLOCK", message: m });
+  const W = (m: string) => out.push({ level: "WARN", message: m });
+  if (title.trim().length < 5) B("Judul kursus minimal 5 karakter.");
+  if (title.length > 70) W(`Judul ${title.length} karakter (standar paling banyak 70).`);
+  const dw = wordCount(d.description);
+  if (dw < 30) B("Deskripsi kursus terlalu pendek.");
+  else if (dw < 150 || dw > 500) W(`Deskripsi ${dw} kata (standar 150–500).`);
+  if (blank(d.audience)) B("Sasaran peserta wajib diisi.");
+  if (d.outcomes.filter((x) => !blank(x)).length < 3) B("Capaian pembelajaran minimal 3 butir.");
+  if (d.sessions.length < 4) B(`Minimal 4 sesi (sekarang ${d.sessions.length}).`);
+  if (d.sessions.length > 16) W(`Lebih dari 16 sesi (${d.sessions.length}).`);
+  d.sessions.forEach((s, i) => {
+    const n = `Sesi ${i + 1}`;
+    if (blank(s.title)) B(`${n}: judul kosong.`);
+    if (blank(s.content)) B(`${n}: materi kosong.`);
+    if (s.objectives.filter((x) => !blank(x)).length < 1) B(`${n}: tujuan sesi minimal 1 butir.`);
+    if (s.summary.filter((x) => !blank(x)).length < 3) B(`${n}: rangkuman minimal 3 butir.`);
+    if (s.quiz.length < 5) B(`${n}: kuis minimal 5 soal (sekarang ${s.quiz.length}).`);
+    s.quiz.forEach((q, j) => { const p = questionProblems(q); if (p) B(`${n}, soal ${j + 1}: ${p}.`); });
+    const w = wordCount(s.content);
+    if (w > 0 && (w < 600 || w > 1500)) W(`${n}: materi ${w} kata (standar 600–1.500).`);
+    if (s.videoMinutes > 10) W(`${n}: video ${s.videoMinutes} menit (standar paling lama 10).`);
+    if (!blank(s.videoUrl) && !/^https:\/\//i.test(s.videoUrl.trim())) B(`${n}: tautan video harus diawali https://.`);
+    const m = sessionMinutes(s);
+    if (m > 0 && (m < 30 || m > 60)) W(`${n}: perkiraan ${m} menit (standar 30–60).`);
+    if (blank(s.example)) W(`${n}: belum ada contoh/studi kasus.`);
+  });
+  if (d.exam.length < 3) B(`Bank soal ujian minimal 3 soal (sekarang ${d.exam.length}).`);
+  d.exam.forEach((q, j) => { const p = questionProblems(q); if (p) B(`Ujian, soal ${j + 1}: ${p}.`); });
+  if (d.exam.length > 0 && d.exam.length < d.examShown * 2) W(`Bank soal ujian ${d.exam.length}; standar minimal 2× soal tampil (${d.examShown * 2}).`);
+  if (d.examShown < 20 || d.examShown > 50) W(`Soal ujian yang tampil ${d.examShown} (standar 20–50).`);
+  if (hasNeedSource(JSON.stringify(d))) B(`Masih ada penanda ${NEED_SOURCE}. Lengkapi sumbernya dulu.`);
+  return out;
+};
+
+export const blocking = (items: CheckItem[]): CheckItem[] => items.filter((i) => i.level === "BLOCK");
+
+// ------------------------------------------------------------------ Nomor Terbitan KMP (NTK)
+/** Angka pemeriksa Luhn untuk deretan digit. */
+export const luhnDigit = (digits: string): number => {
+  let sum = 0;
+  let dbl = true; // digit paling kanan dilipatgandakan karena angka pemeriksa ditambahkan di kanannya
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = Number(digits[i]);
+    if (dbl) { n *= 2; if (n > 9) n -= 9; }
+    sum += n;
+    dbl = !dbl;
+  }
+  return (10 - (sum % 10)) % 10;
+};
+
+export const NTK_KIND: Record<string, "EB" | "KM"> = { EBOOK: "EB", MANDIRI: "KM" };
+
+export const formatNtk = (kind: "EB" | "KM", year: number, seq: number): string => {
+  const s = String(seq).padStart(5, "0");
+  return `KMP-${kind}-${year}-${s}-${luhnDigit(`${year}${s}`)}`;
+};
+
+export const NTK_RE = /^KMP-(EB|KM)-(\d{4})-(\d{5})-(\d)$/;
+export const validNtk = (v: string): boolean => {
+  const m = NTK_RE.exec(v.trim().toUpperCase());
+  return !!m && luhnDigit(`${m[2]}${m[3]}`) === Number(m[4]);
+};
+
+// ------------------------------------------------------------------ teks ringkas → teks polos (modul TEXT)
+export const plainText = (s: string): string =>
+  s.replace(/!\[([^\]]*)\]\(asset:[^)]+\)/g, "[Gambar: $1]")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/^###\s+/gm, "")
+    .replace(/^##\s+/gm, "")
+    .trim();
