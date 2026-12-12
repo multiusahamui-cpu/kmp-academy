@@ -1,8 +1,9 @@
 
 import { CardSkeleton } from "../../components/Skeleton";
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, Heart, Filter, X, Award, Key, CheckCircle, Info } from 'lucide-react';
+import { Play, Heart, Filter, X, Award, Key, CheckCircle, Info, Gift } from 'lucide-react';
 import { CourseType, Course, WishlistItem } from '../../types';
+import { ContentTypeBadge, RewardBadge, rewardPointsFor } from '../../components/ContentBadges';
 import ExamRoom from './ExamRoom';
 import CourseDetailModal from '../../components/CourseDetailModal';
 import CheckoutModal from '../../components/CheckoutModal';
@@ -29,6 +30,10 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
 }) => {
   const t = useT();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState<'ALL' | CourseType>('ALL');
+  const [rewardOnly, setRewardOnly] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'rewardPct' | 'rewardPts' | 'popular' | 'cheap'>('newest');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [activeExamCourseId, setActiveExamCourseId] = useState<string | null>(null);
   
@@ -76,18 +81,30 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
   const [redeemCode, setRedeemCode] = useState('');
   const [redeemSuccessMsg, setRedeemSuccessMsg] = useState('');
 
-  // Filter Logic
-  const filteredCourses = courses.filter(c => {
-    // 1. Basic Status Filter (daftar dari server sudah hanya kursus terbit)
+  // Filter Logic: status → kategori → jenis konten → berpoin → pencarian, lalu urutan.
+  const priceOf = (c: Course) => c.finalPrice ?? c.price;
+  const pointsOf = (c: Course) => rewardPointsFor(priceOf(c), c.rewardPointPercentEffective ?? 0);
+  const baseCourses = courses.filter(c => {
     if (!enrolledOnly && c.status !== 'PUBLISHED') return false;
-
-    // 2. Category Filter
-    if (selectedCategory) {
-      return c.categoryIds?.includes(selectedCategory);
-    }
-
+    if (selectedCategory && !c.categoryIds?.includes(selectedCategory)) return false;
     return true;
   });
+  const typeCounts = baseCourses.reduce<Record<string, number>>((m, c) => { m[c.type] = (m[c.type] ?? 0) + 1; return m; }, {});
+  const q = search.trim().toLowerCase();
+  const filteredCourses = baseCourses
+    .filter(c => (typeFilter === 'ALL' || c.type === typeFilter)
+      && (!rewardOnly || ((c.rewardPointPercentEffective ?? 0) > 0 && priceOf(c) > 0))
+      && (!q || c.title.toLowerCase().includes(q) || c.instructor.toLowerCase().includes(q)))
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'rewardPct': return (b.rewardPointPercentEffective ?? 0) - (a.rewardPointPercentEffective ?? 0) || pointsOf(b) - pointsOf(a);
+        case 'rewardPts': return pointsOf(b) - pointsOf(a) || (b.rewardPointPercentEffective ?? 0) - (a.rewardPointPercentEffective ?? 0);
+        case 'popular': return b.studentsEnrolled - a.studentsEnrolled;
+        case 'cheap': return priceOf(a) - priceOf(b);
+        default: return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+      }
+    });
+  const filtersActive = typeFilter !== 'ALL' || rewardOnly || !!q || sortBy !== 'newest';
 
   // Pendaftaran lewat checkout: gratis, dompet Academy, dompet digitalcoop.id, Virtual Account, atau transfer manual.
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
@@ -243,6 +260,35 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
 
          {/* Course Grid */}
          <div className="flex-1">
+            {!enrolledOnly && (
+               <div className="mb-5 space-y-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex flex-wrap gap-2">
+                     {(['ALL', CourseType.EBOOK, CourseType.MANDIRI, CourseType.WORKSHOP, ...(typeCounts[CourseType.CERTIFICATION] ? [CourseType.CERTIFICATION] : [])] as const).map((k) => (
+                        <button key={k} type="button" onClick={() => setTypeFilter(k)}
+                           className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${typeFilter === k ? 'border-digitalcoop-600 bg-digitalcoop-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                           {t(`catalog.fType_${k}`)} <span className="ml-1 text-xs opacity-75">{k === 'ALL' ? baseCourses.length : typeCounts[k] ?? 0}</span>
+                        </button>
+                     ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                     <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('catalog.fSearch')}
+                        className="min-w-[180px] flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                     <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-900/20 dark:text-amber-300">
+                        <input type="checkbox" checked={rewardOnly} onChange={(e) => setRewardOnly(e.target.checked)} /> <Gift size={14} /> {t('catalog.fRewardOnly')}
+                     </label>
+                     <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-slate-300">
+                        {t('catalog.fSort')}
+                        <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="rounded-lg border border-gray-300 px-2 py-2 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+                           {(['newest', 'rewardPct', 'rewardPts', 'popular', 'cheap'] as const).map((k) => <option key={k} value={k}>{t(`catalog.sort_${k}`)}</option>)}
+                        </select>
+                     </label>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
+                     <span>{t('catalog.fCount', { n: filteredCourses.length })}</span>
+                     {filtersActive && <button type="button" onClick={() => { setTypeFilter('ALL'); setRewardOnly(false); setSearch(''); setSortBy('newest'); }} className="font-semibold text-red-500 hover:underline">{t('catalog.fReset')}</button>}
+                  </div>
+               </div>
+            )}
             {enrolledOnly && filteredCourses.length > 0 && (
                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6 text-blue-800 dark:text-blue-300 text-sm">
                   {t('catalog.welcomeBack')}
@@ -256,7 +302,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
             ) : filteredCourses.length === 0 ? (
                <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-lg border border-dashed border-gray-300 dark:border-slate-700">
                   <p className="text-gray-500 dark:text-slate-400">
-                     {enrolledOnly ? t('catalog.emptyEnrolled') : t('catalog.emptyCatalog')}
+                     {enrolledOnly ? t('catalog.emptyEnrolled') : baseCourses.length > 0 ? t('catalog.fNoMatch') : t('catalog.emptyCatalog')}
                   </p>
                   {selectedCategory && (
                      <button onClick={() => setSelectedCategory(null)} className="mt-2 text-digitalcoop-600 font-medium hover:underline">{t('catalog.viewAllCourses')}</button>
@@ -311,9 +357,9 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                            </div>
                            
                            <div className="p-5 flex-1 flex flex-col">
-                              <div className="flex justify-between mb-2">
-                                 <span className={`text-xs font-bold uppercase tracking-wider ${course.type === CourseType.CERTIFICATION ? 'text-amber-600' : 'text-gray-500 dark:text-slate-400'}`}>{course.type}</span>
-                                 {enrolledOnly && <span className="text-xs text-green-600 font-bold">{t('catalog.running')}</span>}
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                                 <ContentTypeBadge type={course.type} />
+                                 {enrolledOnly ? <span className="text-xs text-green-600 font-bold">{t('catalog.running')}</span> : <RewardBadge percent={course.rewardPointPercentEffective} price={priceOf(course)} />}
                               </div>
                               <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2 leading-tight">{course.title}</h3>
                               

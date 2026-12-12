@@ -52,6 +52,10 @@ export interface CreatorCourse {
   questionCount: number;
   reviewNote?: string | null;
   unpublishedAt?: string | null;
+  type: string;
+  /** Poin reward yang ditetapkan Creator (null = belum ditetapkan). */
+  rewardPointPercent?: number | null;
+  createdAt?: string | null;
 }
 
 export interface CategoryDto { id: string; name: string; slug: string; description: string | null; count: number; totalCourses: number }
