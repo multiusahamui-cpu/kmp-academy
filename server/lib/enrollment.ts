@@ -75,12 +75,15 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   const [wsClass] = await tx.select({ id: mentorClasses.id, mentorId: mentorClasses.mentorId, name: mentorClasses.name }).from(mentorClasses)
     .where(and(eq(mentorClasses.courseId, f.courseId), eq(mentorClasses.archived, false))).limit(1);
   const [course] = await tx.select({ type: courses.type, title: courses.title, instructorId: courses.instructorId, rewardPointPercent: courses.rewardPointPercent }).from(courses).where(eq(courses.id, f.courseId)).limit(1);
-  // Poin reward: persentase yang ditetapkan Creator untuk konten ini (konten lama: bawaan per jenis di Konfigurasi Sistem).
-  // Escrow NODE POOL per jenis konten (Konfigurasi Sistem), diambil lebih dulu; sisanya dibagi seperti biasa.
-  // CERTIFICATION tidak memberi poin/escrow.
+  // Poin reward dan escrow NODE POOL memakai persentase yang ditetapkan Creator untuk konten ini SAAT pembelian:
+  // poin = persen × uang dibayar ÷ Rp1.000, escrow = persen yang sama × uang dibayar (diambil lebih dulu; sisanya dibagi
+  // seperti biasa). Jadi setiap Node Cadangan dari poin selalu didukung escrow senilai Rp1.000 per poin.
+  // Konten lama yang belum ditetapkan Creator: bawaan per jenis di Konfigurasi Sistem. CERTIFICATION tidak memberi poin/escrow.
   const kind = rewardKindForCourse(course?.type);
   const keys = kind ? rewardConfigKeys(kind) : null;
-  const { escrow, rest } = takeEscrow(f.amountPaid, keys ? await getConfigInt(keys.escrow) : 0);
+  const pointPercent = keys ? effectivePointPercent(course!.rewardPointPercent, await getConfigInt(keys.point)) : 0;
+  const escrowPercent = keys ? (course!.rewardPointPercent ?? await getConfigInt(keys.escrow)) : 0;
+  const { escrow, rest } = takeEscrow(f.amountPaid, escrowPercent);
   let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; escrowShare: number | null; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
   if (wsClass) {
     // Workshop punya kelas Mentor: sisa sesudah escrow dibagi pemilik materi / Mentor / Lembaga.
@@ -99,7 +102,7 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   if (kind && keys) {
     await creditContentPurchase(tx, {
       kind, enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid, escrow,
-      pointPercent: effectivePointPercent(course!.rewardPointPercent, await getConfigInt(keys.point)), isOwner: course!.instructorId === f.userId || wsClass?.mentorId === f.userId,
+      pointPercent, isOwner: course!.instructorId === f.userId || wsClass?.mentorId === f.userId,
     });
   }
   if (wsClass && wsClass.mentorId !== f.userId) {

@@ -4,7 +4,7 @@ import multer from "multer";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { categories, courseExamQuestions, courseModules, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
+import { categories, courseExamQuestions, courseModules, courseRewardChanges, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
 import { NTK_KIND, formatNtk, validNtk } from "@shared/studio";
 import { effectivePointPercent, rewardConfigKeys, rewardKindForCourse, validRewardPercent } from "@shared/node-program";
 import { successResponse, errorResponse } from "../utils/response";
@@ -198,7 +198,11 @@ export const getCourseDetails = async (req: any, res: any) => {
         ...pub,
         rewardPointPercentEffective, pointsPerNode: await getConfigInt("node_points_per_node"),
         pricing: { basePrice: course.price, discountPercent: auto?.percent ?? 0, discountEndsAt: auto?.endsAt ?? null, finalPrice: applyPercent(course.price, auto?.percent ?? 0) },
-        ...(isOwner || isReviewer ? { reviewNote } : {}),
+        ...(isOwner || isReviewer ? {
+          reviewNote,
+          rewardChanges: await db.select({ fromPercent: courseRewardChanges.fromPercent, toPercent: courseRewardChanges.toPercent, note: courseRewardChanges.note, createdAt: courseRewardChanges.createdAt })
+            .from(courseRewardChanges).where(eq(courseRewardChanges.courseId, course.id)).orderBy(desc(courseRewardChanges.createdAt)).limit(20),
+        } : {}),
         studentsEnrolled: Number(enr?.n ?? 0),
         enrolled,
         exam: { enabled: course.examEnabled, passingGrade: course.examPassingGrade, durationMinutes: course.examDurationMinutes, questionCount: Number(q?.n ?? 0) },
@@ -569,6 +573,32 @@ export const deleteQuestion = async (req: any, res: any) => {
 // Ajukan terbit dan review Admin
 // ---------------------------------------------------------------------------
 
+/**
+ * Creator mengubah poin reward kontennya kapan saja, juga sesudah terbit ("sale" atau menghentikan poin).
+ * Berlaku untuk pembelian berikutnya; poin dan escrow NODE POOL pembelian lama tidak berubah. Setiap perubahan dicatat.
+ */
+export const updateRewardPoints = async (req: any, res: any) => {
+  try {
+    const course = await loadOwned(req, res, false);
+    if (!course) return;
+    if (!rewardKindForCourse(course.type)) return errorResponse(res, "Jenis konten ini tidak memberi poin reward.", 400);
+    const raw = req.body?.rewardPointPercent;
+    const pct = validRewardPercent(typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw);
+    if (pct === null) return errorResponse(res, "Persentase poin reward harus bilangan bulat 0 sampai 100.", 400);
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 200) || null : null;
+    const row = await db.transaction(async (tx) => {
+      const [c] = await tx.select({ id: courses.id, pct: courses.rewardPointPercent }).from(courses).where(eq(courses.id, course.id)).for("update").limit(1);
+      if (c.pct === pct) return { changed: false, pct };
+      await tx.insert(courseRewardChanges).values({ courseId: c.id, fromPercent: c.pct, toPercent: pct, changedBy: req.user.id, note });
+      await tx.update(courses).set({ rewardPointPercent: pct, updatedAt: new Date() }).where(eq(courses.id, c.id));
+      return { changed: true, pct };
+    });
+    successResponse(res, { rewardPointPercent: row.pct, changed: row.changed }, row.changed ? `Poin reward diubah menjadi ${row.pct}%. Berlaku untuk pembelian berikutnya.` : "Poin reward tidak berubah.");
+  } catch (error) {
+    errorResponse(res, "Gagal mengubah poin reward", 500, error);
+  }
+};
+
 export const requestPublish = async (req: any, res: any) => {
   try {
     const course = await loadOwned(req, res, true);
@@ -599,6 +629,9 @@ export const requestPublish = async (req: any, res: any) => {
       if (rewardKind && rewardPct == null) problems.push("Tetapkan persentase poin reward untuk pembeli (0–100%).");
       if (problems.length > 0) return { code: 400 as const, message: "Kursus belum siap diajukan.", problems };
       const now = new Date();
+      if (rewardPct != null && rewardPct !== c.rewardPointPercent) {
+        await tx.insert(courseRewardChanges).values({ courseId: c.id, fromPercent: c.rewardPointPercent, toPercent: rewardPct, changedBy: req.user.id, note: "Ditetapkan saat pengajuan terbit" });
+      }
       await tx.update(courses).set({ status: "PENDING_REVIEW", submittedAt: now, reviewNote: null, rewardPointPercent: rewardPct, licenseAcceptedAt: c.licenseAcceptedAt ?? now, licenseVersion: c.licenseVersion ?? LICENSE_VERSION, sessions: mods.length, updatedAt: now }).where(eq(courses.id, c.id));
       const admins = await tx.select({ id: users.id }).from(users).where(eq(users.role, "ADMIN_SYSTEM"));
       for (const a of admins) await notifyUser(tx, a.id, "Kursus menunggu review", `"${c.title}" diajukan untuk terbit. Tinjau di menu Review Kursus.`, "ADMIN");

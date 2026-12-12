@@ -25,6 +25,22 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
   const pctOk = pctNum !== null && Number.isInteger(pctNum) && pctNum >= 0 && pctNum <= 100;
   const PER_NODE = course.pointsPerNode && course.pointsPerNode > 0 ? course.pointsPerNode : 50;
   const examplePoints = pctOk ? Math.floor((course.price * (pctNum as number)) / 100 / 1000) : 0;
+  const exampleEscrow = pctOk ? Math.floor((course.price * (pctNum as number)) / 100) : 0;
+  const [savingPct, setSavingPct] = useState(false);
+  const [pctMsg, setPctMsg] = useState('');
+  const pctChanged = pctOk && pctNum !== (course.rewardPointPercent ?? null);
+  const savePct = async () => {
+    if (!pctOk) return;
+    setSavingPct(true); setPctMsg('');
+    try {
+      const r = await courseAuthoringApi.updateRewardPoints(course.id, pctNum as number);
+      setPctMsg((r.data as { message?: string }).message ?? t('creator.pbRewardSaved'));
+      onChanged();
+    } catch (err) {
+      setPctMsg(apiMessage(err, t('creator.pbRewardSaveFail')));
+    } finally { setSavingPct(false); }
+  };
+  const fmtRp = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
 
   const emptyModules = course.modules.filter((m) => !m.hasContent).length;
   const checks: [boolean, string][] = [
@@ -86,14 +102,29 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
           <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">{t('creator.pbRewardSub', { n: PER_NODE })}</p>
           <label htmlFor="reward-pct" className="mt-3 block text-sm font-medium text-gray-700 dark:text-slate-300">{t('creator.pbRewardLabel')}</label>
           <div className="mt-1 flex items-center gap-2">
-            <input id="reward-pct" type="number" min={0} max={100} step={1} inputMode="numeric" disabled={!editable} value={rewardPct}
+            <input id="reward-pct" type="number" min={0} max={100} step={1} inputMode="numeric" value={rewardPct}
               onChange={(e) => setRewardPct(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
               className="w-28 rounded-lg border border-gray-300 p-2 text-right dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
             <span className="text-sm text-gray-600 dark:text-slate-300">%</span>
+            <button type="button" onClick={() => void savePct()} disabled={!pctChanged || savingPct} className="btn-ghost text-sm disabled:opacity-50">
+              {savingPct ? <Loader2 size={14} className="animate-spin" /> : t('creator.pbRewardSave')}
+            </button>
           </div>
+          <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t(editable ? 'creator.pbRewardAnytime' : 'creator.pbRewardSale')}</p>
           {pctOk && (course.price > 0
-            ? <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('creator.pbRewardEx', { a: new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.price), p: examplePoints.toLocaleString('id-ID'), nodes: (Math.floor((examplePoints / PER_NODE) * 10) / 10).toLocaleString('id-ID') })}</p>
+            ? <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('creator.pbRewardEx', { a: fmtRp(course.price), p: examplePoints.toLocaleString('id-ID'), nodes: (Math.floor((examplePoints / PER_NODE) * 10) / 10).toLocaleString('id-ID') })} {t('creator.pbRewardEscrow', { e: fmtRp(exampleEscrow), pct: pctNum })}</p>
             : <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('creator.pbRewardFree')}</p>)}
+          {pctMsg && <p className="mt-2 text-sm text-digitalcoop-700 dark:text-digitalcoop-300">{pctMsg}</p>}
+          {(course.rewardChanges?.length ?? 0) > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-bold text-gray-700 dark:text-slate-300">{t('creator.pbRewardHistory')}</p>
+              <ul className="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-slate-400">
+                {course.rewardChanges!.map((h) => (
+                  <li key={h.createdAt}>{new Date(h.createdAt).toLocaleString('id-ID')}: {h.fromPercent == null ? '–' : `${h.fromPercent}%`} → <b>{h.toPercent}%</b>{h.note ? ` · ${h.note}` : ''}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

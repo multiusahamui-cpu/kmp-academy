@@ -35,7 +35,7 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "pembelajaran", label: "Pembelajaran", description: "Nilai bawaan ujian dan batas unggah materi." },
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
   { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus, Mentor, dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
-  { id: "poin", label: "Poin Reward & Escrow Node", description: "Poin reward kini ditetapkan Creator per konten saat mengajukan terbit (persen dari uang yang dibayar pembeli, Rp1.000 = 1 poin). Persentase poin di sini hanya bawaan untuk konten lama yang belum menetapkan sendiri. Escrow NODE POOL tetap per jenis konten: diambil lebih dulu, sisanya dibagi seperti biasa. Berlaku untuk pembelian berikutnya." },
+  { id: "poin", label: "Poin Reward & Escrow Node", description: "Poin reward ditetapkan Creator per konten dan bisa diubah kapan saja (juga sesudah terbit). Escrow NODE POOL = persentase yang sama dengan poin reward konten saat dibeli (poin 5% → escrow 5% dari uang yang dibayar), diambil lebih dulu; sisanya dibagi seperti biasa. Persentase di sini hanya bawaan untuk konten lama yang belum ditetapkan Creator." },
   { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dua cara: bayar dengan Node Cadangan (node berkurang; escrow NODE POOL di baliknya kembali ke Lembaga), atau Sewa Node dengan uang (seluruh uang masuk NODE POOL dan Creator mendapat Node Cadangan)." },
 ];
 
@@ -173,37 +173,37 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   {
     key: "mandiri_point_percent", group: "poin", type: "integer", isPublic: false,
     label: "Kursus Mandiri: poin reward bawaan (konten lama)",
-    description: "Hanya untuk Kursus Mandiri yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: kursus Rp200.000 memberi 20 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    description: "Hanya untuk Kursus Mandiri yang belum menetapkan poin reward sendiri (konten lama); konten lain memakai persentase yang ditetapkan Creator (bisa diubah kapan saja). Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: kursus Rp200.000 memberi 20 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
     key: "mandiri_escrow_percent", group: "poin", type: "integer", isPublic: false,
-    label: "Kursus Mandiri: dana escrow Program Node",
-    description: "Persentase dari uang yang dibayar pembeli Kursus Mandiri yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    label: "Kursus Mandiri: escrow bawaan (konten lama)",
+    description: "Hanya untuk Kursus Mandiri yang belum ditetapkan poin reward-nya oleh Creator (konten lama). Konten dengan poin reward dari Creator: escrow = persentase poin reward yang sama. Persentase dari uang yang dibayar yang disisihkan sebagai escrow NODE POOL; sisanya dibagi seperti biasa (Creator, Mentor, Lembaga).",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
     key: "workshop_point_percent", group: "poin", type: "integer", isPublic: false,
     label: "Workshop: poin reward bawaan (konten lama)",
-    description: "Hanya untuk Workshop yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: workshop Rp500.000 memberi 50 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    description: "Hanya untuk Workshop yang belum menetapkan poin reward sendiri (konten lama); konten lain memakai persentase yang ditetapkan Creator (bisa diubah kapan saja). Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 10%: workshop Rp500.000 memberi 50 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
     key: "workshop_escrow_percent", group: "poin", type: "integer", isPublic: false,
-    label: "Workshop: dana escrow Program Node",
-    description: "Persentase dari uang yang dibayar pembeli Workshop yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    label: "Workshop: escrow bawaan (konten lama)",
+    description: "Hanya untuk Workshop yang belum ditetapkan poin reward-nya oleh Creator (konten lama). Konten dengan poin reward dari Creator: escrow = persentase poin reward yang sama. Persentase dari uang yang dibayar yang disisihkan sebagai escrow NODE POOL; sisanya dibagi seperti biasa (Creator, Mentor, Lembaga).",
     defaultValue: "0", min: 0, max: 100, unit: "%",
   },
   {
     key: "ebook_point_percent", group: "poin", type: "integer", isPublic: false,
     label: "E-Book: poin reward bawaan (konten lama)",
-    description: "Hanya untuk E-Book yang belum menetapkan poin reward sendiri (konten lama); konten baru memakai persentase yang ditetapkan Creator saat mengajukan terbit. Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
+    description: "Hanya untuk E-Book yang belum menetapkan poin reward sendiri (konten lama); konten lain memakai persentase yang ditetapkan Creator (bisa diubah kapan saja). Persentase dari uang yang dibayar pembeli yang menjadi poin reward (Rp1.000 = 1 poin). Contoh 50%: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar memberi 0 poin; 0 = jenis ini tidak memberi poin.",
     defaultValue: "50", min: 0, max: 100, unit: "%",
   },
   {
     key: "ebook_escrow_percent", group: "poin", type: "integer", isPublic: false,
-    label: "E-Book: dana escrow Program Node",
-    description: "Persentase dari uang yang dibayar pembeli E-Book yang disisihkan sebagai escrow NODE POOL untuk membayar bonus Program Node. Sisanya dibagi seperti biasa (Creator, Mentor, Lembaga). Dicatat per pembelian saat terjadi.",
+    label: "E-Book: escrow bawaan (konten lama)",
+    description: "Hanya untuk E-Book yang belum ditetapkan poin reward-nya oleh Creator (konten lama). Konten dengan poin reward dari Creator: escrow = persentase poin reward yang sama. Persentase dari uang yang dibayar yang disisihkan sebagai escrow NODE POOL; sisanya dibagi seperti biasa (Creator, Mentor, Lembaga).",
     defaultValue: "65", min: 0, max: 100, unit: "%",
   },
   {
