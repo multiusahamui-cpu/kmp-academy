@@ -1,0 +1,29 @@
+import { Router } from "express";
+import { authenticateToken } from "../middleware/auth";
+import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
+import {
+  assetUploadMiddleware, createProject, deleteAsset, deleteProject, getProject, listProjects, previewPdf, runAi, saveProject, sendToAcademy, streamAsset, uploadAsset,
+} from "../controllers/studioController";
+import { aiLimiter } from "../lib/security";
+
+// Sewa Lapak Content Studio (khusus Creator). Bayar dengan VA/transfer manual/dompet digitalcoop.id lewat POST /payments/orders kind STUDIO.
+const router = Router();
+router.use(authenticateToken);
+router.get("/lapak", getMyLapak);
+router.post("/lapak/nodes", payLapakNodes);
+router.post("/lapak/wallet", payLapakWallet);
+
+// Content Studio
+router.get("/projects", listProjects);
+router.post("/projects", createProject);
+router.get("/projects/:id", getProject);
+router.put("/projects/:id", saveProject);
+router.delete("/projects/:id", deleteProject);
+router.post("/projects/:id/assets", assetUploadMiddleware, uploadAsset);
+router.get("/projects/:id/pdf", previewPdf);
+router.post("/projects/:id/ai", aiLimiter, runAi);
+router.post("/projects/:id/send", sendToAcademy);
+router.get("/assets/:assetId", streamAsset);
+router.delete("/assets/:assetId", deleteAsset);
+
+export default router;

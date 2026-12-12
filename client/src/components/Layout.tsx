@@ -38,6 +38,8 @@ import {
   Coins,
   CircleDollarSign,
   Network,
+  Store,
+  PenTool,
 } from "lucide-react";
 import CartDrawer from "./CartDrawer";
 import InformationCenterModal from "./InformationCenterModal";
@@ -179,6 +181,8 @@ export const Layout: React.FC<LayoutProps> = ({
       { isDivider: true, sectionTitle: "Area Creator" },
       { id: "my-courses", label: "Kursus Saya", icon: BookOpen },
       { id: "create-course", label: "Buat Materi", icon: GraduationCap },
+      { id: "studio", label: "Content Studio", icon: PenTool },
+      { id: "studio-lapak", label: "Lapak Studio", icon: Store },
       { id: "my-payouts", label: "Bagi Hasil Saya", icon: Banknote },
       { isDivider: true, sectionTitle: "Area Student" },
       ...studentItems,
@@ -262,6 +266,8 @@ export const Layout: React.FC<LayoutProps> = ({
           { isDivider: true, sectionTitle: "Area Creator" }, // Separator
           { id: "my-courses", label: "Kursus Saya", icon: BookOpen },
           { id: "create-course", label: "Buat Materi", icon: GraduationCap },
+          { id: "studio", label: "Content Studio", icon: PenTool },
+      { id: "studio-lapak", label: "Lapak Studio", icon: Store },
           { id: "my-payouts", label: "Bagi Hasil Saya", icon: Banknote },
 
           { isDivider: true, sectionTitle: "Area Student" }, // Separator

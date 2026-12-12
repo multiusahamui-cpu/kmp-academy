@@ -4,7 +4,8 @@ import multer from "multer";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { categories, courseExamQuestions, courseModules, courses, enrollments, mentorClasses, users } from "../schema/schema";
+import { categories, courseExamQuestions, courseModules, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
+import { NTK_KIND, formatNtk, validNtk } from "@shared/studio";
 import { successResponse, errorResponse } from "../utils/response";
 import { notifyUser } from "../lib/cards";
 import { checkSession } from "../lib/session-user";
@@ -647,6 +648,8 @@ export const decideCourseReview = async (req: any, res: any) => {
         status: approve ? "PUBLISHED" : "REJECTED", reviewedBy: req.user.id, reviewedAt: now, reviewNote: note || null, updatedAt: now,
         ...(approve ? { unpublishedAt: null, unpublishedBy: null } : {}),
       }).where(eq(courses.id, c.id));
+      // Nomor Terbitan KMP: diberikan sekali saat E-Book/Kursus Mandiri pertama kali disetujui, tidak pernah dipakai ulang.
+      if (approve && !c.ntk && NTK_KIND[c.type]) await assignNtk(tx, c.id, NTK_KIND[c.type], now);
       if (c.instructorId) {
         await notifyUser(tx, c.instructorId, approve ? "Kursus Anda terbit" : "Kursus Anda ditolak", approve ? `"${c.title}" kini tampil di katalog.${note ? ` Catatan: ${note}` : ""}` : `"${c.title}" ditolak. Catatan: ${note}`, "BELAJAR");
       }
@@ -661,6 +664,29 @@ export const decideCourseReview = async (req: any, res: any) => {
 };
 
 const unpublishSchema = z.object({ note: z.string().max(500) });
+/** Beri NTK berikutnya (penghitung per jenis per tahun WIB, dikunci baris). */
+const assignNtk = async (tx: any, courseId: string, kind: "EB" | "KM", now: Date) => {
+  const year = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric" }).format(now));
+  const [row] = await tx.insert(ntkCounters).values({ kind, year, last: 1 })
+    .onConflictDoUpdate({ target: [ntkCounters.kind, ntkCounters.year], set: { last: sql`${ntkCounters.last} + 1` } })
+    .returning({ last: ntkCounters.last });
+  await tx.update(courses).set({ ntk: formatNtk(kind, year, row.last) }).where(eq(courses.id, courseId));
+};
+
+/** Publik: cek keaslian Nomor Terbitan KMP. */
+export const verifyNtk = async (req: any, res: any) => {
+  try {
+    const raw = String(req.params.ntk ?? "").trim().toUpperCase();
+    if (!validNtk(raw)) return errorResponse(res, "Format NTK tidak valid atau angka pemeriksanya salah.", 400);
+    const [c] = await db.select({ title: courses.title, instructorName: courses.instructorName, type: courses.type, status: courses.status, reviewedAt: courses.reviewedAt, unpublishedAt: courses.unpublishedAt })
+      .from(courses).where(eq(courses.ntk, raw)).limit(1);
+    if (!c) return errorResponse(res, "NTK tidak terdaftar di KMP Academy.", 404);
+    successResponse(res, { ntk: raw, title: c.title, author: c.instructorName, type: c.type, publishedAt: c.reviewedAt, active: c.status === "PUBLISHED" }, "NTK terdaftar");
+  } catch (error) {
+    errorResponse(res, "Gagal memeriksa NTK", 500, error);
+  }
+};
+
 export const UNPUBLISH_NOTE_PREFIX = "Ditarik dari etalase: ";
 
 /**

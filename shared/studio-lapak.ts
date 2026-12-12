@@ -1,0 +1,60 @@
+// Lapak Content Studio: ruang kerja Creator di Content Studio untuk menyusun E-Book dan Kursus Mandiri.
+// Disewa per bulan, dibayar dengan Node Cadangan atau uang. Fungsi di berkas ini murni agar bisa diuji tanpa database.
+
+export const LAPAK_MAX_MONTHS = 12;
+export const LAPAK_METHODS = ["NODE", "WALLET", "VA", "MANUAL", "DC_WALLET"] as const;
+export type LapakMethod = (typeof LAPAK_METHODS)[number];
+
+export type LapakStatus = "NONE" | "ACTIVE" | "GRACE" | "EXPIRED";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Tambah bulan kalender; tanggal yang tidak ada di bulan tujuan dipotong ke akhir bulan (31 Jan + 1 bulan = 28/29 Feb). */
+export const addMonths = (from: Date, months: number): Date => {
+  const d = new Date(from.getTime());
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d;
+};
+
+export interface LapakState {
+  status: LapakStatus;
+  activeUntil: Date | null;
+  graceUntil: Date | null;
+  /** Boleh mengunggah dan membuat materi baru di Content Studio (aktif atau masa tenggang). */
+  usable: boolean;
+}
+
+export const lapakState = (activeUntil: Date | null, graceDays: number, now: Date = new Date()): LapakState => {
+  if (!activeUntil) return { status: "NONE", activeUntil: null, graceUntil: null, usable: false };
+  const graceUntil = new Date(activeUntil.getTime() + Math.max(0, graceDays) * DAY_MS);
+  if (now < activeUntil) return { status: "ACTIVE", activeUntil, graceUntil, usable: true };
+  if (now < graceUntil) return { status: "GRACE", activeUntil, graceUntil, usable: true };
+  return { status: "EXPIRED", activeUntil, graceUntil, usable: false };
+};
+
+/**
+ * Periode sewa berikutnya. Masih aktif atau dalam masa tenggang: melanjutkan dari akhir periode lama (tanpa celah).
+ * Belum pernah sewa atau sudah lewat masa tenggang: mulai sekarang.
+ */
+export const nextPeriod = (activeUntil: Date | null, graceDays: number, months: number, now: Date = new Date()): { start: Date; end: Date } => {
+  const st = lapakState(activeUntil, graceDays, now);
+  const start = st.usable && activeUntil ? activeUntil : now;
+  return { start, end: addMonths(start, months) };
+};
+
+export const validMonths = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= LAPAK_MAX_MONTHS ? v : null;
+
+/**
+ * Escrow NODE POOL di balik 1 Node Cadangan milik anggota: rata-rata escrow per poin dari pembelian yang memberinya poin,
+ * dikali poin per node. Dipakai saat Node Cadangan ditukar untuk sewa Lapak: node itu tidak akan pernah menghasilkan bonus,
+ * jadi escrow-nya dikembalikan ke Lembaga.
+ */
+export const escrowPerNode = (escrowTotal: number, pointsTotal: number, pointsPerNode: number): number => {
+  if (!(pointsTotal > 0) || !(escrowTotal > 0) || !(pointsPerNode > 0)) return 0;
+  return Math.floor((escrowTotal * pointsPerNode) / pointsTotal);
+};

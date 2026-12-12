@@ -274,6 +274,13 @@
       "when": 1796663683197,
       "tag": "0038_poin_per_jenis_unpublish",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797071585132,
+      "tag": "0039_lapak_studio",
+      "breakpoints": true
     }
   ]
 }

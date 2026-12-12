@@ -39,7 +39,7 @@ const MyOrdersCard: React.FC<MyOrdersCardProps> = ({ refreshKey = 0, onOpen }) =
           {orders.slice(0, 8).map((o) => (
             <button key={o.id} onClick={() => onOpen(o)} className="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-100 p-3 text-left hover:bg-gray-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-gray-800 dark:text-slate-200">{o.kind === 'COURSE' ? o.courseTitle ?? t('pay.course') : t('pay.topupWallet')}</span>
+                <span className="block truncate text-sm font-medium text-gray-800 dark:text-slate-200">{o.kind === 'COURSE' ? o.courseTitle ?? t('pay.course') : o.kind === 'STUDIO' ? t('pay.studioLapak', { m: o.studioMonths ?? 1 }) : t('pay.topupWallet')}</span>
                 <span className="block text-xs text-gray-400">{METHOD[o.method] ? t(METHOD[o.method]) : o.method} • {new Date(o.createdAt).toLocaleDateString('id-ID')}</span>
               </span>
               <span className="shrink-0 text-right">

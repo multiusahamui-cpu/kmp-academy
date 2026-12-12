@@ -99,6 +99,7 @@ router.get("/finance/voucher-batches", finance, report.getVoucherBatches);
 // Escrow NODE POOL: saldo terkumpul/disetor/belum disetor. Admin Sistem mencatat setoran (transfer manual ke dompet NODE POOL).
 router.get("/finance/node-escrow", finance, nodeEscrow.getNodeEscrow);
 router.post("/finance/node-escrow/deposits", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), nodeEscrow.createNodeEscrowDeposit);
+router.post("/finance/node-escrow/withdrawals", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), nodeEscrow.createNodeEscrowWithdraw);
 
 // Director specific
 router.get("/reports/strategic", requireRole(["DIRECTOR", "SUPERADMIN"]), report.getStrategicReport);

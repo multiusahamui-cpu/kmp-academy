@@ -18,7 +18,7 @@ const NodePoolTab: React.FC = () => {
   const canDeposit = profile?.role === 'ADMIN_SYSTEM' || profile?.role === 'SUPERADMIN';
   return (
     <StateBox loading={loading} error={error} onRetry={reload}>
-      {data && <NodePoolEscrowPanel escrow={data} onDeposit={canDeposit ? (d) => reportsApi.nodeEscrowDeposit(d) : undefined} onSaved={reload} />}
+      {data && <NodePoolEscrowPanel escrow={data} onDeposit={canDeposit ? (d) => reportsApi.nodeEscrowDeposit(d) : undefined} onWithdraw={canDeposit ? (d) => reportsApi.nodeEscrowWithdraw(d) : undefined} onSaved={reload} />}
     </StateBox>
   );
 };
@@ -288,6 +288,8 @@ const FinanceDashboard: React.FC = () => {
                 ? t('adm5.fdPoolNoWallet', { u: rupiah(summary.data.escrowUndeposited), today: rupiah(summary.data.escrowToday) })
                 : t('adm5.fdPoolHint', { w: rupiah(summary.data.nodePoolBalance), u: rupiah(summary.data.escrowUndeposited), today: rupiah(summary.data.escrowToday) })}
               icon={<Landmark size={18} />} />
+            <Tile title={t('adm5.fdLapak')} value={rupiah(summary.data.lapak?.revenue ?? 0)}
+              hint={t('adm5.fdLapakHint', { m: rupiah(summary.data.lapak?.revenueThisMonth ?? 0), n: num(summary.data.lapak?.activeLapak ?? 0), r: rupiah(summary.data.escrowReleased ?? 0) })} />
             <Tile title={t('adm5.fdRev')} value={rupiah(summary.data.revenueTotal)} hint={t('adm5.fdRevHint', { n: num(summary.data.salesCount) })} icon={<TrendingUp size={18} />} />
             <Tile title={t('adm5.fdRevM')} value={rupiah(summary.data.revenueThisMonth)} />
             <Tile title={t('adm5.fdDisc')} value={rupiah(summary.data.discountTotal)} hint={t('adm5.fdFree', { n: num(summary.data.freeEnrollments) })} />

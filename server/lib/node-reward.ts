@@ -13,7 +13,7 @@ type Tx = any;
 const rowsOf = (result: any): any[] => (Array.isArray(result) ? result : result?.rows ?? []);
 
 /** Kunci per anggota agar tukar poin dan Join Node yang bersamaan tidak memakai saldo yang sama dua kali. */
-const lockMember = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`academy_node.reward:${userId}`}))`);
+export const lockMember = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`academy_node.reward:${userId}`}))`);
 
 export interface RewardBalance { points: number; reserveNodes: number }
 
@@ -105,11 +105,17 @@ export const rewardHistory = async (tx: Tx, userId: string, limit = 30) =>
     select id, kind, points_delta as "pointsDelta", nodes_delta as "nodesDelta", note, created_at as "createdAt"
     from academy_node.reward_ledger where user_id = ${userId} order by created_at desc limit ${limit}`));
 
+/** Escrow yang masih harus disetor ke NODE POOL (negatif = kelebihan di NODE POOL yang perlu ditarik ke Lembaga). */
+export const escrowOwed = (e: { accrued: number; released: number; deposited: number; withdrawn: number }): number =>
+  e.accrued - e.released - e.deposited + e.withdrawn;
+
 /** Ringkasan escrow E-Book untuk Superadmin. */
 export const escrowSummary = async (tx: Tx) => {
   const [e] = rowsOf(await tx.execute(sql`
     select coalesce(sum(amount) filter (where kind = 'ACCRUE'), 0)::bigint as accrued,
-           coalesce(sum(amount) filter (where kind = 'DEPOSIT'), 0)::bigint as deposited
+           coalesce(sum(amount) filter (where kind = 'DEPOSIT'), 0)::bigint as deposited,
+           coalesce(sum(amount) filter (where kind = 'RELEASE'), 0)::bigint as released,
+           coalesce(sum(amount) filter (where kind = 'WITHDRAW'), 0)::bigint as withdrawn
     from academy_node.escrow_ledger`));
   // Bonus yang lahir dari node Join (sumber escrow), untuk dibandingkan dengan escrow terkumpul.
   const [b] = rowsOf(await tx.execute(sql`
@@ -121,8 +127,12 @@ export const escrowSummary = async (tx: Tx) => {
     from academy_node.reward_ledger`));
   const accrued = Number(e?.accrued ?? 0);
   const deposited = Number(e?.deposited ?? 0);
+  const released = Number(e?.released ?? 0);
+  const withdrawn = Number(e?.withdrawn ?? 0);
   return {
-    accrued, deposited, undeposited: accrued - deposited,
+    // released: escrow Node Cadangan yang dipakai sewa Lapak Studio, kembali ke Lembaga; withdrawn: kelebihan yang sudah ditarik dari NODE POOL.
+    // undeposited negatif = NODE POOL kelebihan dana, perlu ditarik ke Lembaga.
+    accrued, deposited, released, withdrawn, undeposited: escrowOwed({ accrued, released, deposited, withdrawn }),
     bonusCreditedAllTime: Number(b?.credited ?? 0),
     pointsIssued: Number(p?.issued ?? 0), pointsUnredeemed: Number(p?.unredeemed ?? 0), reserveNodes: Number(p?.reserve ?? 0),
   };
@@ -144,11 +154,16 @@ export const escrowPending = async (tx: Tx) => {
     where l.kind = 'ACCRUE' and (${since}::timestamp is null or l.created_at > ${since}::timestamp)
     group by 1 order by 1`));
   const byType = rows.map((r) => ({ type: String(r.type), count: Number(r.n), amount: Number(r.amount) }));
+  const [rel] = rowsOf(await tx.execute(sql`
+    select count(*)::int as n, coalesce(sum(amount), 0)::bigint as amount from academy_node.escrow_ledger
+    where kind = 'RELEASE' and (${since}::timestamp is null or created_at > ${since}::timestamp)`));
   const firstAt = rows.reduce<Date | null>((m, r) => (r.first_at && (!m || new Date(r.first_at) < m) ? new Date(r.first_at) : m), null);
   const lastAt = rows.reduce<Date | null>((m, r) => (r.last_at && (!m || new Date(r.last_at) > m) ? new Date(r.last_at) : m), null);
   return {
     sinceLastDeposit: since, firstAt, lastAt, asOf: new Date(),
     count: byType.reduce((t, r) => t + r.count, 0), amount: byType.reduce((t, r) => t + r.amount, 0), byType,
+    // Escrow yang kembali ke Lembaga (Node Cadangan dipakai sewa Lapak Studio) sejak setoran terakhir: mengurangi yang harus disetor.
+    released: { count: Number(rel?.n ?? 0), amount: Number(rel?.amount ?? 0) },
   };
 };
 
@@ -161,9 +176,18 @@ export const recordEscrowDeposit = async (tx: Tx, input: { amount: number; refer
   return row.id as string;
 };
 
-/** Riwayat setoran escrow terbaru. */
+/** Catat penarikan kelebihan dana dari dompet NODE POOL ke rekening Lembaga (transfer di luar sistem). */
+export const recordEscrowWithdraw = async (tx: Tx, input: { amount: number; reference: string; note: string | null; by: string }) => {
+  const [row] = await tx.insert(nodeEscrowLedger).values({
+    kind: "WITHDRAW", amount: input.amount, reference: input.reference.slice(0, 100), note: input.note,
+    createdBy: input.by, idempotencyKey: `ESCROW-WITHDRAW:${randomUUID()}`,
+  }).returning({ id: nodeEscrowLedger.id });
+  return row.id as string;
+};
+
+/** Riwayat setoran ke NODE POOL dan penarikan dari NODE POOL terbaru. */
 export const escrowDeposits = async (tx: Tx, limit = 20) =>
   rowsOf(await tx.execute(sql`
-    select d.id, d.amount, d.reference, d.note, d.created_at as "createdAt", u.name as "createdByName"
+    select d.id, d.kind, d.amount, d.reference, d.note, d.created_at as "createdAt", u.name as "createdByName"
     from academy_node.escrow_ledger d left join academy.users u on u.id = d.created_by
-    where d.kind = 'DEPOSIT' order by d.created_at desc limit ${limit}`));
+    where d.kind in ('DEPOSIT', 'WITHDRAW') order by d.created_at desc limit ${limit}`));
