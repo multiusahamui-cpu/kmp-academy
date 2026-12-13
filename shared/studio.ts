@@ -150,10 +150,47 @@ export const totalJp = (d: MandiriData): number => {
 
 // ------------------------------------------------------------------ daftar periksa
 export type CheckLevel = "BLOCK" | "WARN";
-export interface CheckItem { level: CheckLevel; message: string }
+/** Lokasi masalah di editor Studio: tab, nomor bab/sesi (0-based), nama bagian, dan potongan kalimat di sekitarnya. */
+/** `before` = teks tepat sebelum penanda (spasi dirapatkan), dipakai editor untuk menyorot penanda yang tepat. */
+export interface CheckWhere { tab: "front" | "items" | "back" | "exam"; index?: number; field?: string; snippet?: string; before?: string }
+export interface CheckItem { level: CheckLevel; message: string; where?: CheckWhere }
 
 const blank = (s: string) => s.trim().length === 0;
-const hasNeedSource = (s: string) => s.includes(NEED_SOURCE);
+
+/** Teks sebuah nilai (string, daftar string, atau objek) untuk dicari penandanya. */
+const textOf = (v: unknown): string => (typeof v === "string" ? v : Array.isArray(v) ? v.map(textOf).join("\n") : v && typeof v === "object" ? Object.values(v).map(textOf).join("\n") : "");
+
+/** Potongan kalimat di sekitar setiap penanda [PERLU SUMBER] dalam satu teks. */
+export const needSourceSnippets = (text: string, radius = 70): string[] => needSourceSpots(text, radius).map((s) => s.snippet);
+
+/** Penanda beserta potongan kalimat dan teks tepat sebelumnya. */
+export const needSourceSpots = (text: string, radius = 70): { snippet: string; before: string }[] => {
+  const out: { snippet: string; before: string }[] = [];
+  let at = text.indexOf(NEED_SOURCE);
+  while (at >= 0) {
+    const a = Math.max(0, at - radius);
+    const b = Math.min(text.length, at + NEED_SOURCE.length + 20);
+    const snippet = `${a > 0 ? "…" : ""}${text.slice(a, b).replace(/\s+/g, " ").trim()}${b < text.length ? "…" : ""}`;
+    out.push({ snippet, before: text.slice(Math.max(0, at - 40), at).replace(/\s+/g, " ").trim() });
+    at = text.indexOf(NEED_SOURCE, at + NEED_SOURCE.length);
+  }
+  return out;
+};
+
+interface Spot { tab: CheckWhere["tab"]; index?: number; field: string; place: string; value: unknown }
+/** Satu butir merah per penanda, lengkap dengan lokasinya. */
+const needSourceItems = (spots: Spot[]): CheckItem[] =>
+  spots.flatMap((sp) => needSourceSpots(textOf(sp.value)).map(({ snippet, before }) => ({
+    level: "BLOCK" as const,
+    message: `Penanda ${NEED_SOURCE} di ${sp.place} › ${sp.field}. Ganti dengan fakta dan sumbernya, atau hapus kalimatnya.`,
+    where: { tab: sp.tab, index: sp.index, field: sp.field, snippet, before },
+  })));
+
+const EBOOK_FRONT: [keyof EbookData, string][] = [["subtitle", "Subjudul"], ["audience", "Sasaran pembaca"], ["edition", "Edisi"], ["preface", "Kata pengantar"], ["introduction", "Pendahuluan"]];
+const EBOOK_BACK: [keyof EbookData, string][] = [["closing", "Penutup"], ["references", "Daftar pustaka"], ["glossary", "Glosarium"], ["appendices", "Lampiran"], ["aboutAuthor", "Tentang penulis"]];
+const CHAPTER_FIELDS: [keyof EbookChapter, string][] = [["title", "Judul bab"], ["objectives", "Tujuan"], ["intro", "Pengantar bab"], ["content", "Isi bab"], ["example", "Contoh / studi kasus"], ["caution", "Perhatian"], ["summary", "Rangkuman"], ["exercises", "Latihan / refleksi"]];
+const MANDIRI_FRONT: [keyof MandiriData, string][] = [["subtitle", "Subjudul"], ["description", "Deskripsi"], ["audience", "Sasaran peserta"], ["outcomes", "Capaian pembelajaran"], ["prerequisites", "Prasyarat"]];
+const SESSION_FIELDS: [keyof MandiriSession, string][] = [["title", "Judul sesi"], ["objectives", "Tujuan"], ["content", "Materi"], ["videoUrl", "Tautan video"], ["example", "Contoh / studi kasus"], ["summary", "Rangkuman"], ["quiz", "Kuis"]];
 
 export const questionProblems = (q: StudioQuestion): string | null => {
   if (q.question.trim().length < 5) return "pertanyaan kosong";
@@ -167,19 +204,20 @@ export const questionProblems = (q: StudioQuestion): string | null => {
 /** Daftar periksa E-Book (Standar Penulisan KMP Academy). BLOCK = pengajuan ditolak; WARN = disarankan diperbaiki. */
 export const checkEbook = (title: string, d: EbookData): CheckItem[] => {
   const out: CheckItem[] = [];
-  const B = (m: string) => out.push({ level: "BLOCK", message: m });
-  const W = (m: string) => out.push({ level: "WARN", message: m });
+  const B = (m: string, where?: CheckWhere) => out.push({ level: "BLOCK", message: m, where });
+  const W = (m: string, where?: CheckWhere) => out.push({ level: "WARN", message: m, where });
   if (title.trim().length < 5) B("Judul E-Book minimal 5 karakter.");
-  if (blank(d.audience)) B("Sasaran pembaca wajib diisi.");
-  if (blank(d.preface)) B("Kata pengantar wajib diisi.");
-  else { const w = wordCount(d.preface); if (w < 150 || w > 400) W(`Kata pengantar ${w} kata (standar 150–400).`); }
-  if (blank(d.introduction)) B("Pendahuluan wajib diisi.");
-  if (blank(d.closing)) B("Penutup wajib diisi.");
-  if (blank(d.aboutAuthor)) B("Tentang penulis wajib diisi.");
+  if (blank(d.audience)) B("Sasaran pembaca wajib diisi.", { tab: "front" });
+  if (blank(d.preface)) B("Kata pengantar wajib diisi.", { tab: "front" });
+  else { const w = wordCount(d.preface); if (w < 150 || w > 400) W(`Kata pengantar ${w} kata (standar 150–400).`, { tab: "front" }); }
+  if (blank(d.introduction)) B("Pendahuluan wajib diisi.", { tab: "front" });
+  if (blank(d.closing)) B("Penutup wajib diisi.", { tab: "back" });
+  if (blank(d.aboutAuthor)) B("Tentang penulis wajib diisi.", { tab: "back" });
   if (d.chapters.length < 3) B(`Minimal 3 bab (sekarang ${d.chapters.length}).`);
   if (d.chapters.length > 12) W(`Lebih dari 12 bab (${d.chapters.length}).`);
   d.chapters.forEach((c, i) => {
     const n = `Bab ${i + 1}`;
+    const at = out.length;
     if (blank(c.title)) B(`${n}: judul kosong.`);
     if (blank(c.content)) B(`${n}: isi kosong.`);
     if (c.objectives.filter((x) => !blank(x)).length < 2) B(`${n}: tujuan bab minimal 2 butir.`);
@@ -190,33 +228,38 @@ export const checkEbook = (title: string, d: EbookData): CheckItem[] => {
     if (w > 0 && (w < 1500 || w > 4000)) W(`${n}: ${w} kata (standar 1.500–4.000).`);
     const subs = (c.content.match(/^##\s+/gm) ?? []).length;
     if (subs === 1) W(`${n}: hanya satu subbab; subbab tunggal tidak dianjurkan.`);
+    for (let k = at; k < out.length; k++) out[k].where = { tab: "items", index: i };
   });
   const total = ebookWords(d);
   if (total > 0 && (total < 8000 || total > 40000)) W(`Panjang isi ${total.toLocaleString("id-ID")} kata (standar 8.000–40.000).`);
   const cites = /\([^()]*\b(19|20)\d{2}[a-z]?(,\s*hlm\.[^)]*)?\)/.test(join(d.introduction, ...d.chapters.map((c) => c.content)));
-  if (cites && d.references.filter((r) => !blank(r)).length === 0) B("Ada kutipan di teks tetapi daftar pustaka kosong.");
-  if (d.glossary.length > 0 && d.glossary.some((g) => blank(g.term) || blank(g.definition))) W("Ada istilah glosarium yang belum lengkap.");
-  const all = JSON.stringify(d);
-  if (hasNeedSource(all)) B(`Masih ada penanda ${NEED_SOURCE}. Lengkapi sumbernya dulu.`);
+  if (cites && d.references.filter((r) => !blank(r)).length === 0) B("Ada kutipan di teks tetapi daftar pustaka kosong.", { tab: "back" });
+  if (d.glossary.length > 0 && d.glossary.some((g) => blank(g.term) || blank(g.definition))) W("Ada istilah glosarium yang belum lengkap.", { tab: "back" });
+  out.push(...needSourceItems([
+    ...EBOOK_FRONT.map(([k, field]) => ({ tab: "front" as const, field, place: "Bagian depan", value: d[k] })),
+    ...d.chapters.flatMap((c, i) => CHAPTER_FIELDS.map(([k, field]) => ({ tab: "items" as const, index: i, field, place: `Bab ${i + 1}`, value: c[k] }))),
+    ...EBOOK_BACK.map(([k, field]) => ({ tab: "back" as const, field, place: "Bagian belakang", value: d[k] })),
+  ]));
   return out;
 };
 
 /** Daftar periksa Kursus Mandiri. */
 export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
   const out: CheckItem[] = [];
-  const B = (m: string) => out.push({ level: "BLOCK", message: m });
-  const W = (m: string) => out.push({ level: "WARN", message: m });
+  const B = (m: string, where?: CheckWhere) => out.push({ level: "BLOCK", message: m, where });
+  const W = (m: string, where?: CheckWhere) => out.push({ level: "WARN", message: m, where });
   if (title.trim().length < 5) B("Judul kursus minimal 5 karakter.");
   if (title.length > 70) W(`Judul ${title.length} karakter (standar paling banyak 70).`);
   const dw = wordCount(d.description);
-  if (dw < 30) B("Deskripsi kursus terlalu pendek.");
-  else if (dw < 150 || dw > 500) W(`Deskripsi ${dw} kata (standar 150–500).`);
-  if (blank(d.audience)) B("Sasaran peserta wajib diisi.");
-  if (d.outcomes.filter((x) => !blank(x)).length < 3) B("Capaian pembelajaran minimal 3 butir.");
+  if (dw < 30) B("Deskripsi kursus terlalu pendek.", { tab: "front" });
+  else if (dw < 150 || dw > 500) W(`Deskripsi ${dw} kata (standar 150–500).`, { tab: "front" });
+  if (blank(d.audience)) B("Sasaran peserta wajib diisi.", { tab: "front" });
+  if (d.outcomes.filter((x) => !blank(x)).length < 3) B("Capaian pembelajaran minimal 3 butir.", { tab: "front" });
   if (d.sessions.length < 4) B(`Minimal 4 sesi (sekarang ${d.sessions.length}).`);
   if (d.sessions.length > 48) W(`Lebih dari 48 sesi (${d.sessions.length}); pertimbangkan memecah menjadi dua kursus.`);
   d.sessions.forEach((s, i) => {
     const n = `Sesi ${i + 1}`;
+    const at = out.length;
     if (blank(s.title)) B(`${n}: judul kosong.`);
     if (blank(s.content)) B(`${n}: materi kosong.`);
     if (s.objectives.filter((x) => !blank(x)).length < 1) B(`${n}: tujuan sesi minimal 1 butir.`);
@@ -230,12 +273,17 @@ export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
     const m = sessionMinutes(s);
     if (m > 0 && (m < 30 || m > 60)) W(`${n}: perkiraan ${m} menit (standar 30–60).`);
     if (blank(s.example)) W(`${n}: belum ada contoh/studi kasus.`);
+    for (let k = at; k < out.length; k++) out[k].where = { tab: "items", index: i };
   });
-  if (d.exam.length < 3) B(`Bank soal ujian minimal 3 soal (sekarang ${d.exam.length}).`);
-  d.exam.forEach((q, j) => { const p = questionProblems(q); if (p) B(`Ujian, soal ${j + 1}: ${p}.`); });
-  if (d.exam.length > 0 && d.exam.length < d.examShown * 2) W(`Bank soal ujian ${d.exam.length}; standar minimal 2× soal tampil (${d.examShown * 2}).`);
-  if (d.examShown < 20 || d.examShown > 50) W(`Soal ujian yang tampil ${d.examShown} (standar 20–50).`);
-  if (hasNeedSource(JSON.stringify(d))) B(`Masih ada penanda ${NEED_SOURCE}. Lengkapi sumbernya dulu.`);
+  if (d.exam.length < 3) B(`Bank soal ujian minimal 3 soal (sekarang ${d.exam.length}).`, { tab: "exam" });
+  d.exam.forEach((q, j) => { const p = questionProblems(q); if (p) B(`Ujian, soal ${j + 1}: ${p}.`, { tab: "exam" }); });
+  if (d.exam.length > 0 && d.exam.length < d.examShown * 2) W(`Bank soal ujian ${d.exam.length}; standar minimal 2× soal tampil (${d.examShown * 2}).`, { tab: "exam" });
+  if (d.examShown < 20 || d.examShown > 50) W(`Soal ujian yang tampil ${d.examShown} (standar 20–50).`, { tab: "exam" });
+  out.push(...needSourceItems([
+    ...MANDIRI_FRONT.map(([k, field]) => ({ tab: "front" as const, field, place: "Info kursus", value: d[k] })),
+    ...d.sessions.flatMap((s, i) => SESSION_FIELDS.map(([k, field]) => ({ tab: "items" as const, index: i, field, place: `Sesi ${i + 1}`, value: s[k] }))),
+    { tab: "exam" as const, field: "Bank soal", place: "Ujian", value: d.exam },
+  ]));
   return out;
 };
 

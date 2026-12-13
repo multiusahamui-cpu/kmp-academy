@@ -10,8 +10,8 @@ import {
   assetUrl, pdfUrl, studioApi, type AiTask, type ImageShape, type StudioMediaJob, type StudioProject, type StudioProjectRow, type StudioUsage,
 } from '../../services/studio';
 import {
-  checkEbook, checkMandiri, emptyChapter, emptyQuestion, emptySession, totalJp,
-  type EbookData, type MandiriData, type StudioKind, type StudioQuestion,
+  checkEbook, checkMandiri, emptyChapter, emptyQuestion, emptySession, NEED_SOURCE, totalJp,
+  type CheckWhere, type EbookData, type MandiriData, type StudioKind, type StudioQuestion,
 } from '@shared/studio';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
@@ -444,6 +444,26 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }]
     : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }];
   const blocks = checks.filter((c) => c.level === 'BLOCK');
+  /** Buka tab dan bab/sesi tempat masalah berada; bila ada penanda, sorot teksnya di kolom yang memuatnya. */
+  const openSpot = (w: CheckWhere) => {
+    setTab(w.tab);
+    if (w.index !== undefined) setIdx(w.index);
+    if (!w.snippet) return;
+    window.setTimeout(() => {
+      // Cocokkan potongan kalimat sebelum penanda agar penanda yang tepat yang disorot.
+      const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+      const before = norm(w.before ?? '').slice(-30);
+      const spots = Array.from(document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'))
+        .flatMap((x) => { const r: { el: typeof x; at: number }[] = []; for (let k = x.value.indexOf(NEED_SOURCE); k >= 0; k = x.value.indexOf(NEED_SOURCE, k + 1)) r.push({ el: x, at: k }); return r; });
+      const hit = spots.find((h) => norm(h.el.value.slice(Math.max(0, h.at - 120), h.at)).endsWith(before)) ?? spots[0];
+      const el = hit?.el;
+      const at = hit?.at ?? -1;
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+      el.setSelectionRange(at, at + NEED_SOURCE.length);
+    }, 150);
+  };
   const aiBtn = (task: AiTask, text: string, extra: { index?: number; count?: number } = {}) => (
     <button type="button" className={btnGhost} disabled={!!aiBusy || !p.usage.aiReady || !canWrite || locked} onClick={() => ai(task, extra)}>
       {aiBusy === `${task}:${extra.index ?? ''}` ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {text}
@@ -784,7 +804,15 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               <ul className="space-y-1 text-sm">
                 {checks.map((c, i) => (
                   <li key={i} className={`flex items-start gap-2 ${c.level === 'BLOCK' ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                    {c.level === 'BLOCK' ? <XCircle size={15} className="mt-0.5 shrink-0" /> : <AlertTriangle size={15} className="mt-0.5 shrink-0" />} {c.message}
+                    {c.level === 'BLOCK' ? <XCircle size={15} className="mt-0.5 shrink-0" /> : <AlertTriangle size={15} className="mt-0.5 shrink-0" />}
+                    <div className="min-w-0 flex-1">
+                      <div>{c.message}</div>
+                      {c.where?.snippet && <div className="mt-0.5 rounded bg-gray-50 px-2 py-1 font-mono text-[11px] text-gray-700 dark:bg-slate-800 dark:text-slate-300">{c.where.snippet}</div>}
+                    </div>
+                    {c.where && (
+                      <button type="button" className="shrink-0 rounded border border-current px-2 py-0.5 text-xs font-semibold hover:bg-white/60 dark:hover:bg-slate-800"
+                        onClick={() => openSpot(c.where!)}>{t('studio.goFix')}</button>
+                    )}
                   </li>
                 ))}
               </ul>
