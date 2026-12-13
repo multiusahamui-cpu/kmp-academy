@@ -2,7 +2,7 @@
 import { validateBankAccount } from "@shared/payout";
 import { successResponse, errorResponse } from "../utils/response";
 import { db } from "../db";
-import { enrollments, wishlists, courses, users, transactions, bankAccounts, notifications } from "../schema/schema";
+import { enrollments, wishlists, courses, users, transactions, bankAccounts, notifications, paymentOrders, studioRentals } from "../schema/schema";
 import { eq, and, desc, sql, gte } from "drizzle-orm";
 import { PRICE_CHANGED, PROMO_INVALID, fulfillCourse, reservePrice } from "../lib/enrollment";
 import { PAYMENTS_ENABLED, PAYMENTS_CLOSED_MESSAGE } from "../lib/payments";
@@ -136,6 +136,16 @@ export const toggleWishlist = async (req: any, res: any) => {
 
 // --- REAL WALLET IMPLEMENTATION ---
 
+/** Uraian debit Simpanan Sukarela: untuk apa dan ke dompet mana uangnya masuk. */
+export const dcWalletDescription = (kind: string, months: number | null, title: string | null, sewaNode: boolean): string => {
+  if (kind === "STUDIO") {
+    return sewaNode
+      ? `Sewa Node Lapak Content Studio (${months ?? 1} bulan): Simpanan Sukarela → dompet NODE POOL`
+      : `Sewa Lapak Content Studio (${months ?? 1} bulan): Simpanan Sukarela → dompet KMP Academy (Lembaga)`;
+  }
+  return `Pembelian kursus${title ? `: ${title}` : ""}: Simpanan Sukarela → dompet KMP Academy (Lembaga)`.slice(0, 255);
+};
+
 export const getWallet = async (req: any, res: any) => {
   try {
     const userId = req.user.id;
@@ -147,9 +157,30 @@ export const getWallet = async (req: any, res: any) => {
     });
 
     // 2. Get Transactions
-    const history = await db.select().from(transactions)
+    const local = await db.select().from(transactions)
         .where(eq(transactions.userId, userId))
         .orderBy(desc(transactions.createdAt));
+    // Pembayaran lewat dompet digitalcoop.id (debit Simpanan Sukarela) tidak tercatat di tabel transaksi Academy:
+    // tampilkan dari pesanan yang lunas, lengkap dengan dompet penerimanya.
+    const dcPaid = await db.select({ o: paymentOrders, title: courses.title, nodesGranted: studioRentals.nodesGranted })
+        .from(paymentOrders)
+        .leftJoin(courses, eq(paymentOrders.courseId, courses.id))
+        .leftJoin(studioRentals, eq(studioRentals.paymentOrderId, paymentOrders.id))
+        .where(and(eq(paymentOrders.userId, userId), eq(paymentOrders.method, "DC_WALLET"), eq(paymentOrders.status, "PAID")));
+    const history = [
+      ...local,
+      ...dcPaid.map(({ o, title, nodesGranted }) => ({
+        id: o.id,
+        userId,
+        createdAt: o.paidAt ?? o.updatedAt,
+        type: "DEBIT" as const,
+        amount: o.amount,
+        status: "SUCCESS" as const,
+        paymentMethod: "DC_WALLET",
+        referenceId: o.debitTxId,
+        description: dcWalletDescription(o.kind, o.studioMonths, title, (nodesGranted ?? 0) > 0),
+      })),
+    ].sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
 
     // 3. Get Bank Accounts
     const banks = await db.select().from(bankAccounts)

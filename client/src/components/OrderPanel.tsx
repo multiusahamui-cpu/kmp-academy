@@ -83,14 +83,14 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ orderId, initial = null, onPaid
   return (
     <div className="space-y-4 text-sm">
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-slate-700 dark:bg-slate-800/40">
-        <p className="text-xs text-gray-500 dark:text-slate-400">{order.kind === 'COURSE' ? order.courseTitle ?? t('pay.buyCourse') : t('pay.topupAcademy')}</p>
+        <p className="text-xs text-gray-500 dark:text-slate-400">{order.kind === 'COURSE' ? order.courseTitle ?? t('pay.buyCourse') : order.kind === 'STUDIO' ? t('pay.sewaNode', { m: order.studioMonths ?? 1 }) : t('pay.topupAcademy')}</p>
         <p className="text-2xl font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(order.amount)}</p>
         {order.discountPercent ? <p className="text-xs text-green-600">{t('pay.inclDisc', { p: order.discountPercent })}</p> : null}
       </div>
 
       {order.status === 'PAID' && (
         <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300">
-          <CheckCircle size={18} className="mt-0.5 shrink-0" /> <span>{t('pay.paid')} {order.kind === 'COURSE' ? t('pay.paidCourse') : t('pay.paidWallet')}</span>
+          <CheckCircle size={18} className="mt-0.5 shrink-0" /> <span>{t('pay.paid')} {order.kind === 'COURSE' ? t('pay.paidCourse') : order.kind === 'STUDIO' ? t(order.method === 'DC_WALLET' ? 'pay.paidSewaDc' : 'pay.paidSewa') : t('pay.paidWallet')}</span>
         </div>
       )}
 
