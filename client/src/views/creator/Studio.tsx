@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
+  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle, ZoomIn,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
@@ -9,6 +9,7 @@ import { QualityPicker, TokenBalance, useQuality } from '../../components/Studio
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
 import { revealField, waitFor } from '../../services/reveal-field';
 import { StudioImageSlot } from '../../components/StudioImageSlot';
+import { ImageLightbox } from '../../components/ImageLightbox';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
 import { apiMessage } from '../../services/payments';
@@ -269,6 +270,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const [illusPrompt, setIllusPrompt] = useState('');
   const [illusShape, setIllusShape] = useState<ImageShape>('LANDSCAPE');
   const [mediaBusy, setMediaBusy] = useState('');
+  const [zoomAt, setZoomAt] = useState<number | null>(null);
   const [videoPrompt, setVideoPrompt] = useState('');
   const [videoSeconds, setVideoSeconds] = useState(6);
   const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16' | '1:1'>('16:9');
@@ -960,7 +962,10 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                   const code = imageCodeOf(a.id, a.caption);
                   return (
                     <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
+                      <button type="button" title={t('studio.zoomHint')} className="group relative block w-full" onClick={() => setZoomAt(images.indexOf(a))}>
+                        <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full cursor-zoom-in rounded bg-gray-50 object-contain" loading="lazy" />
+                        <span className="absolute bottom-1 right-1 rounded-full bg-black/50 p-1 text-white opacity-70 group-hover:opacity-100"><ZoomIn size={13} /></span>
+                      </button>
                       <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
                       <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
                       <div className="mt-1 flex gap-1">
@@ -994,6 +999,15 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                   );
                 })}
               </div>
+            )}
+            {zoomAt !== null && (
+              <ImageLightbox
+                images={images.map((a) => ({
+                  src: assetUrl(a.id),
+                  caption: a.caption,
+                  info: `${a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · ${(a.bytes / 1024).toFixed(0)} KB`,
+                }))}
+                index={zoomAt} onIndex={setZoomAt} onClose={() => setZoomAt(null)} />
             )}
           </div>
 
