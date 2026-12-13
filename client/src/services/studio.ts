@@ -14,6 +14,8 @@ export interface StudioUsage {
   tokenLevel: TokenLevel;
   lapakUnits: number;
   usdIdr: number;
+  /** Batas ukuran unggah video (MB), dari Konfigurasi "Batas ukuran unggah materi". */
+  videoUploadMb: number;
   perLapak: { price: number; nodes: number; aiBudgetRp: number; quotaMb: number };
   aiRequests: number;
   aiReady: boolean;
@@ -80,6 +82,18 @@ export const studioApi = {
     return api.post(`/studio/projects/${id}/assets`, fd);
   },
   removeAsset: (assetId: string) => api.delete(`/studio/assets/${assetId}`),
+  uploadVideo: (id: string, file: File, caption: string, onProgress?: (fraction: number) => void) => {
+    const fd = new FormData();
+    fd.append("caption", caption);
+    fd.append("file", file);
+    return api.post(`/studio/projects/${id}/videos`, fd, { timeout: 900_000, onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0) });
+  },
+  tidy: (id: string, body: { index: number; title: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
+    api.post(`/studio/projects/${id}/tidy`, body, { timeout: 330_000 }),
+  snapshots: (id: string) => api.get(`/studio/projects/${id}/snapshots`),
+  restore: (id: string, snapshotId: string) => api.post(`/studio/projects/${id}/snapshots/${snapshotId}/restore`),
+  authorProfile: () => api.get("/studio/author-profile"),
+  saveAuthorProfile: (authorBio: string) => api.put("/studio/author-profile", { authorBio }),
   ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     api.post(`/studio/projects/${id}/ai`, body, { timeout: 330_000 }),
   image: (id: string, body: { prompt: string; shape: ImageShape; caption?: string }) => api.post(`/studio/projects/${id}/image`, body, { timeout: 200_000 }),
@@ -93,6 +107,7 @@ export const studioApi = {
 };
 
 export type AskMode = 'FREE' | 'ITEM' | 'ALL';
+export interface StudioSnapshot { id: string; label: string; createdAt: string }
 export interface StudioChatMessage { id: string; role: 'USER' | 'AI'; mode: AskMode; itemIndex: number | null; content: string; costRp: number; createdAt: string }
 
 export const assetUrl = (assetId: string) => `${api.defaults.baseURL}/studio/assets/${assetId}`;

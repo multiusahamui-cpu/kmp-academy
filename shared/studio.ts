@@ -44,6 +44,8 @@ export interface EbookData {
   glossary: { term: string; definition: string }[];
   appendices: { title: string; content: string }[];
   aboutAuthor: string;
+  /** Gambar sampul (aset Studio): halaman pertama PDF dan gambar di etalase. "" = sampul bawaan. */
+  coverAssetId: string;
 }
 
 export interface MandiriSession {
@@ -69,19 +71,48 @@ export interface MandiriData {
   sessions: MandiriSession[];
   exam: StudioQuestion[];
   examShown: number;
+  /** Gambar sampul (aset Studio) untuk etalase. "" = belum ada. */
+  coverAssetId: string;
 }
 
 export const emptyEbook = (): EbookData => ({
   subtitle: "", audience: "", level: "DASAR", edition: "Edisi 1", preface: "", introduction: "",
-  chapters: [emptyChapter()], closing: "", references: [], glossary: [], appendices: [], aboutAuthor: "",
+  chapters: [emptyChapter()], closing: "", references: [], glossary: [], appendices: [], aboutAuthor: "", coverAssetId: "",
 });
 export const emptyChapter = (): EbookChapter => ({ title: "", objectives: [], intro: "", content: "", example: "", caution: "", summary: [], exercises: [] });
 export const emptyMandiri = (): MandiriData => ({
   subtitle: "", description: "", audience: "", level: "DASAR", outcomes: [], prerequisites: "Tidak ada",
-  sessions: [emptySession()], exam: [], examShown: 20,
+  sessions: [emptySession()], exam: [], examShown: 20, coverAssetId: "",
 });
 export const emptySession = (): MandiriSession => ({ title: "", objectives: [], content: "", videoUrl: "", videoAssetId: "", videoMinutes: 0, example: "", summary: [], quiz: [] });
 export const emptyQuestion = (): StudioQuestion => ({ question: "", options: ["", "", "", ""], correctIndex: 0, explanation: "", level: "SEDANG" });
+
+/** Bab/sesi yang dikirim ke AI untuk "Rapikan otomatis" (tanpa kuis dan video, yang tidak diubah). Juga dipakai klien untuk perkiraan token. */
+export const tidyInput = (kind: "EBOOK" | "MANDIRI", data: EbookData | MandiriData, index: number) => {
+  if (kind === "EBOOK") {
+    const c = (data as EbookData).chapters[index];
+    return { title: c.title, objectives: c.objectives, intro: c.intro, content: c.content, example: c.example, caution: c.caution, summary: c.summary, exercises: c.exercises };
+  }
+  const x = (data as MandiriData).sessions[index];
+  return { title: x.title, objectives: x.objectives, content: x.content, example: x.example, summary: x.summary };
+};
+
+/**
+ * Sisipkan baris gambar di posisi kursor: baris gambar ditaruh pada baris sendiri setelah baris tempat kursor berada
+ * (paragraf tidak terbelah), dipisah satu baris kosong. Mengembalikan teks baru dan posisi kursor sesudah gambar.
+ */
+export const insertImageLine = (value: string, pos: number, line: string): { value: string; caret: number } => {
+  const at = Math.max(0, Math.min(value.length, pos));
+  const nl = value.indexOf("\n", at);
+  const cut = nl < 0 ? value.length : nl;
+  const before = value.slice(0, cut).replace(/\s+$/, "");
+  const after = value.slice(cut).replace(/^\s+/, "");
+  const head = before ? `${before}\n\n${line}` : line;
+  return { value: after ? `${head}\n\n${after}` : head, caret: head.length };
+};
+
+/** Kode gambar untuk naskah: ![keterangan](asset:id); kurung siku di keterangan dibuang agar kodenya tetap sah. */
+export const imageCode = (id: string, caption: string | null | undefined): string => `![${(caption ?? "").replace(/[[\]\n]/g, " ").trim()}](asset:${id})`;
 
 // ------------------------------------------------------------------ normalisasi masukan (dipakai server)
 /* eslint-disable @typescript-eslint/no-explicit-any -- masukan mentah dari klien/AI dinormalisasi di sini */
@@ -89,6 +120,7 @@ const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slic
 const strs = (v: unknown, maxItems: number, max: number): string[] =>
   Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, maxItems).map((x) => (x as string).slice(0, max)) : [];
 const level = (v: unknown): Level => ((LEVELS as readonly string[]).includes(v as string) ? (v as Level) : "DASAR");
+const assetId = (v: unknown): string => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : "");
 const int = (v: unknown, min: number, max: number, dflt: number): number => {
   const n = Number(v);
   return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : dflt;
@@ -114,6 +146,7 @@ export const normEbook = (v: any): EbookData => ({
   glossary: (Array.isArray(v?.glossary) ? v.glossary : []).slice(0, 200).map((g: any) => ({ term: str(g?.term, 120), definition: str(g?.definition, 600) })),
   appendices: (Array.isArray(v?.appendices) ? v.appendices : []).slice(0, 26).map((a: any) => ({ title: str(a?.title, 150), content: str(a?.content, 30000) })),
   aboutAuthor: str(v?.aboutAuthor, 3000),
+  coverAssetId: assetId(v?.coverAssetId),
 });
 
 export const normMandiri = (v: any): MandiriData => ({
@@ -121,12 +154,13 @@ export const normMandiri = (v: any): MandiriData => ({
   outcomes: strs(v?.outcomes, 10, 300), prerequisites: str(v?.prerequisites, 1000),
   sessions: (Array.isArray(v?.sessions) ? v.sessions : []).slice(0, 60).map((s: any) => ({
     title: str(s?.title, 150), objectives: strs(s?.objectives, 6, 300), content: str(s?.content, 15000), videoUrl: str(s?.videoUrl, 500),
-    videoAssetId: typeof s?.videoAssetId === "string" && /^[0-9a-f-]{36}$/i.test(s.videoAssetId) ? s.videoAssetId : "",
+    videoAssetId: assetId(s?.videoAssetId),
     videoMinutes: int(s?.videoMinutes, 0, 120, 0), example: str(s?.example, 5000), summary: strs(s?.summary, 8, 400),
     quiz: (Array.isArray(s?.quiz) ? s.quiz : []).slice(0, 15).map(normQuestion),
   })),
   exam: (Array.isArray(v?.exam) ? v.exam : []).slice(0, 120).map(normQuestion),
   examShown: int(v?.examShown, 3, 60, 20),
+  coverAssetId: assetId(v?.coverAssetId),
 });
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
