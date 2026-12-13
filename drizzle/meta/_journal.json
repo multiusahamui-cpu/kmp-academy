@@ -316,6 +316,13 @@
       "when": 1797142185441,
       "tag": "0044_tanya_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797147286086,
+      "tag": "0045_token_ai_kmp",
+      "breakpoints": true
     }
   ]
 }

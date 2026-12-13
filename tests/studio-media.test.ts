@@ -37,9 +37,15 @@ describe("biaya AI Studio (rupiah)", () => {
     expect(modelFor("INFOGRAPHIC")).toBe("claude-sonnet-5-5");
   });
 
-  it("konfigurasi anggaran AI per Lapak ada dengan bawaan Rp35.000 dan 30 detik video", () => {
-    expect(getConfigDefinition("studio_ai_budget_rp")?.defaultValue).toBe("35000");
-    expect(getConfigDefinition("studio_video_seconds_per_month")?.defaultValue).toBe("30");
+  it("pilihan Hemat memakai Haiku; soal kuis/ujian selalu Haiku", () => {
+    expect(modelFor("CHAPTER", "SAVER")).toBe("claude-haiku-5-5");
+    expect(modelFor("ASK", "BEST")).toBe("claude-sonnet-5-5");
+    expect(modelFor("QUIZ", "BEST")).toBe("claude-haiku-5-5");
+  });
+
+  it("satu saldo Token AI KMP per Lapak (bawaan 48.000), tanpa kuota detik video terpisah", () => {
+    expect(getConfigDefinition("studio_ai_budget_rp")?.defaultValue).toBe("48000");
+    expect(getConfigDefinition("studio_video_seconds_per_month")).toBeUndefined();
     expect(getConfigDefinition("studio_ai_quota_per_month")).toBeUndefined();
   });
 });

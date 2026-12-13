@@ -48,9 +48,10 @@ export const nextPeriod = (activeUntil: Date | null, now: Date = new Date()): { 
 };
 
 /** Saldo yang ditambahkan oleh sejumlah Lapak (nilai Konfigurasi saat sewa dicatat). */
-export const lapakAllowance = (units: number, cfg: { aiBudgetRp: number; videoSeconds: number; quotaMb: number }) => {
+export const lapakAllowance = (units: number, cfg: { aiBudgetRp: number; quotaMb: number }) => {
   const n = Math.max(0, Math.floor(units));
-  return { aiBudgetRp: n * Math.max(0, cfg.aiBudgetRp), videoSeconds: n * Math.max(0, cfg.videoSeconds), quotaMb: n * Math.max(0, cfg.quotaMb) };
+  // aiBudgetRp = Token AI KMP (1 token = Rp1) untuk teks, gambar, dan video sekaligus.
+  return { aiBudgetRp: n * Math.max(0, cfg.aiBudgetRp), quotaMb: n * Math.max(0, cfg.quotaMb) };
 };
 
 export const validMonths = (v: unknown): number | null =>

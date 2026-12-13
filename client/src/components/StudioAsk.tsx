@@ -5,15 +5,15 @@ import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
 import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } from '../services/studio';
 import type { EbookData, MandiriData } from '@shared/studio';
+import { formatTokens, type AiQuality } from '@shared/studio-tokens';
 
-const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 
 /** Tanya AI: pertanyaan bebas atau pemeriksaan bab/sesi/seluruh naskah. Jawaban hanya saran; naskah tidak diubah. */
 const StudioAsk: React.FC<{
   projectId: string; isEbook: boolean; itemTitles: string[]; currentIdx: number; title: string; topic: string;
-  data: EbookData | MandiriData; usage: StudioUsage; disabled: boolean; onUsage: (u: StudioUsage) => void;
-}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, disabled, onUsage }) => {
+  data: EbookData | MandiriData; usage: StudioUsage; quality: AiQuality; disabled: boolean; onUsage: (u: StudioUsage) => void;
+}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage }) => {
   const t = useT();
   const unit = isEbook ? t('studio.askUnitChapter') : t('studio.askUnitSession');
   const [msgs, setMsgs] = useState<StudioChatMessage[] | null>(null);
@@ -33,12 +33,14 @@ const StudioAsk: React.FC<{
     ? [t('studio.askPresetFree1'), t('studio.askPresetFree2'), t('studio.askPresetFree3')]
     : [t('studio.askPresetReview1'), t('studio.askPresetReview2'), t('studio.askPresetReview3')];
 
+  // ALL: perkiraan dasar; panjang naskah ditambahkan server (±1 token per 3,5 huruf × harga model).
+  const needTok = usage.estimates[mode === 'FREE' ? 'ASK_FREE' : mode === 'ITEM' ? 'ASK_ITEM' : 'ASK_ALL'][quality];
   const send = async () => {
     const question = q.trim() || (mode !== 'FREE' ? t('studio.askPresetReview1') : '');
     if (question.length < 3) { toast.error(t('studio.askEmpty')); return; }
     setBusy(true);
     try {
-      const r = await studioApi.ask(projectId, { mode, question, index: mode === 'ITEM' ? index : undefined, title, topic, data });
+      const r = await studioApi.ask(projectId, { mode, question, index: mode === 'ITEM' ? index : undefined, title, topic, data, quality });
       setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
       onUsage(r.data.data.usage);
       setQ('');
@@ -68,7 +70,7 @@ const StudioAsk: React.FC<{
                 <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 {m.role === 'AI' && (
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-gray-500">
-                    <span>{t('studio.askCost', { a: rp(m.costRp) })}</span>
+                    <span>{t('studio.askCost', { a: `${formatTokens(m.costRp)} ${t('studio.tokens')}` })}</span>
                     <button type="button" className="flex items-center gap-1 hover:text-digitalcoop-700" onClick={() => { void navigator.clipboard.writeText(m.content); toast.success(t('studio.askCopied')); }}><Copy size={12} /> {t('studio.askCopy')}</button>
                   </div>
                 )}
@@ -84,8 +86,8 @@ const StudioAsk: React.FC<{
             placeholder={mode === 'FREE' ? t('studio.askPhFree') : t('studio.askPhReview')}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-gray-500">{t('studio.askBalance', { a: rp(usage.aiLeftRp) })} · Ctrl+Enter</span>
-            <button type="button" disabled={busy || disabled || !usage.aiReady} onClick={send}
+            <span className={`text-[11px] ${needTok > usage.aiLeftRp ? 'font-semibold text-red-600' : 'text-gray-500'}`}>{t('studio.askBalance', { a: formatTokens(usage.aiLeftRp) })} · {t('studio.tokNeed', { n: formatTokens(needTok) })} · Ctrl+Enter</span>
+            <button type="button" disabled={busy || disabled || !usage.aiReady || needTok > usage.aiLeftRp} onClick={send}
               className="flex items-center gap-2 rounded-lg bg-digitalcoop-600 px-4 py-2 text-sm font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
               {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {t('studio.askSend')}
             </button>

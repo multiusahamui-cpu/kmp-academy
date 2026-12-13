@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { estimateEbook, estimateMandiri } from "../shared/studio-estimate";
 
-const per = { price: 50_000, nodes: 1, aiBudgetRp: 35_000, videoSeconds: 30, quotaMb: 50 };
+const per = { price: 50_000, nodes: 1, aiBudgetRp: 48_000, quotaMb: 50 };
 const media = { imagePriceRp: 660, videoRpPerSecond: 429 };
 
 describe("kalkulator Lapak Content Studio", () => {
@@ -16,18 +16,19 @@ describe("kalkulator Lapak Content Studio", () => {
     expect(e.limitedBy).toBe("AI");
   });
 
-  it("Kursus Mandiri 40 jam ≈ 44 sesi; video 6 detik/sesi menentukan jumlah Lapak", () => {
+  it("Kursus Mandiri 40 jam ≈ 44 sesi; video ikut dibayar dari saldo token yang sama", () => {
     const m = estimateMandiri({ hours: 40, infographicsPerSession: 1, illustrationsPerSession: 1, videoSecondsPerSession: 6 }, per, media, 16_500);
     expect(m.units.sessions).toBe(44);
-    expect(m.aiRp).toBe(145_200 + 21_780 + 29_040);
     expect(m.videoSeconds).toBe(264);
-    expect(m.lapak).toBe(9); // ceil(264 / 30)
-    expect(m.limitedBy).toBe("VIDEO");
+    expect(m.videoRp).toBe(264 * 429);
+    expect(m.aiRp).toBe(145_200 + 21_780 + 29_040 + 264 * 429);
+    expect(m.lapak).toBe(7); // ceil(309.276 / 48.000)
+    expect(m.limitedBy).toBe("AI");
   });
 
-  it("tanpa video, jumlah Lapak mengikuti saldo AI", () => {
+  it("tanpa video, token lebih sedikit", () => {
     const m = estimateMandiri({ hours: 40, infographicsPerSession: 1, illustrationsPerSession: 1, videoSecondsPerSession: 0 }, per, media, 16_500);
-    expect(m.lapak).toBe(6); // ceil(196.020 / 35.000)
+    expect(m.lapak).toBe(5); // ceil(196.020 / 48.000)
     expect(m.limitedBy).toBe("AI");
   });
 
