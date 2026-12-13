@@ -22,8 +22,20 @@ describe("daftar periksa menunjukkan lokasi", () => {
 
   it("butir per bab membawa nomor babnya, butir bagian depan membawa tab", () => {
     const items = checkEbook("Judul buku", { ...ebook(), audience: "" });
-    expect(items.find((c) => c.message.startsWith("Bab 1: judul kosong"))?.where).toEqual({ tab: "items", index: 0 });
-    expect(items.find((c) => c.message.startsWith("Sasaran pembaca"))?.where).toEqual({ tab: "front" });
+    expect(items.find((c) => c.message.startsWith("Bab 1: judul kosong"))?.where).toEqual({ tab: "items", index: 0, key: "title" });
+    expect(items.find((c) => c.message.startsWith("Sasaran pembaca"))?.where).toEqual({ tab: "front", key: "audience" });
+  });
+
+  it("tombol Buka tahu kolom mana yang dituju", () => {
+    const short = { ...ebook() };
+    short.chapters = short.chapters.map((c, i) => (i === 1 ? { ...c, content: "Isi pendek saja.", summary: ["satu"] } : c));
+    const items = checkEbook("Judul buku", short);
+    expect(items.find((c) => c.message.startsWith("Bab 2:") && c.message.includes("kata (standar"))?.where).toMatchObject({ index: 1, key: "content" });
+    expect(items.find((c) => c.message.startsWith("Bab 2: rangkuman"))?.where).toMatchObject({ index: 1, key: "summary" });
+    const marks = checkEbook("Judul buku", ebook()).filter((c) => c.message.includes(NEED_SOURCE));
+    expect(marks[0].where).toMatchObject({ tab: "front", key: "introduction" });
+    expect(marks[1].where).toMatchObject({ tab: "items", index: 2, key: "content" });
+    expect(marks[3].where).toMatchObject({ tab: "items", index: 2, key: "caution" });
   });
 
   it("potongan kalimat dipendekkan dan ditandai elipsis", () => {

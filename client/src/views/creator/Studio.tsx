@@ -7,6 +7,7 @@ import StudioGuide from '../../components/StudioGuide';
 import StudioAsk from '../../components/StudioAsk';
 import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
+import { revealField, waitFor } from '../../services/reveal-field';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
 import { apiMessage } from '../../services/payments';
@@ -32,8 +33,9 @@ const mb = (b: number) => (b / 1048576).toFixed(1);
 
 // ---------------------------------------------------------------------------------- bagian kecil
 
-const Field: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({ title, hint, children }) => (
-  <div>
+/** spot = kunci isian (mis. "content") agar tombol "Buka" di Daftar periksa bisa langsung menuju kolomnya. */
+const Field: React.FC<{ title: string; hint?: string; spot?: string; children: React.ReactNode }> = ({ title, hint, spot, children }) => (
+  <div data-spot={spot}>
     <label className={label}>{title}</label>
     {children}
     {hint && <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">{hint}</p>}
@@ -581,25 +583,34 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }]
     : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }];
   const blocks = checks.filter((c) => c.level === 'BLOCK');
-  /** Buka tab dan bab/sesi tempat masalah berada; bila ada penanda, sorot teksnya di kolom yang memuatnya. */
+  /**
+   * Tombol "Buka" di Daftar periksa: pindah ke tab dan bab/sesi yang dimaksud, lalu langsung menuju kolomnya.
+   * Bila ada penanda [PERLU SUMBER], kolom panjang digulir sampai baris penanda itu, teksnya diseleksi dan disorot.
+   */
   const openSpot = (w: CheckWhere) => {
     setTab(w.tab);
     if (w.index !== undefined) setIdx(w.index);
-    if (!w.snippet) return;
-    window.setTimeout(() => {
-      // Cocokkan potongan kalimat sebelum penanda agar penanda yang tepat yang disorot.
-      const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    const fieldsIn = (box: ParentNode) => Array.from(box.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'));
+    const box = () => (w.key ? document.querySelector<HTMLElement>(`[data-spot="${w.key}"]`) : null);
+    const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    if (w.snippet) {
+      // Cocokkan teks sebelum penanda agar penanda yang tepat yang dituju (bab bisa memuat beberapa penanda).
       const before = norm(w.before ?? '').slice(-30);
-      const spots = Array.from(document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'))
-        .flatMap((x) => { const r: { el: typeof x; at: number }[] = []; for (let k = x.value.indexOf(NEED_SOURCE); k >= 0; k = x.value.indexOf(NEED_SOURCE, k + 1)) r.push({ el: x, at: k }); return r; });
-      const hit = spots.find((h) => norm(h.el.value.slice(Math.max(0, h.at - 120), h.at)).endsWith(before)) ?? spots[0];
-      const el = hit?.el;
-      const at = hit?.at ?? -1;
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus();
-      el.setSelectionRange(at, at + NEED_SOURCE.length);
-    }, 150);
+      void waitFor(() => {
+        const spots = fieldsIn(box() ?? document).flatMap((x) => {
+          const r: { el: typeof x; at: number }[] = [];
+          for (let k = x.value.indexOf(NEED_SOURCE); k >= 0; k = x.value.indexOf(NEED_SOURCE, k + 1)) r.push({ el: x, at: k });
+          return r;
+        });
+        return spots.find((h) => norm(h.el.value.slice(Math.max(0, h.at - 120), h.at)).endsWith(before)) ?? null;
+      }).then((hit) => { if (hit) revealField(hit.el, hit.at, hit.at + NEED_SOURCE.length); });
+      return;
+    }
+    void waitFor<HTMLElement>(() => { const b = box(); return b ? fieldsIn(b)[0] ?? b : null; }, 1200).then((el) => {
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) revealField(el);
+      else if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   };
   // Perkiraan token sebelum meminta; tombol nonaktif bila saldo tidak cukup.
   const left = p.usage.aiLeftRp;
@@ -757,18 +768,18 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               </div>
             </div>
           </div>
-          <Field title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={eb.level} onChange={(e) => update({ level: e.target.value as EbookData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
               </select>
             </Field>
-            <Field title={t('studio.edition')}><input className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
+            <Field spot="edition" title={t('studio.edition')}><input className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
           </div>
-          <Field title={t('studio.preface')} hint="150–400 kata"><RichArea rows={6} value={eb.preface} onChange={(v) => update({ preface: v })} /></Field>
-          <Field title={t('studio.introduction')}><RichArea rows={10} value={eb.introduction} onChange={(v) => update({ introduction: v })} /></Field>
+          <Field spot="preface" title={t('studio.preface')} hint="150–400 kata"><RichArea rows={6} value={eb.preface} onChange={(v) => update({ preface: v })} /></Field>
+          <Field spot="introduction" title={t('studio.introduction')}><RichArea rows={10} value={eb.introduction} onChange={(v) => update({ introduction: v })} /></Field>
         </div>
       )}
 
@@ -785,18 +796,18 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               </div>
             </div>
           </div>
-          <Field title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
-          <Field title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
+          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <Field spot="description" title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field title={t('studio.audience')}><input className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={md.level} onChange={(e) => update({ level: e.target.value as MandiriData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
               </select>
             </Field>
           </div>
-          <Field title={t('studio.outcomes')} hint={t('studio.linesHint')}><LinesArea rows={5} value={md.outcomes} onChange={(v) => update({ outcomes: v })} /></Field>
-          <Field title={t('studio.prerequisites')}><input className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
+          <Field spot="outcomes" title={t('studio.outcomes')} hint={t('studio.linesHint')}><LinesArea rows={5} value={md.outcomes} onChange={(v) => update({ outcomes: v })} /></Field>
+          <Field spot="prerequisites" title={t('studio.prerequisites')}><input className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
         </div>
       )}
 
@@ -825,19 +836,19 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field title={`${t('studio.chapterTitle')} ${cur + 1}`}><input className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.chapterTitle')} ${cur + 1}`}><input className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('CHAPTER', t('studio.aiChapter'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={eb.chapters.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ chapters: eb.chapters.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
                 </div>
-                <Field title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={3} value={c.objectives} onChange={(v) => set({ objectives: v })} /></Field>
-                <Field title={t('studio.chapterIntro')}><RichArea rows={3} value={c.intro} onChange={(v) => set({ intro: v })} /></Field>
-                <Field title={t('studio.content')} hint={t('studio.formatHint')}><RichArea rows={22} value={c.content} onChange={(v) => set({ content: v })} /></Field>
-                <Field title={t('studio.example')}><Area rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
-                <Field title={t('studio.caution')}><Area rows={2} value={c.caution} onChange={(v) => set({ caution: v })} /></Field>
+                <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={3} value={c.objectives} onChange={(v) => set({ objectives: v })} /></Field>
+                <Field spot="intro" title={t('studio.chapterIntro')}><RichArea rows={3} value={c.intro} onChange={(v) => set({ intro: v })} /></Field>
+                <Field spot="content" title={t('studio.content')} hint={t('studio.formatHint')}><RichArea rows={22} value={c.content} onChange={(v) => set({ content: v })} /></Field>
+                <Field spot="example" title={t('studio.example')}><Area rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
+                <Field spot="caution" title={t('studio.caution')}><Area rows={2} value={c.caution} onChange={(v) => set({ caution: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.summary} onChange={(v) => set({ summary: v })} /></Field>
-                  <Field title={t('studio.exercises')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.exercises} onChange={(v) => set({ exercises: v })} /></Field>
+                  <Field spot="summary" title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.summary} onChange={(v) => set({ summary: v })} /></Field>
+                  <Field spot="exercises" title={t('studio.exercises')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.exercises} onChange={(v) => set({ exercises: v })} /></Field>
                 </div>
               </div>
             );
@@ -849,16 +860,16 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field title={`${t('studio.sessionTitle')} ${cur + 1}`}><input className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.sessionTitle')} ${cur + 1}`}><input className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('SESSION', t('studio.aiSession'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={md.sessions.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ sessions: md.sessions.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
                 </div>
-                <Field title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={2} value={s.objectives} onChange={(v) => set({ objectives: v })} /></Field>
-                <Field title={t('studio.content')} hint={t('studio.formatHintText')}><RichArea rows={18} value={s.content} onChange={(v) => set({ content: v })} /></Field>
+                <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={2} value={s.objectives} onChange={(v) => set({ objectives: v })} /></Field>
+                <Field spot="content" title={t('studio.content')} hint={t('studio.formatHintText')}><RichArea rows={18} value={s.content} onChange={(v) => set({ content: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                  <Field title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
-                  <Field title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
+                  <Field spot="videoUrl" title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
+                  <Field spot="videoMinutes" title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
                 </div>
                 {videos.length > 0 && (
                   <Field title={t('studio.sessionVideo')} hint={t('studio.aiVideoHint')}>
@@ -868,8 +879,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                     </select>
                   </Field>
                 )}
-                <Field title={t('studio.example')}><RichArea rows={4} value={s.example} onChange={(v) => set({ example: v })} /></Field>
-                <Field title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={4} value={s.summary} onChange={(v) => set({ summary: v })} /></Field>
+                <Field spot="example" title={t('studio.example')}><RichArea rows={4} value={s.example} onChange={(v) => set({ example: v })} /></Field>
+                <Field spot="summary" title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={4} value={s.summary} onChange={(v) => set({ summary: v })} /></Field>
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className={label}>{t('studio.quiz')} ({s.quiz.length})</span>
@@ -885,8 +896,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'back' && isEbook && (
         <div className={`${card} grid gap-4`}>
-          <Field title={t('studio.closing')}><RichArea rows={6} value={eb.closing} onChange={(v) => update({ closing: v })} /></Field>
-          <Field title={t('studio.references')} hint={t('studio.referencesHint')}><LinesArea rows={6} value={eb.references} onChange={(v) => update({ references: v })} /></Field>
+          <Field spot="closing" title={t('studio.closing')}><RichArea rows={6} value={eb.closing} onChange={(v) => update({ closing: v })} /></Field>
+          <Field spot="references" title={t('studio.references')} hint={t('studio.referencesHint')}><LinesArea rows={6} value={eb.references} onChange={(v) => update({ references: v })} /></Field>
           <Field title={t('studio.glossary')} hint={t('studio.glossaryHint')}>
             <LinesArea rows={6} value={eb.glossary.map((g) => `${g.term}: ${g.definition}`)}
               onChange={(v) => update({ glossary: v.map((l) => { const k = l.indexOf(':'); return k > 0 ? { term: l.slice(0, k).trim(), definition: l.slice(k + 1).trim() } : { term: l.trim(), definition: '' }; }) })} />
@@ -908,7 +919,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               ))}
             </div>
           </div>
-          <Field title={t('studio.aboutAuthor')}><AuthorField value={eb.aboutAuthor} onChange={(v) => update({ aboutAuthor: v })} disabled={!canWrite || locked} /></Field>
+          <Field spot="aboutAuthor" title={t('studio.aboutAuthor')}><AuthorField value={eb.aboutAuthor} onChange={(v) => update({ aboutAuthor: v })} disabled={!canWrite || locked} /></Field>
         </div>
       )}
 
