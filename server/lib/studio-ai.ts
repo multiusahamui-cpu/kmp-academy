@@ -5,6 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { EbookData, MandiriData, StudioQuestion } from "@shared/studio";
 import { NEED_SOURCE, normQuestion } from "@shared/studio";
+import { qualityFor, type AiQuality } from "@shared/studio-tokens";
 
 export const aiConfigured = (): boolean => !!process.env.ANTHROPIC_API_KEY;
 
@@ -48,6 +49,8 @@ export interface AiRequest {
   /** INFOGRAPHIC: apa yang digambarkan (diisi Creator). */
   brief?: string;
   data: EbookData | MandiriData;
+  /** Pilihan Creator: BEST = Sonnet 5.5 (bawaan), SAVER = Haiku 5.5. Soal kuis/ujian selalu Haiku. */
+  quality?: AiQuality;
 }
 
 const outlineEbook = (r: AiRequest) => `Buat kerangka E-Book.
@@ -148,8 +151,8 @@ export const normQuestions = (v: any): StudioQuestion[] =>
 
 export interface AiResult { json: any; model: string; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number } }
 
-/** Model per tugas: soal kuis/ujian cukup Haiku; isi naskah dan infografis memakai Sonnet. */
-export const modelFor = (task: AiTask): string => (task === "QUIZ" || task === "EXAM" ? HELPER_MODEL() : WRITER_MODEL());
+/** Model per tugas: soal kuis/ujian cukup Haiku; isi naskah dan infografis mengikuti pilihan Creator (bawaan Sonnet). */
+export const modelFor = (task: string, quality: AiQuality = "BEST"): string => (qualityFor(task, quality) === "SAVER" ? HELPER_MODEL() : WRITER_MODEL());
 
 /** Kesalahan AI yang pesannya aman ditampilkan ke Creator. */
 export class AiError extends Error {}
@@ -160,7 +163,7 @@ const anthropic = (): Anthropic => (client ??= new Anthropic({ apiKey: process.e
 export const callAi = async (r: AiRequest): Promise<AiResult> => {
   if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
   const { system, user } = buildPrompt(r);
-  const model = modelFor(r.task);
+  const model = modelFor(r.task, r.quality);
   const writes = r.task === "CHAPTER" || r.task === "SESSION";
   let msg: Anthropic.Beta.BetaMessage;
   try {
@@ -228,6 +231,7 @@ export interface AskRequest {
   context: string;
   contextLabel: string;
   history: { role: "USER" | "AI"; content: string }[];
+  quality?: AiQuality;
 }
 
 export interface AskResult { text: string; model: string; truncated: boolean; usage: AiResult["usage"] }
@@ -237,7 +241,7 @@ export const ASK_CONTEXT_MAX = 300_000;
 
 export const askAi = async (r: AskRequest): Promise<AskResult> => {
   if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
-  const model = WRITER_MODEL();
+  const model = modelFor("ASK", r.quality);
   const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
   const ctx = r.context.trim()
     ? `\n\n<naskah bagian="${r.contextLabel}">\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>`

@@ -3,6 +3,7 @@ import { BookOpen, Calculator, GraduationCap, X } from 'lucide-react';
 import { useT } from '../i18n';
 import type { StudioUsage } from '../services/studio';
 import { estimateEbook, estimateMandiri, type Estimate } from '@shared/studio-estimate';
+import { formatTokens } from '@shared/studio-tokens';
 
 const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
@@ -12,6 +13,7 @@ const label = 'mb-1 block text-xs font-semibold text-gray-600 dark:text-slate-30
 const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLapak?: () => void }> = ({ usage, onClose, onOpenLapak }) => {
   const t = useT();
   const per = usage.perLapak;
+  const tok = (n: number) => `${formatTokens(n)} ${t('studio.tokens')}`;
   const media = { imagePriceRp: usage.imagePriceRp, videoRpPerSecond: usage.videoRpPerSecond };
   const [kind, setKind] = useState<'EBOOK' | 'MANDIRI'>('EBOOK');
   const [pages, setPages] = useState(120);
@@ -28,12 +30,10 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [kind, pages, info, ill, hours, infoPer, illPer, vidPer, per, usage.usdIdr, usage.imagePriceRp, usage.videoRpPerSecond]);
 
-  const leftVideo = Math.max(0, usage.videoSecondsQuota - usage.videoSecondsUsed);
   const leftMb = Math.max(0, (usage.quotaBytes - usage.usedBytes) / 1048576);
   // Lapak tambahan yang masih perlu dibeli, memperhitungkan sisa saldo sekarang.
   const more = Math.max(0,
     per.aiBudgetRp > 0 ? Math.ceil((est.aiRp - usage.aiLeftRp) / per.aiBudgetRp) : 0,
-    per.videoSeconds > 0 ? Math.ceil((est.videoSeconds - leftVideo) / per.videoSeconds) : 0,
     per.quotaMb > 0 ? Math.ceil((est.storageMb - leftMb) / per.quotaMb) : 0);
 
   const num = (v: number, set: (n: number) => void, min: number, max: number, step = 1) => (
@@ -64,8 +64,7 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
             <div className="rounded-xl bg-digitalcoop-50 p-3 text-sm dark:bg-digitalcoop-900/20">
               <div className="font-bold dark:text-white">{t('studio.gOneLapak', { n: per.nodes, a: rp(per.price) })}</div>
               <ul className="mt-1 list-disc pl-5 text-gray-700 dark:text-slate-300">
-                <li>{t('studio.gAddAi', { a: rp(per.aiBudgetRp) })}</li>
-                <li>{t('studio.gAddVideo', { s: per.videoSeconds })}</li>
+                <li>{t('studio.gAddAi', { a: tok(per.aiBudgetRp) })}</li>
                 <li>{t('studio.gAddMb', { mb: per.quotaMb })}</li>
               </ul>
             </div>
@@ -111,10 +110,10 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
               {row(kind === 'EBOOK' ? t('studio.gChapters') : t('studio.gSessions'), kind === 'EBOOK' ? `±${est.units.chapters}` : `±${est.units.sessions}`)}
-              {row(t('studio.gText'), rp(est.textRp))}
-              {row(t('studio.gImages'), rp(est.imageRp))}
-              {row(t('studio.gAiTotal'), rp(est.aiRp), true)}
-              {kind === 'MANDIRI' && row(t('studio.gVideo'), `${est.videoSeconds} ${t('studio.seconds')} (${rp(est.videoRp)})`)}
+              {row(t('studio.gText'), tok(est.textRp))}
+              {row(t('studio.gImages'), tok(est.imageRp))}
+              {kind === 'MANDIRI' && row(t('studio.gVideo'), `${est.videoSeconds} ${t('studio.seconds')} · ${tok(est.videoRp)}`)}
+              {row(t('studio.gAiTotal'), tok(est.aiRp), true)}
               {row(t('studio.gStorage'), `±${est.storageMb.toLocaleString('id-ID')} MB`)}
             </div>
             <div className="rounded-xl bg-digitalcoop-600 p-4 text-white">
@@ -123,7 +122,7 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
               <div className="mt-1 text-sm">{t('studio.gEqual', { n: est.nodes, a: rp(est.moneyRp) })}</div>
               <div className="mt-2 text-xs opacity-90">{t(`studio.gLimit_${est.limitedBy}`)}</div>
               <div className="mt-3 rounded-lg bg-white/15 p-2 text-xs">
-                {usage.lapakUnits > 0 ? (more > 0 ? t('studio.gMore', { n: more, a: rp(usage.aiLeftRp) }) : t('studio.gEnough', { a: rp(usage.aiLeftRp) })) : t('studio.gNoLapak')}
+                {usage.lapakUnits > 0 ? (more > 0 ? t('studio.gMore', { n: more, a: tok(usage.aiLeftRp) }) : t('studio.gEnough', { a: tok(usage.aiLeftRp) })) : t('studio.gNoLapak')}
               </div>
             </div>
           </div>

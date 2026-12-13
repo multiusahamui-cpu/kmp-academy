@@ -1,9 +1,10 @@
 // Perkiraan biaya AI dan jumlah Lapak (Node) untuk membuat satu E-Book atau Kursus Mandiri di Content Studio.
 // Angka per halaman/sesi berasal dari ukuran tulisan Standar Penulisan KMP Academy dan harga resmi (Claude Sonnet 5.5
 // US$2/US$10 per juta token, Haiku 5.5 US$0,10/US$0,50), sudah termasuk kerangka, penulisan ulang sesekali, dan soal.
-// Hasilnya perkiraan (±30%): biaya nyata dicatat per permintaan di saldo Lapak.
+// Hasilnya perkiraan (±30%): biaya nyata dicatat per permintaan di saldo Token AI KMP (1 token = Rp1).
 
-export interface PerLapak { price: number; nodes: number; aiBudgetRp: number; videoSeconds: number; quotaMb: number }
+/** aiBudgetRp = Token AI KMP per Lapak (teks, gambar, dan video dari satu saldo). */
+export interface PerLapak { price: number; nodes: number; aiBudgetRp: number; quotaMb: number }
 export interface MediaPrices { imagePriceRp: number; videoRpPerSecond: number }
 
 /** Biaya teks Claude dalam USD (bukan rupiah) agar ikut kurs di Konfigurasi. */
@@ -19,7 +20,7 @@ export interface Estimate {
   textRp: number;
   imageRp: number;
   videoRp: number;
-  /** Biaya teks + gambar (dipotong dari saldo AI Lapak). */
+  /** Total Token AI KMP: teks + gambar + video (satu saldo). */
   aiRp: number;
   videoSeconds: number;
   storageMb: number;
@@ -27,18 +28,17 @@ export interface Estimate {
   nodes: number;
   moneyRp: number;
   /** Apa yang paling menentukan jumlah Lapak. */
-  limitedBy: "AI" | "VIDEO" | "STORAGE";
+  limitedBy: "AI" | "STORAGE";
 }
 
 const clampInt = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : lo)));
 
 const finish = (per: PerLapak, units: Estimate["units"], textRp: number, imageRp: number, videoRp: number, videoSeconds: number, storageMb: number): Estimate => {
-  const aiRp = textRp + imageRp;
+  const aiRp = textRp + imageRp + videoRp;
   const byAi = per.aiBudgetRp > 0 ? Math.ceil(aiRp / per.aiBudgetRp) : 0;
-  const byVideo = per.videoSeconds > 0 ? Math.ceil(videoSeconds / per.videoSeconds) : 0;
   const byStorage = per.quotaMb > 0 ? Math.ceil(storageMb / per.quotaMb) : 0;
-  const lapak = Math.max(1, byAi, byVideo, byStorage);
-  const limitedBy = lapak === byVideo && byVideo > byAi ? "VIDEO" : lapak === byStorage && byStorage > byAi ? "STORAGE" : "AI";
+  const lapak = Math.max(1, byAi, byStorage);
+  const limitedBy = lapak === byStorage && byStorage > byAi ? "STORAGE" : "AI";
   return { units, textRp, imageRp, videoRp, aiRp, videoSeconds, storageMb, lapak, nodes: lapak * per.nodes, moneyRp: lapak * per.price, limitedBy };
 };
 

@@ -22,12 +22,11 @@ export const isCreatorUser = (u: { role: string; extraRoles?: string[] | null })
   u.role === "CREATOR" || (u.extraRoles ?? []).includes("CREATOR");
 
 export const lapakConfig = async () => {
-  const [price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp, videoSeconds] = await Promise.all([
+  const [price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp] = await Promise.all([
     getConfigInt("studio_lapak_price"), getConfigInt("studio_lapak_nodes_per_month"), getConfigInt("studio_lapak_quota_mb"),
-    getConfigInt("studio_lapak_grace_days"), getConfigInt("node_points_per_node"),
-    getConfigInt("studio_ai_budget_rp"), getConfigInt("studio_video_seconds_per_month"),
+    getConfigInt("studio_lapak_grace_days"), getConfigInt("node_points_per_node"), getConfigInt("studio_ai_budget_rp"),
   ]);
-  return { price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp, videoSeconds };
+  return { price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp };
 };
 
 // Dibaca sebagai epoch (ms): kolom timestamp tanpa zona waktu yang dibaca lewat SQL mentah akan ditafsirkan
@@ -70,12 +69,12 @@ const insertRental = async (tx: Tx, input: {
   const [row] = await tx.insert(studioRentals).values({
     ...(input.id ? { id: input.id } : {}), userId: input.userId, method: input.method, months: input.months, amount: input.amount,
     nodesSpent: input.nodesSpent, nodesGranted: input.nodesGranted ?? 0, escrowReleased: input.escrowReleased,
-    aiBudgetRp: add.aiBudgetRp, videoSeconds: add.videoSeconds, quotaMb: add.quotaMb,
+    aiBudgetRp: add.aiBudgetRp, videoSeconds: 0, quotaMb: add.quotaMb,
     periodStart: period.start, periodEnd: period.end, paymentOrderId: input.paymentOrderId,
   }).returning();
   const granted = input.nodesGranted ?? 0;
   await notifyUser(tx, input.userId, "Saldo Lapak Content Studio bertambah",
-    `${input.months} Lapak tercatat: saldo AI +Rp${add.aiBudgetRp.toLocaleString("id-ID")}, video +${add.videoSeconds} detik, kapasitas +${add.quotaMb} MB. Lapak aktif sampai ${fmt(period.end)}.${granted > 0 ? ` Anda mendapat ${granted} Node Cadangan dari Sewa Node; lihat di menu Atur Node.` : ""}`, "PEMBAYARAN");
+    `${input.months} Lapak tercatat: Saldo Token AI KMP +${add.aiBudgetRp.toLocaleString("id-ID")} token (untuk teks, gambar, dan video), kapasitas +${add.quotaMb} MB. Lapak aktif sampai ${fmt(period.end)}.${granted > 0 ? ` Anda mendapat ${granted} Node Cadangan dari Sewa Node; lihat di menu Atur Node.` : ""}`, "PEMBAYARAN");
   return row as typeof studioRentals.$inferSelect;
 };
 

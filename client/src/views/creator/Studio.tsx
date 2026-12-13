@@ -5,6 +5,8 @@ import {
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
 import StudioAsk from '../../components/StudioAsk';
+import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
+import { formatTokens } from '@shared/studio-tokens';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -25,7 +27,6 @@ const label = 'mb-1 block text-xs font-semibold text-gray-600 dark:text-slate-30
 const lines = (v: string[]) => v.join('\n');
 const toLines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const mb = (b: number) => (b / 1048576).toFixed(1);
-const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 
 // ---------------------------------------------------------------------------------- bagian kecil
 
@@ -89,32 +90,17 @@ const QuestionList: React.FC<{ items: StudioQuestion[]; onChange: (v: StudioQues
   );
 };
 
-const UsageBar: React.FC<{ usage: StudioUsage }> = ({ usage }) => {
+const UsageBar: React.FC<{ usage: StudioUsage; onAdd?: () => void }> = ({ usage, onAdd }) => {
   const t = useT();
   const pct = Math.min(100, Math.round((usage.usedBytes / Math.max(1, usage.quotaBytes)) * 100));
-  const aiPct = Math.min(100, Math.round((usage.aiSpentRp / Math.max(1, usage.aiBudgetRp)) * 100));
-  const vPct = Math.min(100, Math.round((usage.videoSecondsUsed / Math.max(1, usage.videoSecondsQuota)) * 100));
-  const vLeft = Math.max(0, usage.videoSecondsQuota - usage.videoSecondsUsed);
-  const bar = (v: number) => <div className="mt-2 h-2 rounded bg-gray-100 dark:bg-slate-800"><div className={`h-2 rounded ${v > 90 ? 'bg-red-500' : 'bg-digitalcoop-600'}`} style={{ width: `${v}%` }} /></div>;
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><HardDrive size={14} /> {t('studio.storage')}</div>
         <div className="mt-1 text-lg font-bold dark:text-white">{mb(usage.usedBytes)} / {mb(usage.quotaBytes)} MB</div>
-        {bar(pct)}
+        <div className="mt-2 h-2 rounded bg-gray-100 dark:bg-slate-800"><div className={`h-2 rounded ${pct > 90 ? 'bg-red-500' : 'bg-digitalcoop-600'}`} style={{ width: `${pct}%` }} /></div>
       </div>
-      <div className={card}>
-        <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Sparkles size={14} /> {t('studio.aiQuota')}</div>
-        <div className="mt-1 text-lg font-bold dark:text-white">{usage.aiReady || usage.imageReady ? rp(usage.aiLeftRp) : t('studio.aiOff')}</div>
-        {(usage.aiReady || usage.imageReady) && <>{bar(aiPct)}<p className="mt-1 text-[11px] text-gray-500">{t('studio.aiUsedOf', { a: rp(usage.aiSpentRp), b: rp(usage.aiBudgetRp) })}</p></>}
-        <p className="mt-1 text-[11px] text-gray-500">{usage.aiReady || usage.imageReady ? t('studio.aiQuotaHint', { a: rp(usage.perLapak.aiBudgetRp) }) : t('studio.aiOffHint')}</p>
-      </div>
-      <div className={card}>
-        <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Film size={14} /> {t('studio.videoQuota')}</div>
-        <div className="mt-1 text-lg font-bold dark:text-white">{usage.videoReady ? `${vLeft} ${t('studio.seconds')}` : t('studio.aiOff')}</div>
-        {usage.videoReady && <>{bar(vPct)}<p className="mt-1 text-[11px] text-gray-500">{t('studio.videoUsedOf', { a: usage.videoSecondsUsed, b: usage.videoSecondsQuota })}</p></>}
-        <p className="mt-1 text-[11px] text-gray-500">{t('studio.videoQuotaHint', { s: usage.perLapak.videoSeconds })}</p>
-      </div>
+      <div className="sm:col-span-2"><TokenBalance usage={usage} onAdd={onAdd} /></div>
     </div>
   );
 };
@@ -143,7 +129,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
   }, [t]);
   useEffect(() => { if (!openId) void load(); }, [load, openId]);
 
-  if (openId) return <Editor id={openId} onBack={() => setOpenId(null)} onOpenCourses={onOpenCourses} />;
+  if (openId) return <Editor id={openId} onBack={() => setOpenId(null)} onOpenCourses={onOpenCourses} onOpenLapak={onOpenLapak} />;
   if (error) return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div>;
   if (!rows || !usage) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-digitalcoop-600" /></div>;
 
@@ -180,7 +166,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
       )}
       {usage.lapak.status === 'GRACE' && <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('studio.inGrace')}</div>}
 
-      <UsageBar usage={usage} />
+      <UsageBar usage={usage} onAdd={onOpenLapak} />
 
       <div className={card}>
         <h2 className="mb-3 font-bold dark:text-white">{t('studio.newProject')}</h2>
@@ -233,8 +219,9 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
 
 type Tab = 'ai' | 'front' | 'items' | 'back' | 'exam' | 'images' | 'ask' | 'check';
 
-const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => void }> = ({ id, onBack, onOpenCourses }) => {
+const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => void; onOpenLapak?: () => void }> = ({ id, onBack, onOpenCourses, onOpenLapak }) => {
   const t = useT();
+  const [quality, setQuality] = useQuality();
   const [p, setP] = useState<StudioProject | null>(null);
   const [title, setTitle] = useState('');
   const [data, setData] = useState<EbookData | MandiriData | null>(null);
@@ -347,7 +334,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     if (task === 'OUTLINE' && (isEbook ? eb.chapters.some((c) => c.content.trim()) : md.sessions.some((s) => s.content.trim())) && !window.confirm(t('studio.confirmOutline'))) return;
     setAiBusy(`${task}:${extra.index ?? ''}`);
     try {
-      const res = await studioApi.ai(p.id, { task, title, topic, data, ...extra });
+      const res = await studioApi.ai(p.id, { task, title, topic, data, quality, ...extra });
       const r = res.data.data;
       const i = r.index as number;
       if (task === 'OUTLINE') { setData(r.result); setTab('items'); setIdx(0); }
@@ -402,7 +389,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     if (infoBrief.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
     setMediaBusy('info');
     try {
-      const res = await studioApi.ai(p.id, { task: 'INFOGRAPHIC', title, brief: infoBrief, data });
+      const res = await studioApi.ai(p.id, { task: 'INFOGRAPHIC', title, brief: infoBrief, data, quality });
+      setP((c) => (c ? { ...c, usage: res.data.data.usage } : c));
       setInfoBrief('');
       toast.success(res.data.message);
       await reloadAssets();
@@ -465,11 +453,20 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       el.setSelectionRange(at, at + NEED_SOURCE.length);
     }, 150);
   };
-  const aiBtn = (task: AiTask, text: string, extra: { index?: number; count?: number } = {}) => (
-    <button type="button" className={btnGhost} disabled={!!aiBusy || !p.usage.aiReady || !canWrite || locked} onClick={() => ai(task, extra)}>
-      {aiBusy === `${task}:${extra.index ?? ''}` ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {text}
-    </button>
-  );
+  // Perkiraan token sebelum meminta; tombol nonaktif bila saldo tidak cukup.
+  const left = p.usage.aiLeftRp;
+  const need = (n: number) => <span className={`text-[11px] font-normal ${n > left ? 'text-red-600' : 'text-gray-500'}`}>· {t('studio.tokNeed', { n: formatTokens(n) })}</span>;
+  const shortTip = (n: number) => (n > left ? t('studio.tokNotEnough', { n: formatTokens(n) }) : undefined);
+  const aiBtn = (task: AiTask, text: string, extra: { index?: number; count?: number } = {}) => {
+    const n = p.usage.estimates[task][quality];
+    return (
+      <button type="button" className={btnGhost} title={shortTip(n)} disabled={!!aiBusy || !p.usage.aiReady || !canWrite || locked || n > left} onClick={() => ai(task, extra)}>
+        {aiBusy === `${task}:${extra.index ?? ''}` ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {text} {need(n)}
+      </button>
+    );
+  };
+  const infoNeed = p.usage.estimates.INFOGRAPHIC[quality];
+  const videoNeed = videoSeconds * p.usage.videoRpPerSecond;
 
   const list = isEbook ? eb.chapters : md.sessions;
   const videos = p.assets.filter((a) => a.mime.startsWith('video/'));
@@ -493,6 +490,13 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
         {locked && <p className="mt-2 text-xs text-amber-700">{t('studio.locked')}</p>}
         {!canWrite && <p className="mt-2 text-xs text-amber-700">{t('studio.readOnly')}</p>}
       </div>
+
+      {tab !== 'check' && (
+        <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
+          <TokenBalance usage={p.usage} onAdd={onOpenLapak} compact />
+          <QualityPicker value={quality} onChange={setQuality} usage={p.usage} />
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-slate-800">
         {tabs.map((x) => (
@@ -691,21 +695,21 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               <div className="flex items-center gap-2 font-bold dark:text-white"><Sparkles size={16} className="text-digitalcoop-600" /> {t('studio.infoTitle')}</div>
               <p className="text-xs text-gray-500">{t('studio.infoHint')}</p>
               <Area rows={3} value={infoBrief} onChange={setInfoBrief} placeholder={t('studio.infoPh')} />
-              <button type="button" className={btnGhost} disabled={mediaOff || !p.usage.aiReady} onClick={makeInfographic}>
-                {mediaBusy === 'info' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('studio.infoMake')}
+              <button type="button" className={btnGhost} title={shortTip(infoNeed)} disabled={mediaOff || !p.usage.aiReady || infoNeed > left} onClick={makeInfographic}>
+                {mediaBusy === 'info' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('studio.infoMake')} {need(infoNeed)}
               </button>
               {!p.usage.aiReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
             </div>
             <div className={`${card} space-y-2`}>
               <div className="flex items-center gap-2 font-bold dark:text-white"><Wand2 size={16} className="text-digitalcoop-600" /> {t('studio.illusTitle')}</div>
-              <p className="text-xs text-gray-500">{t('studio.illusHint')} {rp(p.usage.imagePriceRp)}</p>
+              <p className="text-xs text-gray-500">{t('studio.illusHint')} {formatTokens(p.usage.imagePriceRp)} {t('studio.tokens')}</p>
               <Area rows={3} value={illusPrompt} onChange={setIllusPrompt} placeholder={t('studio.illusPh')} />
               <div className="flex flex-wrap items-center gap-2">
                 <select className={`${input} w-auto`} value={illusShape} onChange={(e) => setIllusShape(e.target.value as ImageShape)}>
                   <option value="LANDSCAPE">{t('studio.shapeLandscape')}</option><option value="PORTRAIT">{t('studio.shapePortrait')}</option><option value="SQUARE">{t('studio.shapeSquare')}</option>
                 </select>
-                <button type="button" className={btnGhost} disabled={mediaOff || !p.usage.imageReady} onClick={makeIllustration}>
-                  {mediaBusy === 'illus' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} {t('studio.illusMake')}
+                <button type="button" className={btnGhost} title={shortTip(p.usage.imagePriceRp)} disabled={mediaOff || !p.usage.imageReady || p.usage.imagePriceRp > left} onClick={makeIllustration}>
+                  {mediaBusy === 'illus' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} {t('studio.illusMake')} {need(p.usage.imagePriceRp)}
                 </button>
               </div>
               {!p.usage.imageReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
@@ -734,8 +738,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                     {md.sessions.map((x, i) => <option key={i} value={i}>{`Sesi ${i + 1}: ${x.title || '…'}`.slice(0, 70)}</option>)}
                   </select>
                 </div>
-                <button type="button" className={btnPrimary} disabled={mediaOff || !p.usage.videoReady} onClick={makeVideo}>
-                  {mediaBusy === 'video' ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />} {t('studio.videoMake')} · {rp(videoSeconds * p.usage.videoRpPerSecond)}
+                <button type="button" className={btnPrimary} title={shortTip(videoNeed)} disabled={mediaOff || !p.usage.videoReady || videoNeed > left} onClick={makeVideo}>
+                  {mediaBusy === 'video' ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />} {t('studio.videoMake')} · {t('studio.tokNeed', { n: formatTokens(videoNeed) })}
                 </button>
               </div>
               {!p.usage.videoReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
@@ -796,7 +800,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'ask' && (
         <StudioAsk projectId={p.id} isEbook={isEbook} itemTitles={list.map((x) => x.title)} currentIdx={cur} title={title} topic={topic}
-          data={data} usage={p.usage} disabled={!canWrite || locked} onUsage={(usage) => setP((c) => (c ? { ...c, usage } : c))} />
+          data={data} usage={p.usage} quality={quality} disabled={!canWrite || locked} onUsage={(usage) => setP((c) => (c ? { ...c, usage } : c))} />
       )}
 
       {tab === 'check' && (

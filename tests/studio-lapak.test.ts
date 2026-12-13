@@ -34,9 +34,9 @@ describe("Lapak Content Studio", () => {
     expect(nextPeriod(d("2027-05-01T00:00:00Z"), now).end).toEqual(d("2027-05-01T00:00:00Z"));
   });
 
-  it("setiap Lapak menambah saldo AI, detik video, dan MB", () => {
-    expect(lapakAllowance(3, { aiBudgetRp: 35000, videoSeconds: 30, quotaMb: 50 })).toEqual({ aiBudgetRp: 105000, videoSeconds: 90, quotaMb: 150 });
-    expect(lapakAllowance(0, { aiBudgetRp: 35000, videoSeconds: 30, quotaMb: 50 })).toEqual({ aiBudgetRp: 0, videoSeconds: 0, quotaMb: 0 });
+  it("setiap Lapak menambah Token AI KMP (teks, gambar, video) dan MB", () => {
+    expect(lapakAllowance(3, { aiBudgetRp: 48000, quotaMb: 50 })).toEqual({ aiBudgetRp: 144000, quotaMb: 150 });
+    expect(lapakAllowance(0, { aiBudgetRp: 48000, quotaMb: 50 })).toEqual({ aiBudgetRp: 0, quotaMb: 0 });
   });
 
   it("jumlah bulan 1 sampai 12, bilangan bulat", () => {

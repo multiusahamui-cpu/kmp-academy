@@ -39,7 +39,7 @@ export const getAiUsage = async (req: any, res: any) => {
         from academy.studio_ai_usage where created_at >= ${since} group by 1 order by 1`);
     const creators = await run<any>(sql`
       with spent as (
-        select user_id, coalesce(sum(cost_rp) filter (where task <> 'VIDEO' and ok), 0) as spent_rp
+        select user_id, coalesce(sum(cost_rp), 0) as spent_rp
           from academy.studio_ai_usage group by 1
       ), granted as (
         select user_id, coalesce(sum(ai_budget_rp), 0) as budget_rp from academy.studio_rentals group by 1
@@ -53,7 +53,7 @@ export const getAiUsage = async (req: any, res: any) => {
        order by p.cost_rp desc limit 20`);
     const [lapak] = await run<any>(sql`
       select (select coalesce(sum(ai_budget_rp), 0) from academy.studio_rentals) as budget_rp,
-             (select coalesce(sum(cost_rp), 0) from academy.studio_ai_usage where task <> 'VIDEO' and ok) as spent_rp`);
+             (select coalesce(sum(cost_rp), 0) from academy.studio_ai_usage) as spent_rp`);
     const recent = await run<any>(sql`
       select a.created_at, u.name, a.task, a.model, a.ok, a.prompt_tokens, a.completion_tokens, a.cost_rp, a.units
         from academy.studio_ai_usage a join academy.users u on u.id = a.user_id order by a.created_at desc limit 30`);

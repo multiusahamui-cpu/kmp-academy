@@ -10,7 +10,8 @@ import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
 import { deletePrivate, privateAccess, putPrivate, readPrivate } from "../lib/storage";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
-import { AI_TASKS, ASK_MODES, AiError, WRITER_MODEL, aiConfigured, askAi, callAi, modelFor, normQuestions, type AiTask, type AskMode } from "../lib/studio-ai";
+import { estimateTextTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
+import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, askAi, callAi, modelFor, normQuestions, type AiTask, type AskMode } from "../lib/studio-ai";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -50,26 +51,22 @@ const usedBytes = async (userId: string): Promise<number> => {
 
 
 /**
- * Saldo Lapak: setiap sewa menambah anggaran AI (rupiah) dan detik video; pemakaian dikurangkan sejak awal (tidak di-reset bulanan).
- * Biaya teks+gambar termasuk percobaan gagal yang sudah ditagih; video yang masih di antrean sudah memesan detiknya.
+ * Saldo Token AI KMP (1 token = Rp1 biaya AI): setiap sewa Lapak menambah token; semua pemakaian (teks, infografis,
+ * ilustrasi, klip video) dikurangkan dari saldo yang sama sejak awal (tidak di-reset bulanan).
+ * Termasuk percobaan gagal yang sudah ditagih; klip video yang masih di antrean sudah memesan tokennya.
  */
 const lapakBalance = async (userId: string) => {
   const [g] = await db.select({
     ai: sql<number>`coalesce(sum(${studioRentals.aiBudgetRp}), 0)::bigint`,
-    video: sql<number>`coalesce(sum(${studioRentals.videoSeconds}), 0)::int`,
     units: sql<number>`coalesce(sum(${studioRentals.months}), 0)::int`,
   }).from(studioRentals).where(eq(studioRentals.userId, userId));
   const [r] = await db.select({
-    spent: sql<number>`coalesce(sum(case when ${studioAiUsage.task} <> 'VIDEO' then ${studioAiUsage.costRp} else 0 end), 0)::bigint`,
-    video: sql<number>`coalesce(sum(case when ${studioAiUsage.task} = 'VIDEO' and ${studioAiUsage.ok} then ${studioAiUsage.units} else 0 end), 0)::int`,
+    spent: sql<number>`coalesce(sum(${studioAiUsage.costRp}), 0)::bigint`,
     requests: sql<number>`count(*) filter (where ${studioAiUsage.ok})::int`,
   }).from(studioAiUsage).where(eq(studioAiUsage.userId, userId));
-  const [q] = await db.select({ n: sql<number>`coalesce(sum(${studioMediaJobs.seconds}), 0)::int` }).from(studioMediaJobs)
+  const [q] = await db.select({ n: sql<number>`coalesce(sum(${studioMediaJobs.costRp}), 0)::bigint` }).from(studioMediaJobs)
     .where(and(eq(studioMediaJobs.userId, userId), eq(studioMediaJobs.status, "PENDING")));
-  return {
-    aiBudgetRp: Number(g?.ai ?? 0), videoSeconds: Number(g?.video ?? 0), lapakUnits: Number(g?.units ?? 0),
-    spentRp: Number(r?.spent ?? 0), videoUsed: Number(r?.video ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0),
-  };
+  return { aiBudgetRp: Number(g?.ai ?? 0), lapakUnits: Number(g?.units ?? 0), spentRp: Number(r?.spent ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0) };
 };
 
 const aiPrices = async () => {
@@ -81,14 +78,24 @@ const aiPrices = async () => {
 
 const usage = async (userId: string) => {
   const [cfg, st, bytes, bal, pr] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), lapakBalance(userId), aiPrices()]);
+  const left = Math.max(0, bal.aiBudgetRp - bal.spentRp);
+  const est = (t: TokenTask, q: AiQuality) => estimateTextTokens(t, q, pr.rate);
+  const pair = (t: TokenTask) => ({ BEST: est(t, "BEST"), SAVER: est(t, "SAVER") });
   return {
     lapak: st, quotaBytes: st.quotaMb * 1024 * 1024, usedBytes: bytes,
-    aiBudgetRp: bal.aiBudgetRp, aiSpentRp: bal.spentRp, aiLeftRp: Math.max(0, bal.aiBudgetRp - bal.spentRp), aiRequests: bal.requests,
+    // Saldo Token AI KMP (1 token = Rp1): total dari semua sewa, terpakai (teks, gambar, video), dan sisa.
+    aiBudgetRp: bal.aiBudgetRp, aiSpentRp: bal.spentRp, aiLeftRp: left, aiRequests: bal.requests,
+    tokenLevel: tokenLevel(left, cfg.aiBudgetRp),
     aiReady: aiConfigured(), imageReady: falConfigured(), imagePriceRp: pr.imageRp,
-    videoReady: falConfigured(), videoSecondsUsed: bal.videoUsed, videoSecondsQuota: bal.videoSeconds, videoRpPerSecond: pr.videoRpPerSecond,
+    videoReady: falConfigured(), videoRpPerSecond: pr.videoRpPerSecond,
+    // Perkiraan token per permintaan (sebelum meminta) untuk pilihan Terbaik (Sonnet) dan Hemat (Haiku).
+    estimates: {
+      OUTLINE: pair("OUTLINE"), CHAPTER: pair("CHAPTER"), SESSION: pair("SESSION"), QUIZ: pair("QUIZ"), EXAM: pair("EXAM"),
+      INFOGRAPHIC: pair("INFOGRAPHIC"), ASK_FREE: pair("ASK_FREE"), ASK_ITEM: pair("ASK_ITEM"), ASK_ALL: pair("ASK_ALL"),
+    },
     lapakUnits: bal.lapakUnits, usdIdr: pr.rate,
     // Isi satu Lapak (untuk panduan & kalkulator).
-    perLapak: { price: cfg.price, nodes: cfg.nodesPerMonth, aiBudgetRp: cfg.aiBudgetRp, videoSeconds: cfg.videoSeconds, quotaMb: cfg.quotaMb },
+    perLapak: { price: cfg.price, nodes: cfg.nodesPerMonth, aiBudgetRp: cfg.aiBudgetRp, quotaMb: cfg.quotaMb },
   };
 };
 
@@ -302,15 +309,21 @@ export const previewPdf = async (req: any, res: any) => {
 
 // ---------------------------------------------------------------------------- AI
 
-const budgetLeft = async (res: any, userId: string, extraRp = 0): Promise<boolean> => {
+/**
+ * Pastikan saldo Token AI KMP cukup sebelum meminta: need = perkiraan token permintaan ini (gambar/video pasti,
+ * teks perkiraan dari ukuran khas). Biaya sebenarnya dicatat sesudah AI menjawab.
+ */
+const budgetLeft = async (res: any, userId: string, need = 0, what = "permintaan ini"): Promise<boolean> => {
   const use = await usage(userId);
-  // Sisa saldo minimal: biaya yang sudah diketahui (gambar) atau Rp500 untuk teks (biaya pasti baru diketahui sesudah AI menjawab).
-  if (use.aiLeftRp < Math.max(extraRp, 500)) {
-    errorResponse(res, `Saldo AI Lapak habis (sisa Rp${use.aiLeftRp.toLocaleString("id-ID")}). Tambah Node di menu Lapak Studio untuk menambah saldo.`, 402);
+  const min = Math.max(need, 500);
+  if (use.aiLeftRp < min) {
+    errorResponse(res, `Saldo Token AI KMP Anda tidak cukup untuk ${what}: perlu sekitar ${formatTokens(min)} token, sisa ${formatTokens(use.aiLeftRp)} token. Tambah Node di menu Lapak Studio untuk mengisi ulang.`, 402);
     return false;
   }
   return true;
 };
+
+const qualityOf = (v: unknown): AiQuality => (isQuality(v) ? v : "BEST");
 
 export const runAi = async (req: any, res: any) => {
   try {
@@ -323,7 +336,8 @@ export const runAi = async (req: any, res: any) => {
     if (p.kind === "EBOOK" && !["OUTLINE", "CHAPTER", "INFOGRAPHIC"].includes(task)) return errorResponse(res, "Permintaan ini untuk Kursus Mandiri.", 400);
     if (p.kind === "MANDIRI" && task === "CHAPTER") return errorResponse(res, "Permintaan ini untuk E-Book.", 400);
     if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
-    if (!(await budgetLeft(res, u.id))) return;
+    const quality = qualityOf(req.body?.quality);
+    if (!(await budgetLeft(res, u.id, estimateTextTokens(task, quality, await getConfigInt("studio_usd_idr_rate"))))) return;
     const data = dataOf(p.kind, req.body?.data ?? p.data);
     const index = Number.isInteger(req.body?.index) ? Number(req.body.index) : 0;
     const list = p.kind === "EBOOK" ? (data as EbookData).chapters : (data as MandiriData).sessions;
@@ -345,7 +359,7 @@ export const runAi = async (req: any, res: any) => {
         costRp: usageT ? usdToRp(claudeCostUsd(model, usageT), rate) : 0,
       });
     try {
-      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, brief, count: Number(req.body?.count) || undefined, data });
+      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, brief, count: Number(req.body?.count) || undefined, data, quality });
       let result: unknown = r.json;
       if (task === "INFOGRAPHIC") {
         let png: Buffer;
@@ -363,7 +377,7 @@ export const runAi = async (req: any, res: any) => {
       successResponse(res, { task, index, result, usage: await usage(u.id) }, task === "INFOGRAPHIC" ? "Infografis dibuat. Sisipkan ke naskah lalu periksa isinya." : "Draf dari AI siap. Periksa dan sunting sebelum disimpan.");
     } catch (e: any) {
       // Percobaan gagal yang sudah memakai token tetap dicatat biayanya.
-      await log(false, e?.model ?? modelFor(task), e?.usage);
+      await log(false, e?.model ?? modelFor(task, quality), e?.usage);
       console.warn(`[studio-ai] gagal task=${task} user=${u.id}: ${e?.message}`);
       errorResponse(res, e instanceof AiError ? e.message : "AI gagal membuat draf. Coba lagi.", 502);
     }
@@ -388,7 +402,7 @@ export const generateIllustration = async (req: any, res: any) => {
     if (prompt.length < 10) return errorResponse(res, "Jelaskan gambar yang diinginkan paling sedikit 10 karakter.", 400);
     const shape: ImageShape = SHAPES.includes(req.body?.shape) ? req.body.shape : "LANDSCAPE";
     const pr = await aiPrices();
-    if (!(await budgetLeft(res, u.id, pr.imageRp))) return;
+    if (!(await budgetLeft(res, u.id, pr.imageRp, "satu ilustrasi"))) return;
     const use = await usage(u.id);
     if (use.usedBytes + 500_000 > use.quotaBytes) return errorResponse(res, "Kuota Lapak hampir penuh. Hapus gambar yang tidak dipakai dulu.", 413);
     const caption = typeof req.body?.caption === "string" ? req.body.caption.trim().slice(0, 200) : "";
@@ -423,10 +437,9 @@ export const requestVideo = async (req: any, res: any) => {
     const aspect = ["16:9", "9:16", "1:1"].includes(req.body?.aspect) ? req.body.aspect : "16:9";
     const sessions = normMandiri(p.data).sessions;
     const sessionIndex = Number.isInteger(req.body?.sessionIndex) && req.body.sessionIndex >= 0 && req.body.sessionIndex < sessions.length ? Number(req.body.sessionIndex) : null;
-    const use = await usage(u.id);
-    if (use.videoSecondsUsed + seconds > use.videoSecondsQuota) {
-      return errorResponse(res, `Saldo video Lapak tidak cukup (sisa ${Math.max(0, use.videoSecondsQuota - use.videoSecondsUsed)} detik). Tambah Node di menu Lapak Studio.`, 402);
-    }
+    const pr = await aiPrices();
+    const costRp = seconds * pr.videoRpPerSecond;
+    if (!(await budgetLeft(res, u.id, costRp, `klip video ${seconds} detik`))) return;
     let q: Awaited<ReturnType<typeof submitVideo>>;
     try {
       q = await submitVideo(`${prompt}\n\nGaya: video edukatif realistis dan bersih, tanpa teks di layar, tanpa logo merek.`, seconds, aspect);
@@ -436,7 +449,7 @@ export const requestVideo = async (req: any, res: any) => {
     }
     const [job] = await db.insert(studioMediaJobs).values({
       userId: u.id, projectId: p.id, sessionIndex, prompt, seconds, model: FAL_VIDEO_MODEL(),
-      falRequestId: q.requestId, statusUrl: q.statusUrl, responseUrl: q.responseUrl, costRp: seconds * use.videoRpPerSecond,
+      falRequestId: q.requestId, statusUrl: q.statusUrl, responseUrl: q.responseUrl, costRp,
     }).returning();
     successResponse(res, { job: publicJob(job), usage: await usage(u.id) }, "Video sedang dibuat (1–5 menit). Halaman akan memperbarui statusnya.", 202);
   } catch (error) {
@@ -673,7 +686,7 @@ export const askStudioAi = async (req: any, res: any) => {
     const question = typeof req.body?.question === "string" ? req.body.question.trim().slice(0, 4000) : "";
     if (question.length < 3) return errorResponse(res, "Tulis pertanyaan Anda dulu.", 400);
     if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
-    if (!(await budgetLeft(res, u.id))) return;
+    const quality = qualityOf(req.body?.quality);
     const data = dataOf(p.kind, req.body?.data ?? p.data);
     const isEbook = p.kind === "EBOOK";
     const list = isEbook ? (data as EbookData).chapters : (data as MandiriData).sessions;
@@ -684,11 +697,13 @@ export const askStudioAi = async (req: any, res: any) => {
       : mode === "ITEM" ? (isEbook ? chapterText((data as EbookData).chapters[index], index + 1) : sessionAskText((data as MandiriData).sessions[index], index + 1))
         : (isEbook ? ebookText(data as EbookData) : mandiriText(data as MandiriData));
     if (mode !== "FREE" && context.replace(/\[[^\]]*\]|#.*$/gm, "").trim().length < 30) return errorResponse(res, `${mode === "ITEM" ? `${unit} ${index + 1}` : "Naskah"} masih kosong; tulis isinya dulu.`, 400);
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const need = estimateTextTokens(mode === "FREE" ? "ASK_FREE" : mode === "ITEM" ? "ASK_ITEM" : "ASK_ALL", quality, rate, mode === "ALL" ? Math.min(context.length, ASK_CONTEXT_MAX) : 0);
+    if (!(await budgetLeft(res, u.id, need, mode === "ALL" ? "memeriksa seluruh naskah" : "pertanyaan ini"))) return;
     const history = (await db.select({ role: studioAiChats.role, content: studioAiChats.content }).from(studioAiChats)
       .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(8)).reverse() as { role: "USER" | "AI"; content: string }[];
     const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
-    const rate = await getConfigInt("studio_usd_idr_rate");
     const task = mode === "FREE" ? "ASK" : "REVIEW";
     const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
     const log = (ok: boolean, model: string, t?: Parameters<typeof costOf>[1]) =>
@@ -699,7 +714,7 @@ export const askStudioAi = async (req: any, res: any) => {
         costRp: costOf(model, t),
       });
     try {
-      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", history });
+      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", history, quality });
       const costRp = costOf(r.model, r.usage);
       const answer = r.truncated ? `${r.text}\n\n(Jawaban terpotong karena terlalu panjang. Persempit pertanyaan bila perlu.)` : r.text;
       const itemIndex = mode === "ITEM" ? index : null;
@@ -717,7 +732,7 @@ export const askStudioAi = async (req: any, res: any) => {
       });
       successResponse(res, { messages: rows.map(chatRow), usage: await usage(u.id) });
     } catch (e: any) {
-      await log(false, e?.model ?? WRITER_MODEL(), e?.usage);
+      await log(false, e?.model ?? modelFor("ASK", quality), e?.usage);
       console.warn(`[studio-ask] gagal mode=${mode} user=${u.id}: ${e?.message}`);
       errorResponse(res, e instanceof AiError ? e.message : "AI gagal menjawab. Coba lagi.", 502);
     }

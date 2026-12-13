@@ -240,15 +240,9 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   {
     key: "studio_ai_budget_rp", group: "studio", type: "integer", isPublic: false,
-    label: "Saldo AI teks & gambar per Lapak",
-    description: "Saldo yang ditambahkan setiap 1 Lapak (1 Node atau Sewa Node) untuk tulisan dan infografis (Claude Sonnet 5.5 / Haiku 5.5) serta ilustrasi (fal). Saldo digabung dengan sisa sebelumnya dan tidak di-reset bulanan; bila habis, Creator menambah Node. Biaya tiap permintaan dihitung dari token atau jumlah gambar yang benar-benar dipakai. Berlaku untuk sewa berikutnya.",
-    defaultValue: "35000", min: 0, max: 10000000, unit: "rupiah",
-  },
-  {
-    key: "studio_video_seconds_per_month", group: "studio", type: "integer", isPublic: false,
-    label: "Saldo klip video AI per Lapak",
-    description: "Detik klip video (fal, 720p tanpa suara, 4–12 detik per klip) yang ditambahkan setiap 1 Lapak, digabung dengan sisa sebelumnya. Video tidak dihitung ke kapasitas MB. Berlaku untuk sewa berikutnya.",
-    defaultValue: "30", min: 0, max: 3600, unit: "detik",
+    label: "Token AI KMP per Lapak",
+    description: "Token yang ditambahkan setiap 1 Lapak (1 Node atau Sewa Node). 1 token = Rp1 biaya AI. Satu saldo untuk semua: tulisan dan infografis (Claude Sonnet 5.5 / Haiku 5.5), ilustrasi, dan klip video (fal). Saldo digabung dengan sisa sebelumnya dan tidak di-reset bulanan; Creator diberi tanda kuning (≤30%) dan merah (≤10%) lalu menambah Node. Biaya tiap permintaan dihitung dari pemakaian sebenarnya. Berlaku untuk sewa berikutnya.",
+    defaultValue: "48000", min: 0, max: 10000000, unit: "token",
   },
   {
     key: "studio_usd_idr_rate", group: "studio", type: "integer", isPublic: false,

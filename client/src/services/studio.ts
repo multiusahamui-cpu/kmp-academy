@@ -1,26 +1,28 @@
 import api from "./api";
 import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/studio";
 import type { LapakStatus } from "./studioLapak";
+import type { AiQuality, TokenLevel } from "@shared/studio-tokens";
 
 export interface StudioUsage {
   lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number; quotaMbPerLapak: number };
   quotaBytes: number;
   usedBytes: number;
-  /** Saldo AI teks & gambar (rupiah): total dari semua sewa, terpakai, dan sisa. Tidak di-reset bulanan. */
+  /** Saldo Token AI KMP (1 token = Rp1 biaya AI): total dari semua sewa, terpakai (teks, gambar, video), dan sisa. Tidak di-reset bulanan. */
   aiBudgetRp: number;
   aiSpentRp: number;
   aiLeftRp: number;
+  tokenLevel: TokenLevel;
   lapakUnits: number;
   usdIdr: number;
-  perLapak: { price: number; nodes: number; aiBudgetRp: number; videoSeconds: number; quotaMb: number };
+  perLapak: { price: number; nodes: number; aiBudgetRp: number; quotaMb: number };
   aiRequests: number;
   aiReady: boolean;
   imageReady: boolean;
   imagePriceRp: number;
   videoReady: boolean;
-  videoSecondsUsed: number;
-  videoSecondsQuota: number;
   videoRpPerSecond: number;
+  /** Perkiraan token per permintaan teks untuk Terbaik (Sonnet) dan Hemat (Haiku). */
+  estimates: Record<'OUTLINE' | 'CHAPTER' | 'SESSION' | 'QUIZ' | 'EXAM' | 'INFOGRAPHIC' | 'ASK_FREE' | 'ASK_ITEM' | 'ASK_ALL', Record<AiQuality, number>>;
 }
 
 export interface StudioMediaJob {
@@ -78,14 +80,14 @@ export const studioApi = {
     return api.post(`/studio/projects/${id}/assets`, fd);
   },
   removeAsset: (assetId: string) => api.delete(`/studio/assets/${assetId}`),
-  ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; data: EbookData | MandiriData }) =>
+  ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     api.post(`/studio/projects/${id}/ai`, body, { timeout: 330_000 }),
   image: (id: string, body: { prompt: string; shape: ImageShape; caption?: string }) => api.post(`/studio/projects/${id}/image`, body, { timeout: 200_000 }),
   video: (id: string, body: { prompt: string; seconds: number; aspect: '16:9' | '9:16' | '1:1'; sessionIndex?: number }) => api.post(`/studio/projects/${id}/video`, body, { timeout: 70_000 }),
   mediaJobs: (id: string) => api.get(`/studio/projects/${id}/media-jobs`, { timeout: 120_000 }),
   send: (id: string) => api.post(`/studio/projects/${id}/send`),
   chat: (id: string) => api.get(`/studio/projects/${id}/chat`),
-  ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; data: EbookData | MandiriData }) =>
+  ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     api.post(`/studio/projects/${id}/chat`, body, { timeout: 330_000 }),
   clearChat: (id: string) => api.delete(`/studio/projects/${id}/chat`),
 };
