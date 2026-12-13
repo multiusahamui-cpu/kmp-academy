@@ -140,8 +140,8 @@ export const toggleWishlist = async (req: any, res: any) => {
 export const dcWalletDescription = (kind: string, months: number | null, title: string | null, sewaNode: boolean): string => {
   if (kind === "STUDIO") {
     return sewaNode
-      ? `Sewa Node Lapak Content Studio (${months ?? 1} bulan): Simpanan Sukarela → dompet NODE POOL`
-      : `Sewa Lapak Content Studio (${months ?? 1} bulan): Simpanan Sukarela → dompet KMP Academy (Lembaga)`;
+      ? `Sewa Node Lapak Content Studio (${months ?? 1} Lapak): Simpanan Sukarela → dompet NODE POOL`
+      : `Sewa Lapak Content Studio (${months ?? 1} Lapak): Simpanan Sukarela → dompet KMP Academy (Lembaga)`;
   }
   return `Pembelian kursus${title ? `: ${title}` : ""}: Simpanan Sukarela → dompet KMP Academy (Lembaga)`.slice(0, 255);
 };

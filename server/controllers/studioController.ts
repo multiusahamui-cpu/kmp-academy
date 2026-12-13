@@ -2,9 +2,9 @@
 // pratinjau PDF E-Book, bantuan AI berkuota, dan pengiriman ke Academy sebagai kursus draf.
 import crypto from "node:crypto";
 import multer from "multer";
-import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseExamQuestions, courseModules, courses, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, users } from "../schema/schema";
+import { courseExamQuestions, courseModules, courses, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
@@ -48,41 +48,47 @@ const usedBytes = async (userId: string): Promise<number> => {
   return Number(a?.n ?? 0) + Number(p?.n ?? 0);
 };
 
-/** Awal bulan kalender WIB, dalam UTC. */
-const wibMonthStart = (now = new Date()): Date => {
-  const w = new Date(now.getTime() + 7 * 3600_000);
-  return new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), 1) - 7 * 3600_000);
-};
 
-/** Pemakaian AI bulan ini (WIB): biaya teks+gambar dalam rupiah (termasuk percobaan gagal yang sudah ditagih) dan detik video. */
-const aiThisMonth = async (userId: string): Promise<{ spentRp: number; videoSeconds: number; requests: number }> => {
+/**
+ * Saldo Lapak: setiap sewa menambah anggaran AI (rupiah) dan detik video; pemakaian dikurangkan sejak awal (tidak di-reset bulanan).
+ * Biaya teks+gambar termasuk percobaan gagal yang sudah ditagih; video yang masih di antrean sudah memesan detiknya.
+ */
+const lapakBalance = async (userId: string) => {
+  const [g] = await db.select({
+    ai: sql<number>`coalesce(sum(${studioRentals.aiBudgetRp}), 0)::bigint`,
+    video: sql<number>`coalesce(sum(${studioRentals.videoSeconds}), 0)::int`,
+    units: sql<number>`coalesce(sum(${studioRentals.months}), 0)::int`,
+  }).from(studioRentals).where(eq(studioRentals.userId, userId));
   const [r] = await db.select({
-    spent: sql<number>`coalesce(sum(case when ${studioAiUsage.task} <> 'VIDEO' then ${studioAiUsage.costRp} else 0 end), 0)::int`,
+    spent: sql<number>`coalesce(sum(case when ${studioAiUsage.task} <> 'VIDEO' then ${studioAiUsage.costRp} else 0 end), 0)::bigint`,
     video: sql<number>`coalesce(sum(case when ${studioAiUsage.task} = 'VIDEO' and ${studioAiUsage.ok} then ${studioAiUsage.units} else 0 end), 0)::int`,
     requests: sql<number>`count(*) filter (where ${studioAiUsage.ok})::int`,
-  }).from(studioAiUsage).where(and(eq(studioAiUsage.userId, userId), gte(studioAiUsage.createdAt, wibMonthStart())));
-  // Video yang masih di antrean sudah memesan detiknya.
+  }).from(studioAiUsage).where(eq(studioAiUsage.userId, userId));
   const [q] = await db.select({ n: sql<number>`coalesce(sum(${studioMediaJobs.seconds}), 0)::int` }).from(studioMediaJobs)
     .where(and(eq(studioMediaJobs.userId, userId), eq(studioMediaJobs.status, "PENDING")));
-  return { spentRp: Number(r?.spent ?? 0), videoSeconds: Number(r?.video ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0) };
+  return {
+    aiBudgetRp: Number(g?.ai ?? 0), videoSeconds: Number(g?.video ?? 0), lapakUnits: Number(g?.units ?? 0),
+    spentRp: Number(r?.spent ?? 0), videoUsed: Number(r?.video ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0),
+  };
 };
 
 const aiPrices = async () => {
-  const [budgetRp, videoQuota, rate, imageMilli, videoMilli] = await Promise.all([
-    getConfigInt("studio_ai_budget_rp"), getConfigInt("studio_video_seconds_per_month"), getConfigInt("studio_usd_idr_rate"),
-    getConfigInt("studio_fal_image_milli_usd"), getConfigInt("studio_fal_video_milli_usd_per_second"),
+  const [rate, imageMilli, videoMilli] = await Promise.all([
+    getConfigInt("studio_usd_idr_rate"), getConfigInt("studio_fal_image_milli_usd"), getConfigInt("studio_fal_video_milli_usd_per_second"),
   ]);
-  return { budgetRp, videoQuota, rate, imageRp: milliUsdToRp(imageMilli, 1, rate), videoRpPerSecond: milliUsdToRp(videoMilli, 1, rate), imageMilli, videoMilli };
+  return { rate, imageRp: milliUsdToRp(imageMilli, 1, rate), videoRpPerSecond: milliUsdToRp(videoMilli, 1, rate) };
 };
 
 const usage = async (userId: string) => {
-  const [cfg, st, bytes, ai, pr] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), aiThisMonth(userId), aiPrices()]);
+  const [cfg, st, bytes, bal, pr] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), lapakBalance(userId), aiPrices()]);
   return {
-    lapak: st, quotaBytes: cfg.quotaMb * 1024 * 1024, usedBytes: bytes,
-    aiBudgetRp: pr.budgetRp, aiSpentRp: ai.spentRp, aiRequests: ai.requests,
-    aiReady: aiConfigured() && pr.budgetRp > 0,
-    imageReady: falConfigured() && pr.budgetRp > 0, imagePriceRp: pr.imageRp,
-    videoReady: falConfigured() && pr.videoQuota > 0, videoSecondsUsed: ai.videoSeconds, videoSecondsQuota: pr.videoQuota, videoRpPerSecond: pr.videoRpPerSecond,
+    lapak: st, quotaBytes: st.quotaMb * 1024 * 1024, usedBytes: bytes,
+    aiBudgetRp: bal.aiBudgetRp, aiSpentRp: bal.spentRp, aiLeftRp: Math.max(0, bal.aiBudgetRp - bal.spentRp), aiRequests: bal.requests,
+    aiReady: aiConfigured(), imageReady: falConfigured(), imagePriceRp: pr.imageRp,
+    videoReady: falConfigured(), videoSecondsUsed: bal.videoUsed, videoSecondsQuota: bal.videoSeconds, videoRpPerSecond: pr.videoRpPerSecond,
+    lapakUnits: bal.lapakUnits, usdIdr: pr.rate,
+    // Isi satu Lapak (untuk panduan & kalkulator).
+    perLapak: { price: cfg.price, nodes: cfg.nodesPerMonth, aiBudgetRp: cfg.aiBudgetRp, videoSeconds: cfg.videoSeconds, quotaMb: cfg.quotaMb },
   };
 };
 
@@ -298,9 +304,9 @@ export const previewPdf = async (req: any, res: any) => {
 
 const budgetLeft = async (res: any, userId: string, extraRp = 0): Promise<boolean> => {
   const use = await usage(userId);
-  if (use.aiBudgetRp <= 0) { errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503); return false; }
-  if (use.aiSpentRp + extraRp > use.aiBudgetRp) {
-    errorResponse(res, `Anggaran AI bulan ini habis (Rp${use.aiSpentRp.toLocaleString("id-ID")} dari Rp${use.aiBudgetRp.toLocaleString("id-ID")}). Terisi lagi awal bulan depan.`, 429);
+  // Sisa saldo minimal: biaya yang sudah diketahui (gambar) atau Rp500 untuk teks (biaya pasti baru diketahui sesudah AI menjawab).
+  if (use.aiLeftRp < Math.max(extraRp, 500)) {
+    errorResponse(res, `Saldo AI Lapak habis (sisa Rp${use.aiLeftRp.toLocaleString("id-ID")}). Tambah Node di menu Lapak Studio untuk menambah saldo.`, 402);
     return false;
   }
   return true;
@@ -418,9 +424,8 @@ export const requestVideo = async (req: any, res: any) => {
     const sessions = normMandiri(p.data).sessions;
     const sessionIndex = Number.isInteger(req.body?.sessionIndex) && req.body.sessionIndex >= 0 && req.body.sessionIndex < sessions.length ? Number(req.body.sessionIndex) : null;
     const use = await usage(u.id);
-    if (use.videoSecondsQuota <= 0) return errorResponse(res, "Klip video AI belum diaktifkan oleh Lembaga.", 503);
     if (use.videoSecondsUsed + seconds > use.videoSecondsQuota) {
-      return errorResponse(res, `Kuota video bulan ini tidak cukup (${use.videoSecondsUsed} dari ${use.videoSecondsQuota} detik terpakai).`, 429);
+      return errorResponse(res, `Saldo video Lapak tidak cukup (sisa ${Math.max(0, use.videoSecondsQuota - use.videoSecondsUsed)} detik). Tambah Node di menu Lapak Studio.`, 402);
     }
     let q: Awaited<ReturnType<typeof submitVideo>>;
     try {

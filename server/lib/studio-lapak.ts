@@ -1,4 +1,4 @@
-// Sewa Lapak Content Studio. Lapak = ruang kerja Creator di Content Studio (E-Book & Kursus Mandiri), disewa per bulan. Dua cara:
+// Sewa Lapak Content Studio. Lapak = ruang kerja Creator di Content Studio (E-Book & Kursus Mandiri), disewa per Lapak (tiap Lapak menambah saldo AI, video, dan MB; aktif 1 bulan setelah sewa terakhir). Dua cara:
 // - Bayar dengan Node Cadangan: node berkurang (hangus, tidak dipasang di jaringan); escrow NODE POOL di baliknya kembali ke Lembaga.
 // - Sewa Node (bayar uang): seluruh uang masuk NODE POOL dan Creator MENDAPAT Node Cadangan. Dompet digitalcoop.id langsung
 //   mendebit Simpanan Sukarela dan mengkredit dompet NODE POOL; cara lain (dompet Academy, VA, transfer manual) dicatat sebagai
@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { nodeEscrowLedger, nodeRewardLedger, studioRentals, transactions, users } from "../schema/schema";
-import { escrowPerNode, lapakState, nextPeriod, sewaNodes, type LapakMethod } from "@shared/studio-lapak";
+import { escrowPerNode, lapakAllowance, lapakState, nextPeriod, sewaNodes, type LapakMethod } from "@shared/studio-lapak";
 import { getConfigInt } from "./system-config";
 import { lockMember, rewardBalance } from "./node-reward";
 import { notifyUser } from "./cards";
@@ -22,11 +22,12 @@ export const isCreatorUser = (u: { role: string; extraRoles?: string[] | null })
   u.role === "CREATOR" || (u.extraRoles ?? []).includes("CREATOR");
 
 export const lapakConfig = async () => {
-  const [price, nodesPerMonth, quotaMb, graceDays, pointsPerNode] = await Promise.all([
+  const [price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp, videoSeconds] = await Promise.all([
     getConfigInt("studio_lapak_price"), getConfigInt("studio_lapak_nodes_per_month"), getConfigInt("studio_lapak_quota_mb"),
     getConfigInt("studio_lapak_grace_days"), getConfigInt("node_points_per_node"),
+    getConfigInt("studio_ai_budget_rp"), getConfigInt("studio_video_seconds_per_month"),
   ]);
-  return { price, nodesPerMonth, quotaMb, graceDays, pointsPerNode };
+  return { price, nodesPerMonth, quotaMb, graceDays, pointsPerNode, aiBudgetRp, videoSeconds };
 };
 
 // Dibaca sebagai epoch (ms): kolom timestamp tanpa zona waktu yang dibaca lewat SQL mentah akan ditafsirkan
@@ -39,7 +40,8 @@ const activeUntilOf = async (tx: Tx, userId: string): Promise<Date | null> => {
 /** Status Lapak anggota (aktif / masa tenggang / habis / belum pernah sewa). */
 export const lapakStatus = async (tx: Tx, userId: string, now: Date = new Date()) => {
   const cfg = await lapakConfig();
-  return { ...lapakState(await activeUntilOf(tx, userId), cfg.graceDays, now), quotaMb: cfg.quotaMb };
+  const [t] = rowsOf(await tx.execute(sql`select coalesce(sum(quota_mb), 0)::int as mb from academy.studio_rentals where user_id = ${userId}`));
+  return { ...lapakState(await activeUntilOf(tx, userId), cfg.graceDays, now), quotaMb: Number(t?.mb ?? 0), quotaMbPerLapak: cfg.quotaMb };
 };
 
 /** Escrow NODE POOL di balik 1 Node Cadangan anggota (rata-rata dari pembelian konten dan Sewa Node yang memberinya node). */
@@ -63,14 +65,17 @@ const insertRental = async (tx: Tx, input: {
 }) => {
   await lockLapak(tx, input.userId);
   const cfg = await lapakConfig();
-  const period = nextPeriod(await activeUntilOf(tx, input.userId), cfg.graceDays, input.months);
+  const period = nextPeriod(await activeUntilOf(tx, input.userId));
+  const add = lapakAllowance(input.months, cfg);
   const [row] = await tx.insert(studioRentals).values({
     ...(input.id ? { id: input.id } : {}), userId: input.userId, method: input.method, months: input.months, amount: input.amount,
-    nodesSpent: input.nodesSpent, nodesGranted: input.nodesGranted ?? 0, escrowReleased: input.escrowReleased, periodStart: period.start, periodEnd: period.end, paymentOrderId: input.paymentOrderId,
+    nodesSpent: input.nodesSpent, nodesGranted: input.nodesGranted ?? 0, escrowReleased: input.escrowReleased,
+    aiBudgetRp: add.aiBudgetRp, videoSeconds: add.videoSeconds, quotaMb: add.quotaMb,
+    periodStart: period.start, periodEnd: period.end, paymentOrderId: input.paymentOrderId,
   }).returning();
   const granted = input.nodesGranted ?? 0;
-  await notifyUser(tx, input.userId, "Lapak Content Studio aktif",
-    `Sewa Lapak ${input.months} bulan tercatat. Lapak aktif sampai ${fmt(period.end)}.${granted > 0 ? ` Anda mendapat ${granted} Node Cadangan dari Sewa Node; lihat di menu Atur Node.` : ""}`, "PEMBAYARAN");
+  await notifyUser(tx, input.userId, "Saldo Lapak Content Studio bertambah",
+    `${input.months} Lapak tercatat: saldo AI +Rp${add.aiBudgetRp.toLocaleString("id-ID")}, video +${add.videoSeconds} detik, kapasitas +${add.quotaMb} MB. Lapak aktif sampai ${fmt(period.end)}.${granted > 0 ? ` Anda mendapat ${granted} Node Cadangan dari Sewa Node; lihat di menu Atur Node.` : ""}`, "PEMBAYARAN");
   return row as typeof studioRentals.$inferSelect;
 };
 
@@ -91,7 +96,7 @@ export const payLapakWithNodes = async (tx: Tx, userId: string, months: number):
   const rental = await insertRental(tx, { id, userId, method: "NODE", months, amount: 0, nodesSpent: nodes, escrowReleased: release, paymentOrderId: null });
   await tx.insert(nodeRewardLedger).values({
     userId, kind: "STUDIO", pointsDelta: 0, nodesDelta: -nodes, sourceId: id,
-    idempotencyKey: `REWARD-STUDIO:${id}`, note: `${nodes} Node Cadangan untuk sewa Lapak Content Studio ${months} bulan`,
+    idempotencyKey: `REWARD-STUDIO:${id}`, note: `${nodes} Node Cadangan untuk sewa ${months} Lapak Content Studio`,
   });
   if (release > 0) {
     await tx.insert(nodeEscrowLedger).values({
@@ -111,13 +116,13 @@ const recordSewaNode = async (tx: Tx, rental: typeof studioRentals.$inferSelect)
   if (rental.nodesGranted > 0) {
     await tx.insert(nodeRewardLedger).values({
       userId: rental.userId, kind: "SEWA", pointsDelta: 0, nodesDelta: rental.nodesGranted, sourceId: rental.id,
-      idempotencyKey: `REWARD-SEWA:${rental.id}`, note: `${rental.nodesGranted} Node Cadangan dari Sewa Node (Lapak Content Studio ${rental.months} bulan)`,
+      idempotencyKey: `REWARD-SEWA:${rental.id}`, note: `${rental.nodesGranted} Node Cadangan dari Sewa Node (${rental.months} Lapak Content Studio)`,
     }).onConflictDoNothing({ target: nodeRewardLedger.idempotencyKey });
   }
   if (rental.method !== "DC_WALLET" && rental.amount > 0) {
     await tx.insert(nodeEscrowLedger).values({
       kind: "ACCRUE", amount: rental.amount, userId: rental.userId, reference: rental.id,
-      idempotencyKey: `ESCROW-SEWA:${rental.id}`, note: `Sewa Node ${rental.months} bulan (${rental.method}): uang sewa untuk NODE POOL`,
+      idempotencyKey: `ESCROW-SEWA:${rental.id}`, note: `Sewa Node ${rental.months} Lapak (${rental.method}): uang sewa untuk NODE POOL`,
     }).onConflictDoNothing({ target: nodeEscrowLedger.idempotencyKey });
   }
 };
@@ -131,7 +136,7 @@ export const payLapakWithWallet = async (tx: Tx, userId: string, months: number)
   if (debited.length === 0) return { ok: false, message: "Saldo dompet Academy tidak cukup." };
   const rental = await insertRental(tx, { userId, method: "WALLET", months, amount, nodesSpent: 0, nodesGranted: sewaNodes(months, cfg.nodesPerMonth), escrowReleased: 0, paymentOrderId: null });
   await tx.insert(transactions).values({
-    userId, amount, type: "DEBIT", status: "SUCCESS", description: `Sewa Node: Lapak Content Studio ${months} bulan`, referenceId: rental.id,
+    userId, amount, type: "DEBIT", status: "SUCCESS", description: `Sewa Node: ${months} Lapak Content Studio`, referenceId: rental.id,
   });
   await recordSewaNode(tx, rental);
   return { ok: true, rental };

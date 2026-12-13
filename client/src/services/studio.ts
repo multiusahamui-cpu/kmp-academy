@@ -3,12 +3,16 @@ import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/stud
 import type { LapakStatus } from "./studioLapak";
 
 export interface StudioUsage {
-  lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number };
+  lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number; quotaMbPerLapak: number };
   quotaBytes: number;
   usedBytes: number;
-  /** Anggaran AI teks & gambar per bulan (rupiah) dan yang sudah terpakai. */
+  /** Saldo AI teks & gambar (rupiah): total dari semua sewa, terpakai, dan sisa. Tidak di-reset bulanan. */
   aiBudgetRp: number;
   aiSpentRp: number;
+  aiLeftRp: number;
+  lapakUnits: number;
+  usdIdr: number;
+  perLapak: { price: number; nodes: number; aiBudgetRp: number; videoSeconds: number; quotaMb: number };
   aiRequests: number;
   aiReady: boolean;
   imageReady: boolean;

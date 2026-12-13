@@ -123,7 +123,7 @@ export const createOrder = async (req: any, res: any) => {
           // Sewa Lapak Content Studio: nominal dihitung server (bulan × harga), satu order terbuka per anggota.
           if (!isCreatorUser(user)) throw new Error("BAD:Lapak Content Studio khusus Creator.");
           const months = validMonths(b.months);
-          if (!months) throw new Error("BAD:Jumlah bulan sewa harus 1 sampai 12.");
+          if (!months) throw new Error("BAD:Jumlah Lapak harus 1 sampai 12.");
           const cfg = await lapakConfig();
           const [o] = await tx.insert(paymentOrders).values({
             userId, kind: "STUDIO", studioMonths: months, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",

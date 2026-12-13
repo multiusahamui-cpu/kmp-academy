@@ -1,5 +1,7 @@
 // Lapak Content Studio: ruang kerja Creator di Content Studio untuk menyusun E-Book dan Kursus Mandiri.
-// Disewa per bulan: bayar dengan Node Cadangan (node berkurang), atau Sewa Node dengan uang (uang ke NODE POOL, node bertambah). Fungsi di berkas ini murni agar bisa diuji tanpa database.
+// Setiap Lapak (1 Node, atau Sewa Node dengan uang) langsung menambah saldo Lapak: anggaran AI, detik video, dan kapasitas MB,
+// digabung dengan sisa sebelumnya (tidak di-reset bulanan). Masa aktif = tanggal sewa terakhir + 1 bulan.
+// Bayar dengan Node Cadangan (node berkurang), atau Sewa Node dengan uang (uang ke NODE POOL, node bertambah). Fungsi di berkas ini murni agar bisa diuji tanpa database.
 
 export const LAPAK_MAX_MONTHS = 12;
 export const LAPAK_METHODS = ["NODE", "WALLET", "VA", "MANUAL", "DC_WALLET"] as const;
@@ -37,13 +39,18 @@ export const lapakState = (activeUntil: Date | null, graceDays: number, now: Dat
 };
 
 /**
- * Periode sewa berikutnya. Masih aktif atau dalam masa tenggang: melanjutkan dari akhir periode lama (tanpa celah).
- * Belum pernah sewa atau sudah lewat masa tenggang: mulai sekarang.
+ * Periode sewa berikutnya: mulai sekarang dan berakhir 1 bulan setelah sewa terakhir, berapa pun jumlah Lapak yang dibeli
+ * (jumlah Lapak menambah saldo, bukan masa aktif). Masa aktif lama yang lebih panjang tidak pernah dipendekkan.
  */
-export const nextPeriod = (activeUntil: Date | null, graceDays: number, months: number, now: Date = new Date()): { start: Date; end: Date } => {
-  const st = lapakState(activeUntil, graceDays, now);
-  const start = st.usable && activeUntil ? activeUntil : now;
-  return { start, end: addMonths(start, months) };
+export const nextPeriod = (activeUntil: Date | null, now: Date = new Date()): { start: Date; end: Date } => {
+  const end = addMonths(now, 1);
+  return { start: now, end: activeUntil && activeUntil > end ? activeUntil : end };
+};
+
+/** Saldo yang ditambahkan oleh sejumlah Lapak (nilai Konfigurasi saat sewa dicatat). */
+export const lapakAllowance = (units: number, cfg: { aiBudgetRp: number; videoSeconds: number; quotaMb: number }) => {
+  const n = Math.max(0, Math.floor(units));
+  return { aiBudgetRp: n * Math.max(0, cfg.aiBudgetRp), videoSeconds: n * Math.max(0, cfg.videoSeconds), quotaMb: n * Math.max(0, cfg.quotaMb) };
 };
 
 export const validMonths = (v: unknown): number | null =>

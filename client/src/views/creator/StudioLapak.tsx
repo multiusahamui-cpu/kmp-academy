@@ -120,7 +120,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900 dark:text-white"><Store className="text-digitalcoop-600" /> {t('lapak.title')}</h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">{t('lapak.sub', { mb: data.quotaMb })}</p>
+        <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">{t('lapak.sub', { mb: data.quotaMbPerLapak })}</p>
       </div>
 
       <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

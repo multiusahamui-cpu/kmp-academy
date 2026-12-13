@@ -216,38 +216,38 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   // ── Lapak Content Studio ──
   {
     key: "studio_lapak_price", group: "studio", type: "integer", isPublic: false,
-    label: "Harga Sewa Node per bulan",
-    description: "Harga Sewa Node: biaya 1 bulan Lapak Content Studio bila dibayar dengan uang (dompet digitalcoop.id, dompet Academy, Virtual Account, atau transfer manual). Seluruh uang masuk NODE POOL (dompet digitalcoop.id langsung ke dompet NODE POOL; cara lain menjadi escrow yang disetor Admin), dan Creator mendapat Node Cadangan.",
+    label: "Harga Sewa Node per Lapak",
+    description: "Harga Sewa Node: biaya 1 Lapak Content Studio bila dibayar dengan uang (dompet digitalcoop.id, dompet Academy, Virtual Account, atau transfer manual). Seluruh uang masuk NODE POOL (dompet digitalcoop.id langsung ke dompet NODE POOL; cara lain menjadi escrow yang disetor Admin), dan Creator mendapat Node Cadangan.",
     defaultValue: "50000", min: 1000, max: 10000000, unit: "Rp",
   },
   {
     key: "studio_lapak_nodes_per_month", group: "studio", type: "integer", isPublic: false,
-    label: "Node Cadangan per bulan sewa",
-    description: "Jumlah Node Cadangan per 1 bulan sewa Lapak. Bayar dengan node: sejumlah ini dipakai (hangus, tidak dipasang di jaringan; escrow NODE POOL di baliknya kembali ke Lembaga). Sewa Node dengan uang: sejumlah ini diberikan kepada Creator.",
+    label: "Node Cadangan per Lapak",
+    description: "Jumlah Node Cadangan per 1 Lapak. Bayar dengan node: sejumlah ini dipakai (hangus, tidak dipasang di jaringan; escrow NODE POOL di baliknya kembali ke Lembaga). Sewa Node dengan uang: sejumlah ini diberikan kepada Creator.",
     defaultValue: "1", min: 1, max: 100, unit: "node",
   },
   {
     key: "studio_lapak_quota_mb", group: "studio", type: "integer", isPublic: false,
     label: "Kapasitas penyimpanan per Lapak",
-    description: "Batas total berkas hasil Content Studio per Lapak. Unggahan baru ditolak bila kuota habis.",
+    description: "Kapasitas berkas yang ditambahkan setiap 1 Lapak, digabung dengan kapasitas sebelumnya. Unggahan baru ditolak bila kapasitas penuh. Berlaku untuk sewa berikutnya.",
     defaultValue: "50", min: 1, max: 10000, unit: "MB",
   },
   {
     key: "studio_lapak_grace_days", group: "studio", type: "integer", isPublic: false,
     label: "Masa tenggang setelah sewa habis",
-    description: "Selama masa tenggang Lapak masih bisa dipakai dan perpanjangan melanjutkan periode lama. Setelah lewat, Lapak terkunci (tidak bisa mengunggah atau membuat baru); materi yang sudah terbit di KMP Academy tetap tayang.",
+    description: "Masa aktif Lapak = tanggal sewa terakhir + 1 bulan. Selama masa tenggang Lapak masih bisa dipakai. Setelah lewat, Lapak terkunci (tidak bisa mengunggah atau membuat baru); materi yang sudah terbit di KMP Academy tetap tayang.",
     defaultValue: "7", min: 0, max: 60, unit: "hari",
   },
   {
     key: "studio_ai_budget_rp", group: "studio", type: "integer", isPublic: false,
-    label: "Anggaran AI teks & gambar per Lapak per bulan",
-    description: "Batas biaya AI per Creator per bulan kalender selama Lapak aktif: tulisan dan infografis (Claude Sonnet 5.5 / Haiku 5.5) serta ilustrasi (fal). Biaya tiap permintaan dihitung dari token atau jumlah gambar yang benar-benar dipakai. 0 = AI dimatikan.",
+    label: "Saldo AI teks & gambar per Lapak",
+    description: "Saldo yang ditambahkan setiap 1 Lapak (1 Node atau Sewa Node) untuk tulisan dan infografis (Claude Sonnet 5.5 / Haiku 5.5) serta ilustrasi (fal). Saldo digabung dengan sisa sebelumnya dan tidak di-reset bulanan; bila habis, Creator menambah Node. Biaya tiap permintaan dihitung dari token atau jumlah gambar yang benar-benar dipakai. Berlaku untuk sewa berikutnya.",
     defaultValue: "35000", min: 0, max: 10000000, unit: "rupiah",
   },
   {
     key: "studio_video_seconds_per_month", group: "studio", type: "integer", isPublic: false,
-    label: "Kuota klip video AI per Lapak per bulan",
-    description: "Jumlah detik klip video (fal, 720p tanpa suara, 4–12 detik per klip) per Creator per bulan. Video tidak dihitung ke kuota MB Lapak. 0 = video AI dimatikan.",
+    label: "Saldo klip video AI per Lapak",
+    description: "Detik klip video (fal, 720p tanpa suara, 4–12 detik per klip) yang ditambahkan setiap 1 Lapak, digabung dengan sisa sebelumnya. Video tidak dihitung ke kapasitas MB. Berlaku untuk sewa berikutnya.",
     defaultValue: "30", min: 0, max: 3600, unit: "detik",
   },
   {
