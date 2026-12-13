@@ -5,7 +5,7 @@ import type { EbookData } from "../shared/studio";
 const ebook = (): EbookData => ({
   subtitle: "", audience: "Anggota", level: "DASAR", edition: "1", preface: "x", introduction: `Pendahuluan ${NEED_SOURCE} di sini.`,
   chapters: [emptyChapter(), emptyChapter(), { ...emptyChapter(), title: "Tiga", content: `Kalimat A ${NEED_SOURCE}. Kalimat B ${NEED_SOURCE}.`, caution: `Hati-hati ${NEED_SOURCE}` }],
-  closing: "x", references: [], glossary: [], appendices: [], aboutAuthor: "x",
+  closing: "x", references: [], glossary: [], appendices: [], aboutAuthor: "x", coverAssetId: "",
 });
 
 describe("daftar periksa menunjukkan lokasi", () => {

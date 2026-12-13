@@ -4,7 +4,8 @@
 // Template E-Book dan Kursus Mandiri berbeda; keduanya membawa ringkasan Standar Penulisan KMP Academy.
 import Anthropic from "@anthropic-ai/sdk";
 import type { EbookData, MandiriData, StudioQuestion } from "@shared/studio";
-import { NEED_SOURCE, normQuestion } from "@shared/studio";
+import { NEED_SOURCE, normEbook, normMandiri, normQuestion, tidyInput } from "@shared/studio";
+export { tidyInput };
 import { qualityFor, type AiQuality } from "@shared/studio-tokens";
 
 export const aiConfigured = (): boolean => !!process.env.ANTHROPIC_API_KEY;
@@ -39,8 +40,11 @@ Aturan soal: tepat 4 opsi, tepat 1 kunci, pengecoh masuk akal, panjang opsi seta
 
 const QUESTION_SCHEMA = `{"question": string, "options": [string, string, string, string], "correctIndex": 0-3, "explanation": string, "level": "MUDAH"|"SEDANG"|"SULIT"}`;
 
+/** TIDY = "Rapikan otomatis": tulis ulang satu bab/sesi agar lolos Standar Penulisan (endpoint tersendiri, bukan runAi). */
+export type AiRequestTask = AiTask | "TIDY";
+
 export interface AiRequest {
-  task: AiTask;
+  task: AiRequestTask;
   kind: "EBOOK" | "MANDIRI";
   title: string;
   topic: string;
@@ -51,6 +55,8 @@ export interface AiRequest {
   data: EbookData | MandiriData;
   /** Pilihan Creator: BEST = Sonnet 5.5 (bawaan), SAVER = Haiku 5.5. Soal kuis/ujian selalu Haiku. */
   quality?: AiQuality;
+  /** TIDY: masalah dari daftar periksa untuk bab/sesi ini. */
+  problems?: string[];
 }
 
 const outlineEbook = (r: AiRequest) => `Buat kerangka E-Book.
@@ -125,10 +131,60 @@ Aturan SVG:
 Skema JSON: {"svg": string, "caption": string}
 "caption" adalah keterangan gambar 5–15 kata.`;
 
+const IMG_LINE = /^!\[[^\]]*\]\(asset:[0-9a-f-]{36}\)$/i;
+const imageLines = (...texts: string[]): string[] => texts.flatMap((t) => (t ?? "").split("\n").map((l) => l.trim()).filter((l) => IMG_LINE.test(l)));
+
+const tidyPrompt = (r: AiRequest) => {
+  const i = r.index ?? 0;
+  const ebook = r.kind === "EBOOK";
+  const what = ebook ? `Bab ${i + 1} E-Book` : `Sesi ${i + 1} Kursus Mandiri`;
+  const schema = ebook
+    ? `{"title": string, "objectives": [string], "intro": string, "content": string, "example": string, "caution": string, "summary": [string], "exercises": [string]}`
+    : `{"title": string, "objectives": [string], "content": string, "example": string, "summary": [string]}`;
+  const problems = (r.problems ?? []).filter(Boolean);
+  return `Rapikan ${what} "${r.title}" agar memenuhi Standar Penulisan KMP Academy, lalu kembalikan versi lengkapnya.
+Aturan merapikan:
+- Pertahankan isi, gagasan, fakta, angka, nama, dan urutan pembahasan penulis. Jangan menambah fakta, angka, peraturan, atau kutipan baru.
+- Perbaiki ejaan dan tata bahasa (KBBI, EYD V), pecah kalimat yang lebih dari 20 kata, satu gagasan per paragraf, kalimat aktif, sapa pembaca dengan "Anda".
+- Lengkapi bagian yang kosong atau kurang sesuai struktur standar (${ebook ? "tujuan 2–5 butir, pengantar bab, 2 subbab atau lebih, contoh/studi kasus, rangkuman 3–7 butir, latihan 3–5 pertanyaan" : "tujuan 1–3 butir, materi, contoh/studi kasus, rangkuman 3–5 butir"}), dengan isi yang diturunkan dari bab ini sendiri.
+- Baris gambar berbentuk ![keterangan](asset:...) wajib tetap ada, tidak diubah, dan tetap pada baris sendiri di dekat paragraf yang sama.
+- Penanda ${NEED_SOURCE} jangan dihapus kecuali kalimatnya Anda ubah menjadi pernyataan umum yang tidak memerlukan sumber. Klaim baru yang perlu sumber diberi penanda yang sama.
+- Jangan memperpendek isi secara berarti; panjang akhir kira-kira sama atau lebih panjang.${problems.length ? `\nMasalah dari daftar periksa yang harus dibereskan:\n${problems.map((x) => `- ${x}`).join("\n")}` : ""}
+Isi saat ini (JSON):
+${JSON.stringify(tidyInput(r.kind, r.data, i))}
+Skema JSON balasan: ${schema}`;
+};
+
+/**
+ * Terapkan hasil "Rapikan otomatis" ke naskah: hanya bab/sesi itu yang diganti; judul tetap bila AI mengosongkannya;
+ * video, durasi, dan kuis sesi tidak disentuh; baris gambar yang hilang dikembalikan ke akhir isi.
+ */
+export const applyTidy = (kind: "EBOOK" | "MANDIRI", data: EbookData | MandiriData, index: number, json: any): EbookData | MandiriData => {
+  if (kind === "EBOOK") {
+    const d = data as EbookData;
+    const old = d.chapters[index];
+    const n = normEbook({ chapters: [json] }).chapters[0];
+    const next = { ...n, title: n.title.trim() || old.title };
+    const have = new Set(imageLines(next.intro, next.content));
+    const lost = imageLines(old.intro, old.content, old.example, old.caution).filter((l) => !have.has(l));
+    if (lost.length) next.content = `${next.content.trimEnd()}\n\n${lost.join("\n\n")}`;
+    return { ...d, chapters: d.chapters.map((c, j) => (j === index ? next : c)) };
+  }
+  const d = data as MandiriData;
+  const old = d.sessions[index];
+  const n = normMandiri({ sessions: [json] }).sessions[0];
+  const next = { ...old, title: n.title.trim() || old.title, objectives: n.objectives, content: n.content, example: n.example, summary: n.summary };
+  const have = new Set(imageLines(next.content, next.example));
+  const lost = imageLines(old.content, old.example).filter((l) => !have.has(l));
+  if (lost.length) next.content = `${next.content.trimEnd()}\n\n${lost.join("\n\n")}`;
+  return { ...d, sessions: d.sessions.map((x, j) => (j === index ? next : x)) };
+};
+
 export const buildPrompt = (r: AiRequest): { system: string; user: string } => {
   const system = `${STANDARD_COMMON}\n\n${r.kind === "EBOOK" ? STANDARD_EBOOK : STANDARD_MANDIRI}`;
   let user: string;
-  if (r.task === "INFOGRAPHIC") user = infographicPrompt(r);
+  if (r.task === "TIDY") user = tidyPrompt(r);
+  else if (r.task === "INFOGRAPHIC") user = infographicPrompt(r);
   else if (r.task === "OUTLINE") user = r.kind === "EBOOK" ? outlineEbook(r) : outlineMandiri(r);
   else if (r.task === "CHAPTER") user = chapterEbook(r);
   else if (r.task === "SESSION") user = sessionMandiri(r);
@@ -164,7 +220,7 @@ export const callAi = async (r: AiRequest): Promise<AiResult> => {
   if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
   const { system, user } = buildPrompt(r);
   const model = modelFor(r.task, r.quality);
-  const writes = r.task === "CHAPTER" || r.task === "SESSION";
+  const writes = r.task === "CHAPTER" || r.task === "SESSION" || r.task === "TIDY";
   let msg: Anthropic.Beta.BetaMessage;
   try {
     // Streaming agar keluaran panjang (bab 3.500 kata) tidak terkena batas waktu HTTP.

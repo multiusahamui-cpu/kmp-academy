@@ -4,14 +4,15 @@ import crypto from "node:crypto";
 import multer from "multer";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseExamQuestions, courseModules, courses, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, users } from "../schema/schema";
+import { courseExamQuestions, courseModules, courses, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, studioSnapshots, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
-import { deletePrivate, privateAccess, putPrivate, readPrivate } from "../lib/storage";
+import { deletePrivate, privateAccess, putPrivate, putPublic, readPrivate } from "../lib/storage";
+import { newThumbnailKey, removeOldPublicFile } from "../lib/avatar";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
-import { estimateTextTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
-import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, askAi, callAi, modelFor, normQuestions, type AiTask, type AskMode } from "../lib/studio-ai";
+import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
+import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -77,7 +78,7 @@ const aiPrices = async () => {
 };
 
 const usage = async (userId: string) => {
-  const [cfg, st, bytes, bal, pr] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), lapakBalance(userId), aiPrices()]);
+  const [cfg, st, bytes, bal, pr, videoMb] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), lapakBalance(userId), aiPrices(), getConfigInt("max_upload_mb")]);
   const left = Math.max(0, bal.aiBudgetRp - bal.spentRp);
   const est = (t: TokenTask, q: AiQuality) => estimateTextTokens(t, q, pr.rate);
   const pair = (t: TokenTask) => ({ BEST: est(t, "BEST"), SAVER: est(t, "SAVER") });
@@ -93,7 +94,7 @@ const usage = async (userId: string) => {
       OUTLINE: pair("OUTLINE"), CHAPTER: pair("CHAPTER"), SESSION: pair("SESSION"), QUIZ: pair("QUIZ"), EXAM: pair("EXAM"),
       INFOGRAPHIC: pair("INFOGRAPHIC"), ASK_FREE: pair("ASK_FREE"), ASK_ITEM: pair("ASK_ITEM"), ASK_ALL: pair("ASK_ALL"),
     },
-    lapakUnits: bal.lapakUnits, usdIdr: pr.rate,
+    lapakUnits: bal.lapakUnits, usdIdr: pr.rate, videoUploadMb: videoMb,
     // Isi satu Lapak (untuk panduan & kalkulator).
     perLapak: { price: cfg.price, nodes: cfg.nodesPerMonth, aiBudgetRp: cfg.aiBudgetRp, quotaMb: cfg.quotaMb },
   };
@@ -636,7 +637,11 @@ export const sendToAcademy = async (req: any, res: any) => {
       return errorResponse(res, "Kursus di Academy sedang direview atau sudah terbit.", 409);
     }
     for (const k of oldKeys) await deletePrivate(k);
-    successResponse(res, { courseId: result.courseId }, "Terkirim ke Academy sebagai draf. Lengkapi harga, kategori, dan sampul di Buat Materi, lalu ajukan terbit.");
+    const coverId = (ebook ?? mandiri)!.coverAssetId;
+    const coverSet = coverId ? await setCourseCover(p.id, result.courseId, coverId) : false;
+    successResponse(res, { courseId: result.courseId, coverSet }, coverSet
+      ? "Terkirim ke Academy sebagai draf, sampul dari Studio sudah dipasang. Lengkapi harga dan kategori di Buat Materi, lalu ajukan terbit."
+      : "Terkirim ke Academy sebagai draf. Lengkapi harga, kategori, dan sampul di Buat Materi, lalu ajukan terbit.");
   } catch (error) {
     errorResponse(res, "Gagal mengirim ke Academy", 500, error);
   }
@@ -738,5 +743,196 @@ export const askStudioAi = async (req: any, res: any) => {
     }
   } catch (error) {
     errorResponse(res, "Gagal menjalankan Tanya AI", 500, error);
+  }
+};
+
+
+// ---------------------------------------------------------------------------- sampul
+
+/** Pasang gambar sampul Studio sebagai thumbnail kursus di etalase. Gagal memasang tidak menggagalkan pengiriman. */
+const setCourseCover = async (projectId: string, courseId: string, assetId: string): Promise<boolean> => {
+  try {
+    const [a] = await db.select().from(studioAssets).where(and(eq(studioAssets.id, assetId), eq(studioAssets.projectId, projectId), sql`${studioAssets.mime} like 'image/%'`)).limit(1);
+    const buf = a ? await readPrivate(a.storageKey) : null;
+    const type = buf ? detectImageType(buf) : null;
+    if (!buf || !type) return false;
+    const [c] = await db.select({ thumbnail: courses.thumbnail }).from(courses).where(eq(courses.id, courseId)).limit(1);
+    const url = await putPublic(newThumbnailKey(courseId, type.ext), buf, type.mime);
+    await db.update(courses).set({ thumbnail: url, updatedAt: new Date() }).where(eq(courses.id, courseId));
+    await removeOldPublicFile("thumbnails", courseId, c?.thumbnail);
+    return true;
+  } catch (e: any) {
+    console.warn(`[studio] sampul gagal dipasang course=${courseId}: ${e?.message}`);
+    return false;
+  }
+};
+
+// ---------------------------------------------------------------------------- riwayat versi & Rapikan otomatis
+
+const SNAPSHOT_KEEP = 20;
+
+/** Simpan versi naskah (sebelum dirapikan/dipulihkan); hanya 20 terakhir per proyek yang disimpan. */
+const snapshot = async (p: { id: string; userId: string }, label: string, title: string, data: unknown) => {
+  const [row] = await db.insert(studioSnapshots).values({ projectId: p.id, userId: p.userId, label: label.slice(0, 120), title: title.slice(0, 150), data })
+    .returning({ id: studioSnapshots.id, label: studioSnapshots.label, createdAt: studioSnapshots.createdAt });
+  await db.execute(sql`delete from academy.studio_snapshots where project_id = ${p.id} and id not in (
+    select id from academy.studio_snapshots where project_id = ${p.id} order by created_at desc, id desc limit ${SNAPSHOT_KEEP})`);
+  return row;
+};
+
+export const listSnapshots = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const rows = await db.select({ id: studioSnapshots.id, label: studioSnapshots.label, createdAt: studioSnapshots.createdAt }).from(studioSnapshots)
+      .where(eq(studioSnapshots.projectId, p.id)).orderBy(desc(studioSnapshots.createdAt), desc(studioSnapshots.id)).limit(SNAPSHOT_KEEP);
+    successResponse(res, rows, "Riwayat versi");
+  } catch (error) {
+    errorResponse(res, "Gagal memuat riwayat versi", 500, error);
+  }
+};
+
+/** Pulihkan satu versi. Isi saat ini disimpan dulu sebagai versi baru, jadi pemulihan pun bisa dibatalkan. */
+export const restoreSnapshot = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!isUuid(req.params.sid)) return errorResponse(res, "Versi tidak ditemukan.", 404);
+    const [v] = await db.select().from(studioSnapshots).where(and(eq(studioSnapshots.id, req.params.sid), eq(studioSnapshots.projectId, p.id))).limit(1);
+    if (!v) return errorResponse(res, "Versi tidak ditemukan.", 404);
+    const data = dataOf(p.kind, v.data);
+    const saved = await snapshot(p, `Sebelum memulihkan: ${v.label}`.slice(0, 120), p.title, p.data);
+    await db.update(studioProjects).set({ title: v.title, data, updatedAt: new Date() }).where(eq(studioProjects.id, p.id));
+    successResponse(res, { title: v.title, data, snapshot: saved }, `Versi "${v.label}" dipulihkan.`);
+  } catch (error) {
+    errorResponse(res, "Gagal memulihkan versi", 500, error);
+  }
+};
+
+/** Rapikan otomatis satu bab/sesi: AI menulis ulang agar lolos Standar Penulisan, hasilnya langsung disimpan (versi lama disimpan untuk Batalkan). */
+export const tidyItem = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    const kind = p.kind as StudioKind;
+    const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().replace(/\s+/g, " ").slice(0, 150) : p.title;
+    const data = dataOf(kind, req.body?.data ?? p.data);
+    const list = kind === "EBOOK" ? (data as EbookData).chapters : (data as MandiriData).sessions;
+    const index = Number.isInteger(req.body?.index) ? Number(req.body.index) : -1;
+    if (index < 0 || index >= list.length) return errorResponse(res, "Bab/sesi tidak ditemukan.", 400);
+    const what = kind === "EBOOK" ? `Bab ${index + 1}` : `Sesi ${index + 1}`;
+    const input = tidyInput(kind, data, index);
+    if (input.content.trim().length < 200) return errorResponse(res, `${what} masih kosong atau terlalu pendek untuk dirapikan. Tulis isinya atau minta AI menulisnya dulu.`, 400);
+    const quality = qualityOf(req.body?.quality);
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    if (!(await budgetLeft(res, u.id, estimateTidyTokens(JSON.stringify(input).length, quality, rate), `merapikan ${what}`))) return;
+    const itemChecks = (all: ReturnType<typeof checkEbook>) => all.filter((c) => c.where?.tab === "items" && c.where.index === index);
+    const problems = itemChecks(kind === "EBOOK" ? checkEbook(title, data as EbookData) : checkMandiri(title, data as MandiriData)).map((c) => c.message).slice(0, 20);
+    const log = (ok: boolean, model: string, usageT?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) =>
+      db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task: "TIDY", ok, model,
+        promptTokens: usageT ? usageT.input_tokens + usageT.cache_read_input_tokens + usageT.cache_creation_input_tokens : null,
+        completionTokens: usageT?.output_tokens ?? null,
+        costRp: usageT ? usdToRp(claudeCostUsd(model, usageT), rate) : 0,
+      });
+    let r: Awaited<ReturnType<typeof callAi>>;
+    try {
+      r = await callAi({ task: "TIDY", kind, title, topic: "", index, data, quality, problems });
+    } catch (e: any) {
+      await log(false, e?.model ?? modelFor("TIDY", quality), e?.usage);
+      console.warn(`[studio-ai] gagal task=TIDY user=${u.id}: ${e?.message}`);
+      return errorResponse(res, e instanceof AiError ? e.message : "AI gagal merapikan. Naskah tidak diubah. Coba lagi.", 502);
+    }
+    const next = applyTidy(kind, data, index, r.json);
+    const newContent = tidyInput(kind, next, index).content;
+    // Pengaman: hasil yang jauh lebih pendek dianggap gagal (naskah tidak diubah), supaya isi penulis tidak hilang.
+    if (newContent.trim().length < input.content.trim().length * 0.6) {
+      await log(false, r.model, r.usage);
+      return errorResponse(res, `Hasil AI untuk ${what} jauh lebih pendek dari aslinya, jadi tidak dipakai. Naskah tidak diubah. Coba lagi atau pilih Terbaik.`, 502);
+    }
+    if (JSON.stringify(next).length > 900_000) { await log(false, r.model, r.usage); return errorResponse(res, "Naskah terlalu besar untuk satu proyek.", 413); }
+    const saved = await snapshot(p, `Sebelum Rapikan ${what}`, title, data);
+    await db.update(studioProjects).set({ title, data: next, updatedAt: new Date() }).where(eq(studioProjects.id, p.id));
+    await log(true, r.model, r.usage);
+    const remaining = itemChecks(kind === "EBOOK" ? checkEbook(title, next as EbookData) : checkMandiri(title, next as MandiriData));
+    successResponse(res, { index, title, data: next, snapshot: saved, remaining, usage: await usage(u.id) }, `${what} sudah dirapikan dan disimpan.`);
+  } catch (error) {
+    errorResponse(res, "Gagal merapikan naskah", 500, error);
+  }
+};
+
+// ---------------------------------------------------------------------------- unggah video (Kursus Mandiri)
+
+/** Batas ukuran video mengikuti Konfigurasi "Batas ukuran unggah materi" (nginx membatasi 50 MB). */
+export const videoUploadMiddleware = async (req: any, res: any, next: any) => {
+  try {
+    const maxMb = await getConfigInt("max_upload_mb");
+    multer({ storage: multer.memoryStorage(), limits: { fileSize: maxMb * 1024 * 1024, files: 1 } }).single("file")(req, res, (err: any) => {
+      if (err) return errorResponse(res, err.code === "LIMIT_FILE_SIZE" ? `Video paling besar ${maxMb} MB.` : "Unggahan gagal.", 400);
+      next();
+    });
+  } catch (error) {
+    errorResponse(res, "Unggahan gagal", 500, error);
+  }
+};
+
+/** MP4 dikenali dari kotak "ftyp" di awal berkas; QuickTime (.mov) tidak diterima karena tidak semua peramban memutarnya. */
+export const isMp4 = (b: Buffer): boolean => b.length > 16 && b.toString("ascii", 4, 8) === "ftyp" && b.toString("ascii", 8, 12) !== "qt  ";
+
+/** Unggah video MP4 dari komputer Creator untuk sesi Kursus Mandiri. Video tidak dihitung ke kuota MB Lapak. */
+export const uploadVideo = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (p.kind !== "MANDIRI") return errorResponse(res, "Video hanya untuk Kursus Mandiri.", 400);
+    const file = req.file as { buffer: Buffer; size: number } | undefined;
+    if (!file?.buffer?.length) return errorResponse(res, "Pilih berkas video.", 400);
+    if (!isMp4(file.buffer)) return errorResponse(res, "Hanya video MP4. Simpan atau ekspor ulang videonya sebagai MP4 (H.264) lalu unggah lagi.", 400);
+    const caption = typeof req.body?.caption === "string" ? req.body.caption.trim().slice(0, 200) : "";
+    const key = `studio/${u.id}/${p.id}/${crypto.randomBytes(8).toString("hex")}.mp4`;
+    await putPrivate(key, file.buffer, "video/mp4");
+    const [row] = await db.insert(studioAssets).values({ projectId: p.id, userId: u.id, storageKey: key, mime: "video/mp4", bytes: file.size, caption: caption || null, source: "UPLOAD" })
+      .returning({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt });
+    successResponse(res, row, "Video diunggah", 201);
+  } catch (error) {
+    errorResponse(res, "Gagal mengunggah video", 500, error);
+  }
+};
+
+// ---------------------------------------------------------------------------- profil penulis
+
+export const AUTHOR_BIO_MAX = 3000;
+
+export const getAuthorProfile = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const [row] = await db.select({ authorBio: users.authorBio }).from(users).where(eq(users.id, u.id)).limit(1);
+    successResponse(res, { name: u.name, authorBio: row?.authorBio ?? "" }, "Profil penulis");
+  } catch (error) {
+    errorResponse(res, "Gagal memuat profil penulis", 500, error);
+  }
+};
+
+export const saveAuthorProfile = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    if (typeof req.body?.authorBio !== "string") return errorResponse(res, "Teks profil penulis tidak valid.", 400);
+    const text = req.body.authorBio.trim();
+    if (text.length > AUTHOR_BIO_MAX) return errorResponse(res, `Profil penulis paling panjang ${AUTHOR_BIO_MAX} karakter.`, 400);
+    await db.update(users).set({ authorBio: text || null }).where(eq(users.id, u.id));
+    successResponse(res, { authorBio: text }, "Profil penulis disimpan");
+  } catch (error) {
+    errorResponse(res, "Gagal menyimpan profil penulis", 500, error);
   }
 };

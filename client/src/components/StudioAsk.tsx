@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Copy, Loader2, Send, Trash2, User } from 'lucide-react';
+import { Bot, Copy, Loader2, Send, Trash2, User, Wand2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
@@ -13,7 +13,9 @@ const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-
 const StudioAsk: React.FC<{
   projectId: string; isEbook: boolean; itemTitles: string[]; currentIdx: number; title: string; topic: string;
   data: EbookData | MandiriData; usage: StudioUsage; quality: AiQuality; disabled: boolean; onUsage: (u: StudioUsage) => void;
-}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage }) => {
+  /** Quick win "Rapikan otomatis" untuk bab/sesi yang dipilih (dijalankan oleh editor). */
+  tidy?: { run: (index: number) => void; need: (index: number) => number; ok: (index: number) => boolean; busy: number; off: boolean };
+}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage, tidy }) => {
   const t = useT();
   const unit = isEbook ? t('studio.askUnitChapter') : t('studio.askUnitSession');
   const [msgs, setMsgs] = useState<StudioChatMessage[] | null>(null);
@@ -113,6 +115,21 @@ const StudioAsk: React.FC<{
               {itemTitles.map((x, i) => <option key={i} value={i}>{unit} {i + 1}: {x || '…'}</option>)}
             </select>
           )}
+          {mode === 'ITEM' && tidy && (() => {
+            const n = tidy.need(index);
+            const ok = tidy.ok(index);
+            return (
+              <div className="mt-3 rounded-lg border border-digitalcoop-200 bg-digitalcoop-50 p-3 dark:border-digitalcoop-900 dark:bg-digitalcoop-900/20">
+                <div className="text-xs font-bold text-digitalcoop-800 dark:text-digitalcoop-300">{t('studio.tidyQuick')}</div>
+                <p className="mb-2 text-[11px] text-gray-600 dark:text-slate-300">{t('studio.tidyQuickHint', { u: unit })}</p>
+                <button type="button" disabled={disabled || tidy.off || !ok || n > usage.aiLeftRp} onClick={() => tidy.run(index)}
+                  title={!ok ? t('studio.tidyTooShort') : n > usage.aiLeftRp ? t('studio.tokNotEnough', { n: formatTokens(n) }) : undefined}
+                  className="inline-flex items-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+                  {tidy.busy === index ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} {t('studio.tidyThis', { u: unit, i: index + 1 })} {ok && `· ${t('studio.tokNeed', { n: formatTokens(n) })}`}
+                </button>
+              </div>
+            );
+          })()}
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askExamples')}</div>

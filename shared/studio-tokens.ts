@@ -35,6 +35,18 @@ export const estimateTextTokens = (task: TokenTask, quality: AiQuality, usdIdr: 
   return Math.max(1, Math.ceil(((input * p.input + t.output * p.output) / 1_000_000) * Math.max(1, usdIdr)));
 };
 
+/**
+ * Perkiraan "Rapikan otomatis" satu bab/sesi: AI membaca bab itu lalu menulisnya ulang utuh,
+ * jadi token masuk dan keluar sama-sama mengikuti panjang bab (chars = panjang JSON bab).
+ */
+export const estimateTidyTokens = (chars: number, quality: AiQuality, usdIdr: number): number => {
+  const p = PRICE[quality];
+  const body = Math.ceil(Math.max(0, chars) / 3.5);
+  const input = 3000 + body;
+  const output = 1500 + Math.ceil(body * 1.15);
+  return Math.max(1, Math.ceil(((input * p.input + output * p.output) / 1_000_000) * Math.max(1, usdIdr)));
+};
+
 /** Status saldo: kuning bila ≤30% isi satu Lapak, merah bila ≤10% (atau kurang dari Rp1.000-an token), HABIS bila tidak cukup untuk permintaan apa pun. */
 export type TokenLevel = "OK" | "LOW" | "CRITICAL" | "EMPTY";
 export const MIN_TOKENS = 500;

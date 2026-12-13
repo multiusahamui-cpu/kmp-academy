@@ -73,6 +73,8 @@ export const users = academySchema.table("users", {
   avatar: text("avatar"),
   phone: varchar("phone", { length: 20 }).unique(), // format 62xxxxxxxxxx (lihat shared/phone.ts); unik bila ada
   bio: text("bio"),
+  /** Teks "Tentang Penulis" Creator untuk E-Book (dipakai ulang di Content Studio; lebih panjang dari bio profil). */
+  authorBio: text("author_bio"),
   memberSequence: integer("member_sequence").generatedAlwaysAsIdentity(),
   walletBalance: integer("wallet_balance").default(0).notNull(), // Real Wallet Balance
   // Kartu identitas: nomor dibekukan saat terbit (lihat shared/card.ts). Kosong = belum terbit.
@@ -565,6 +567,17 @@ export const studioAiChats = academySchema.table("studio_ai_chats", {
   costRp: integer("cost_rp").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("studio_ai_chats_project_idx").on(t.projectId, t.createdAt)]);
+
+/** Versi naskah sebelum "Rapikan otomatis" atau pemulihan, agar Creator bisa membatalkan. Disimpan 20 terakhir per proyek. */
+export const studioSnapshots = academySchema.table("studio_snapshots", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").references(() => studioProjects.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  label: varchar("label", { length: 120 }).notNull(),
+  title: varchar("title", { length: 150 }).notNull(),
+  data: jsonb("data").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("studio_snapshots_project_idx").on(t.projectId, t.createdAt)]);
 
 /** Antrean klip video fal (selesai 1–5 menit). Diselesaikan saat Creator memeriksa status atau oleh job berkala. */
 export const studioMediaJobs = academySchema.table("studio_media_jobs", {

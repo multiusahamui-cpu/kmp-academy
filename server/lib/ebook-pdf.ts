@@ -268,8 +268,25 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       listRender(list, ordered);
     };
 
-    // ---- 1. Sampul (tanpa nomor)
+    // ---- 1. Sampul (tanpa nomor): gambar sampul pilihan Creator memenuhi halaman; bila tidak ada, sampul bawaan.
     newPage();
+    const coverImg = d.coverAssetId ? input.images.get(d.coverAssetId) : undefined;
+    let coverDrawn = false;
+    if (coverImg) {
+      try {
+        const pdf = doc as unknown as { openImage(b: Buffer): { width: number; height: number }; image(src: unknown, x: number, y: number, o: object): void };
+        const img = pdf.openImage(coverImg.buffer);
+        const W = doc.page.width;
+        const H = doc.page.height;
+        const scale = Math.max(W / img.width, H / img.height);
+        doc.save();
+        doc.rect(0, 0, W, H).clip();
+        pdf.image(img, (W - img.width * scale) / 2, (H - img.height * scale) / 2, { width: img.width * scale, height: img.height * scale });
+        doc.restore();
+        coverDrawn = true;
+      } catch { /* gambar tidak terbaca: pakai sampul bawaan */ }
+    }
+    if (!coverDrawn) {
     doc.rect(0, 0, doc.page.width, doc.page.height).fill(ACCENT).fillColor("white");
     doc.font(SANS).fontSize(10).text("KMP ACADEMY", PAGE.margins.left, 40 * MM, { width: width(), characterSpacing: 2 });
     doc.font(HEAD).fontSize(24).text(pdfSafe(input.title), PAGE.margins.left, 70 * MM, { width: width() });
@@ -277,6 +294,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     doc.font(SANS).fontSize(12).text(pdfSafe(input.author), PAGE.margins.left, doc.page.height - 45 * MM, { width: width() });
     doc.fontSize(9).text("E-Book", { width: width() });
     doc.fillColor("black");
+    }
 
     // ---- 2. Halaman judul (Romawi mulai di sini)
     newPage();
