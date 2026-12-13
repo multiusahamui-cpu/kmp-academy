@@ -20,6 +20,8 @@ export interface ApiCourse {
   discountEndsAt?: string | null;
   examEnabled?: boolean;
   rewardPointPercentEffective?: number;
+  ntk?: string | null;
+  edition?: number;
   createdAt?: string | null;
 }
 
@@ -45,5 +47,7 @@ export const mapApiCourse = (c: ApiCourse): Course => ({
   categoryIds: c.categoryIds ?? [],
   examEnabled: c.examEnabled ?? false,
   rewardPointPercentEffective: c.rewardPointPercentEffective ?? 0,
+  ntk: c.ntk ?? null,
+  edition: c.edition ?? 1,
   createdAt: c.createdAt ?? undefined,
 });

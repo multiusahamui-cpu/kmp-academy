@@ -4,7 +4,7 @@ import multer from "multer";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { categories, courseExamQuestions, courseModules, courseRewardChanges, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
+import { categories, courseExamQuestions, courseModules, courseRewardChanges, courses, enrollments, mentorClasses, ntkCounters, users, studioProjects } from "../schema/schema";
 import { NTK_KIND, courseImgKeys, formatNtk, validNtk } from "@shared/studio";
 import { effectivePointPercent, rewardConfigKeys, rewardKindForCourse, validRewardPercent } from "@shared/node-program";
 import { successResponse, errorResponse } from "../utils/response";
@@ -725,7 +725,10 @@ export const decideCourseReview = async (req: any, res: any) => {
       // Nomor Terbitan KMP: diberikan sekali saat E-Book/Kursus Mandiri pertama kali disetujui, tidak pernah dipakai ulang.
       if (approve && !c.ntk && NTK_KIND[c.type]) await assignNtk(tx, c.id, NTK_KIND[c.type], now);
       if (c.instructorId) {
-        await notifyUser(tx, c.instructorId, approve ? "Kursus Anda terbit" : "Kursus Anda ditolak", approve ? `"${c.title}" kini tampil di katalog.${note ? ` Catatan: ${note}` : ""}` : `"${c.title}" ditolak. Catatan: ${note}`, "BELAJAR");
+        // Dari Content Studio: Creator memilih membiarkan proyek aktif atau mengarsipkannya, lalu kelak membuat edisi berikutnya.
+        const [fromStudio] = approve ? await tx.select({ id: studioProjects.id }).from(studioProjects).where(eq(studioProjects.courseId, c.id)).limit(1) : [];
+        const studioHint = fromStudio ? " Di Content Studio, biarkan proyeknya aktif atau Arsipkan; untuk memperbarui isi kelak, klik Buat Edisi Berikutnya." : "";
+        await notifyUser(tx, c.instructorId, approve ? "Kursus Anda terbit" : "Kursus Anda ditolak", approve ? `"${c.title}" kini tampil di katalog.${studioHint}${note ? ` Catatan: ${note}` : ""}` : `"${c.title}" ditolak. Catatan: ${note}`, "BELAJAR");
       }
       return { code: 200 as const, message: approve ? "Kursus diterbitkan" : "Kursus ditolak" };
     });

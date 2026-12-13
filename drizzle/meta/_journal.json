@@ -330,6 +330,13 @@
       "when": 1797149773197,
       "tag": "0046_studio_rapikan_sampul",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797151422792,
+      "tag": "0047_studio_edisi",
+      "breakpoints": true
     }
   ]
 }

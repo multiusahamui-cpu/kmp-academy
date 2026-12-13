@@ -118,6 +118,9 @@ export const courseReviewApi = {
   decide: (id: string, decision: 'APPROVE' | 'REJECT', note: string) => api.post(`/courses/reviews/${id}/decision`, { decision, note }),
   /** Tarik kursus terbit dari etalase (kembali draft); pembeli lama tetap bisa belajar. */
   unpublish: (id: string, note: string) => api.post(`/courses/reviews/${id}/unpublish`, { note }),
+  revisions: (status = 'PENDING_REVIEW') => api.get('/courses/revisions', { params: { status } }),
+  revisionModule: (id: string, index: number) => api.get(`/courses/revisions/${id}/modules/${index}`),
+  decideRevision: (id: string, decision: 'APPROVE' | 'REJECT', note: string) => api.post(`/courses/revisions/${id}/decision`, { decision, note }),
 };
 
 const MIME_BY_EXT: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };

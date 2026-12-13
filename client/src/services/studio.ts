@@ -1,3 +1,4 @@
+import type { StudioStage } from "@shared/studio-edition";
 import api from "./api";
 import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/studio";
 import type { LapakStatus } from "./studioLapak";
@@ -48,6 +49,11 @@ export interface StudioProjectRow {
   sentAt: string | null;
   updatedAt: string;
   courseStatus: string | null;
+  courseEdition: number | null;
+  edition: number;
+  editionOpen: boolean;
+  archivedAt: string | null;
+  stage: StudioStage;
 }
 
 export interface StudioAsset { id: string; mime: string; bytes: number; caption: string | null; source?: 'UPLOAD' | 'INFOGRAPHIC' | 'AI_IMAGE' | 'AI_VIDEO'; createdAt: string }
@@ -61,7 +67,12 @@ export interface StudioProject {
   sentAt: string | null;
   updatedAt: string;
   assets: StudioAsset[];
-  course: null | { id: string; status: string; ntk: string | null; reviewNote: string | null };
+  course: null | { id: string; status: string; ntk: string | null; reviewNote: string | null; edition: number };
+  edition: number;
+  editionOpen: boolean;
+  archivedAt: string | null;
+  stage: StudioStage;
+  revision: null | { id: string; edition: number; status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'; reviewNote: string | null; submittedAt: string; reviewedAt: string | null };
   usage: StudioUsage;
   checks: CheckItem[];
   jp: number | null;
@@ -92,6 +103,8 @@ export const studioApi = {
     api.post(`/studio/projects/${id}/tidy`, body, { timeout: 330_000 }),
   snapshots: (id: string) => api.get(`/studio/projects/${id}/snapshots`),
   restore: (id: string, snapshotId: string) => api.post(`/studio/projects/${id}/snapshots/${snapshotId}/restore`),
+  archive: (id: string, archived: boolean) => api.post(`/studio/projects/${id}/archive`, { archived }),
+  nextEdition: (id: string) => api.post(`/studio/projects/${id}/next-edition`),
   authorProfile: () => api.get("/studio/author-profile"),
   saveAuthorProfile: (authorBio: string) => api.put("/studio/author-profile", { authorBio }),
   ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>

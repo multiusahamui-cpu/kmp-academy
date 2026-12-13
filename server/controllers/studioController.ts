@@ -4,13 +4,16 @@ import crypto from "node:crypto";
 import multer from "multer";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseExamQuestions, courseModules, courses, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, studioSnapshots, users } from "../schema/schema";
+import { courseRevisions, courses, enrollments, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, studioSnapshots, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
 import { deletePrivate, privateAccess, putPrivate, putPublic, readPrivate } from "../lib/storage";
 import { newThumbnailKey, removeOldPublicFile } from "../lib/avatar";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
+import { notifyUser } from "../lib/cards";
+import { replaceQuestions, revisionQuestions, revisionSpecs, specsKeys, syncModules, type ModuleSpec, type QuestionSpec } from "../lib/course-edition";
+import { editionLabel, stageEditable, studioStage, type StudioStage } from "@shared/studio-edition";
 import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
 import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
@@ -20,7 +23,7 @@ import {
 import { detectImageType } from "@shared/profile";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookText, mandiriText, sessionText as sessionAskText, courseImgKeys, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
+  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookText, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -127,10 +130,15 @@ export const listProjects = async (req: any, res: any) => {
     const u = await loadCreator(req, res);
     if (!u) return;
     const rows = await db
-      .select({ id: studioProjects.id, kind: studioProjects.kind, title: studioProjects.title, courseId: studioProjects.courseId, sentAt: studioProjects.sentAt, updatedAt: studioProjects.updatedAt, courseStatus: courses.status })
+      .select({
+        id: studioProjects.id, kind: studioProjects.kind, title: studioProjects.title, courseId: studioProjects.courseId, sentAt: studioProjects.sentAt, updatedAt: studioProjects.updatedAt,
+        courseStatus: courses.status, courseEdition: courses.edition, edition: studioProjects.edition, editionOpen: studioProjects.editionOpen, archivedAt: studioProjects.archivedAt,
+        revisionPending: sql<boolean>`exists (select 1 from academy.course_revisions r where r.course_id = ${studioProjects.courseId} and r.status = 'PENDING_REVIEW')`,
+      })
       .from(studioProjects).leftJoin(courses, eq(courses.id, studioProjects.courseId))
       .where(eq(studioProjects.userId, u.id)).orderBy(desc(studioProjects.updatedAt));
-    successResponse(res, { projects: rows, usage: await usage(u.id) }, "Proyek Studio");
+    const projects = rows.map((r) => ({ ...r, stage: studioStage(r.courseStatus, r.editionOpen, !!r.revisionPending) }));
+    successResponse(res, { projects, usage: await usage(u.id) }, "Proyek Studio");
   } catch (error) {
     errorResponse(res, "Gagal memuat proyek Studio", 500, error);
   }
@@ -162,12 +170,15 @@ export const getProject = async (req: any, res: any) => {
     const [assets, course, use] = await Promise.all([
       db.select({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt })
         .from(studioAssets).where(eq(studioAssets.projectId, p.id)).orderBy(asc(studioAssets.createdAt)),
-      p.courseId ? db.select({ id: courses.id, status: courses.status, ntk: courses.ntk, reviewNote: courses.reviewNote }).from(courses).where(eq(courses.id, p.courseId)).limit(1) : Promise.resolve([]),
+      p.courseId ? db.select({ id: courses.id, status: courses.status, ntk: courses.ntk, reviewNote: courses.reviewNote, edition: courses.edition }).from(courses).where(eq(courses.id, p.courseId)).limit(1) : Promise.resolve([]),
       usage(u.id),
     ]);
     const data = dataOf(p.kind, p.data);
+    const [revision] = p.courseId ? await db.select({ id: courseRevisions.id, edition: courseRevisions.edition, status: courseRevisions.status, reviewNote: courseRevisions.reviewNote, submittedAt: courseRevisions.submittedAt, reviewedAt: courseRevisions.reviewedAt })
+      .from(courseRevisions).where(and(eq(courseRevisions.courseId, p.courseId), eq(courseRevisions.projectId, p.id))).orderBy(desc(courseRevisions.submittedAt)).limit(1) : [];
+    const stage = studioStage(course[0]?.status, p.editionOpen, revision?.status === "PENDING_REVIEW");
     successResponse(res, {
-      ...p, data, assets, course: course[0] ?? null, usage: use, checks: checksOf(p),
+      ...p, data, assets, course: course[0] ?? null, usage: use, checks: checksOf(p), stage, revision: revision ?? null,
       jp: p.kind === "MANDIRI" ? totalJp(data as MandiriData) : null,
     }, "Proyek Studio");
   } catch (error) {
@@ -183,6 +194,7 @@ export const saveProject = async (req: any, res: any) => {
     if (!p) return;
     const title = typeof req.body?.title === "string" ? req.body.title.trim().replace(/\s+/g, " ").slice(0, 150) : p.title;
     if (title.length < 5) return errorResponse(res, "Judul minimal 5 karakter.", 400);
+    if (!(await requireEditable(res, p))) return;
     const data = dataOf(p.kind, req.body?.data ?? p.data);
     if (JSON.stringify(data).length > 900_000) return errorResponse(res, "Naskah terlalu besar untuk satu proyek.", 413);
     const [row] = await db.update(studioProjects).set({ title, data, updatedAt: new Date() }).where(eq(studioProjects.id, p.id)).returning();
@@ -544,7 +556,11 @@ export const sendToAcademy = async (req: any, res: any) => {
     if (problems.length) return res.status(400).json({ success: false, message: "Naskah belum memenuhi Standar Penulisan KMP Academy.", problems: problems.map((x) => x.message) });
 
     let course = p.courseId ? (await db.select().from(courses).where(eq(courses.id, p.courseId)).limit(1))[0] : undefined;
-    if (course && !isEditableStatus(course.status)) return errorResponse(res, "Kursus di Academy sedang direview atau sudah terbit. Tarik dulu dari etalase untuk mengirim versi baru.", 409);
+    const stage = await stageOf(p, course?.status);
+    if (stage === "REVIEW") return errorResponse(res, "Naskah ini sedang direview di Academy. Tunggu hasilnya dulu.", 409);
+    if (stage === "REVISION") return errorResponse(res, "Revisi edisi berikutnya sedang direview. Tunggu hasilnya dulu.", 409);
+    if (stage === "LIVE") return errorResponse(res, "Konten ini sudah tayang di etalase. Klik \"Buat Edisi Berikutnya\" untuk memperbaruinya.", 409);
+    const revision = stage === "NEXT" && !!course;
 
     // E-Book: susun PDF dulu (di luar transaksi) dan cek kuota.
     let pdf: Buffer | null = null;
@@ -557,12 +573,10 @@ export const sendToAcademy = async (req: any, res: any) => {
     const ebook = p.kind === "EBOOK" ? normEbook(p.data) : null;
     const mandiri = p.kind === "MANDIRI" ? normMandiri(p.data) : null;
     const description = ebook ? ebookDescription(ebook, p.title) : (mandiri!.description || "").slice(0, DESC_MAX);
-    const oldKeys: string[] = [];
     const courseId = course?.id ?? crypto.randomUUID();
-    const pdfModuleId = crypto.randomUUID();
-    const pdfKey = pdf ? `courses/${courseId}/${pdfModuleId}-${crypto.randomBytes(8).toString("hex")}.pdf` : null;
+    const pdfKey = pdf ? `courses/${courseId}/${crypto.randomUUID()}-${crypto.randomBytes(8).toString("hex")}.pdf` : null;
     if (pdf && pdfKey) await putPrivate(pdfKey, pdf, "application/pdf");
-    // Klip video AI yang ditempel ke sesi disalin ke penyimpanan kursus (aset Studio boleh dihapus kemudian).
+    // Klip video yang ditempel ke sesi disalin ke penyimpanan kursus (aset Studio boleh dihapus kemudian).
     const videoCopies = new Map<string, { key: string; bytes: number; caption: string | null }>();
     if (mandiri) {
       const ids = [...new Set(mandiri.sessions.map((x) => x.videoAssetId).filter(Boolean))];
@@ -590,16 +604,53 @@ export const sendToAcademy = async (req: any, res: any) => {
       }
     }
 
+    // Susun modul dan soal sekali; dipakai untuk kursus baru/draf maupun revisi edisi.
+    const specs: ModuleSpec[] = [];
+    if (ebook && pdf && pdfKey) specs.push({ title: p.title, description: "E-Book (PDF) dari Content Studio", type: "PDF", contentKey: pdfKey, contentMime: "application/pdf", contentSize: pdf.length, textContent: null, isFreePreview: false });
+    if (mandiri) {
+      let n = 1;
+      for (const s of mandiri.sessions) {
+        specs.push({ title: `Sesi ${n}: ${s.title}`, description: s.objectives.join("; ").slice(0, 1000), type: "TEXT", contentKey: null, contentMime: null, contentSize: null, textContent: sessionText(s, imageCopies), isFreePreview: n === 1 });
+        const v = s.videoAssetId ? videoCopies.get(s.videoAssetId) : undefined;
+        if (v) specs.push({ title: `Sesi ${n}: Video`, description: v.caption, type: "VIDEO", contentKey: v.key, contentMime: "video/mp4", contentSize: v.bytes, textContent: null, isFreePreview: n === 1 });
+        n++;
+      }
+    }
+    const questions: QuestionSpec[] = mandiri ? mandiri.exam.map((q) => ({ question: q.question, options: q.options, correctIndex: q.correctIndex })) : [];
+    const coverId = (ebook ?? mandiri)!.coverAssetId;
+    const newKeys = specsKeys(specs);
+    const dropNew = async () => { for (const k of newKeys) await deletePrivate(k); };
+
+    if (revision) {
+      // Edisi berikutnya: kursus yang tayang tidak diubah; revisi menunggu review Direktur/Admin.
+      const result = await db.transaction(async (tx) => {
+        const [c] = await tx.select().from(courses).where(eq(courses.id, courseId)).for("update").limit(1);
+        if (!c || c.status !== "PUBLISHED") return { code: 409 as const, message: "Kursus ini tidak sedang tayang. Muat ulang halaman." };
+        const [pending] = await tx.select({ id: courseRevisions.id }).from(courseRevisions).where(and(eq(courseRevisions.courseId, c.id), eq(courseRevisions.status, "PENDING_REVIEW"))).limit(1);
+        if (pending) return { code: 409 as const, message: "Revisi edisi berikutnya sedang direview. Tunggu hasilnya dulu." };
+        const edition = c.edition + 1;
+        await tx.insert(courseRevisions).values({
+          courseId: c.id, projectId: p.id, userId: u.id, edition, title: p.title, description, modules: specs, questions,
+          examEnabled: !!mandiri, coverAssetId: coverId || null, pdfBytes: pdf ? pdf.length : null,
+        });
+        const now = new Date();
+        await tx.update(studioProjects).set({ sentAt: now, pdfBytes: pdf ? pdf.length : null, edition, updatedAt: now }).where(eq(studioProjects.id, p.id));
+        const reviewers = await tx.select({ id: users.id }).from(users).where(sql`${users.role} in ('ADMIN_SYSTEM', 'DIRECTOR')`);
+        for (const r of reviewers) await notifyUser(tx, r.id, "Revisi edisi menunggu review", `"${c.title}" ${editionLabel(edition)} diajukan. Edisi yang tayang tetap dijual sampai revisi disetujui. Tinjau di menu Review Kursus.`, "ADMIN");
+        return { code: 200 as const, edition };
+      });
+      if (result.code !== 200) { await dropNew(); return errorResponse(res, result.message, result.code); }
+      return successResponse(res, { courseId, revision: true, edition: result.edition },
+        `${editionLabel(result.edition)} diajukan untuk review. Edisi yang sekarang tetap tayang sampai revisi disetujui.`);
+    }
+
     const result = await db.transaction(async (tx) => {
       const now = new Date();
+      let oldKeys: string[] = [];
       if (course) {
         const [c] = await tx.select().from(courses).where(eq(courses.id, course.id)).for("update").limit(1);
         if (!c || !isEditableStatus(c.status)) return { code: 409 as const };
-        await tx.update(courses).set({ title: p.title, description, updatedAt: now, ...(mandiri ? { examEnabled: true } : { examEnabled: false }) }).where(eq(courses.id, c.id));
-        const mods = await tx.select({ key: courseModules.contentKey, text: courseModules.textContent }).from(courseModules).where(eq(courseModules.courseId, c.id));
-        for (const m of mods) { if (m.key) oldKeys.push(m.key); oldKeys.push(...courseImgKeys(m.text)); }
-        await tx.delete(courseModules).where(eq(courseModules.courseId, c.id));
-        await tx.delete(courseExamQuestions).where(eq(courseExamQuestions.courseId, c.id));
+        await tx.update(courses).set({ title: p.title, description, updatedAt: now, examEnabled: !!mandiri }).where(eq(courses.id, c.id));
       } else {
         const [row] = await tx.insert(courses).values({
           id: courseId, title: p.title, slug: `${slugify(p.title)}-${crypto.randomBytes(3).toString("hex")}`, description, instructorId: u.id, instructorName: u.name,
@@ -608,36 +659,16 @@ export const sendToAcademy = async (req: any, res: any) => {
         course = row;
       }
       const cid = course!.id;
-      if (ebook && pdf && pdfKey) {
-        await tx.insert(courseModules).values({ id: pdfModuleId, courseId: cid, position: 1, title: p.title.slice(0, 150), description: "E-Book (PDF) dari Content Studio", type: "PDF", contentKey: pdfKey, contentMime: "application/pdf", contentSize: pdf.length });
-      }
-      if (mandiri) {
-        let pos = 1;
-        let n = 1;
-        for (const s of mandiri.sessions) {
-          await tx.insert(courseModules).values({ courseId: cid, position: pos, title: `Sesi ${n}: ${s.title}`.slice(0, 150), description: s.objectives.join("; ").slice(0, 1000), type: "TEXT", textContent: sessionText(s, imageCopies), isFreePreview: n === 1 });
-          pos++;
-          const v = s.videoAssetId ? videoCopies.get(s.videoAssetId) : undefined;
-          if (v) {
-            await tx.insert(courseModules).values({ courseId: cid, position: pos, title: `Sesi ${n}: Video`.slice(0, 150), description: v.caption, type: "VIDEO", contentKey: v.key, contentMime: "video/mp4", contentSize: v.bytes, isFreePreview: n === 1 });
-            pos++;
-          }
-          n++;
-        }
-        let qpos = 1;
-        for (const q of mandiri.exam) await tx.insert(courseExamQuestions).values({ courseId: cid, position: qpos++, question: q.question, options: q.options, correctIndex: q.correctIndex });
-      }
+      oldKeys = await syncModules(tx, cid, specs, now);
+      if (mandiri) await replaceQuestions(tx, cid, questions);
       await tx.update(studioProjects).set({ courseId: cid, sentAt: now, pdfBytes: pdf ? pdf.length : null, updatedAt: now }).where(eq(studioProjects.id, p.id));
-      return { code: 200 as const, courseId: cid };
+      return { code: 200 as const, courseId: cid, oldKeys };
     });
     if (result.code !== 200) {
-      if (pdfKey) await deletePrivate(pdfKey);
-      for (const v of videoCopies.values()) await deletePrivate(v.key);
-      for (const k of imageCopies.values()) await deletePrivate(k);
+      await dropNew();
       return errorResponse(res, "Kursus di Academy sedang direview atau sudah terbit.", 409);
     }
-    for (const k of oldKeys) await deletePrivate(k);
-    const coverId = (ebook ?? mandiri)!.coverAssetId;
+    for (const k of result.oldKeys) await deletePrivate(k);
     const coverSet = coverId ? await setCourseCover(p.id, result.courseId, coverId) : false;
     successResponse(res, { courseId: result.courseId, coverSet }, coverSet
       ? "Terkirim ke Academy sebagai draf, sampul dari Studio sudah dipasang. Lengkapi harga dan kategori di Buat Materi, lalu ajukan terbit."
@@ -647,6 +678,184 @@ export const sendToAcademy = async (req: any, res: any) => {
   }
 };
 
+// ---------------------------------------------------------------------------- siklus edisi
+
+/** Tahap proyek: dihitung dari status kursus, edisi terbuka, dan revisi yang menunggu review. */
+const stageOf = async (p: typeof studioProjects.$inferSelect, courseStatus: string | null | undefined): Promise<StudioStage> => {
+  if (!p.courseId || courseStatus !== "PUBLISHED") return studioStage(courseStatus, p.editionOpen, false);
+  const [pending] = await db.select({ id: courseRevisions.id }).from(courseRevisions)
+    .where(and(eq(courseRevisions.courseId, p.courseId), eq(courseRevisions.status, "PENDING_REVIEW"))).limit(1);
+  return studioStage(courseStatus, p.editionOpen, !!pending);
+};
+
+const courseStatusOf = async (p: typeof studioProjects.$inferSelect) =>
+  p.courseId ? (await db.select({ status: courses.status }).from(courses).where(eq(courses.id, p.courseId)).limit(1))[0]?.status : undefined;
+
+/** Tolak perubahan naskah saat proyek terkunci (sedang direview atau sudah tayang tanpa edisi baru). */
+const requireEditable = async (res: any, p: typeof studioProjects.$inferSelect): Promise<boolean> => {
+  const stage = await stageOf(p, await courseStatusOf(p));
+  if (stageEditable(stage)) return true;
+  errorResponse(res, stage === "LIVE"
+    ? "Konten ini sudah tayang di etalase. Klik \"Buat Edisi Berikutnya\" untuk mengubahnya."
+    : "Naskah sedang direview di Academy dan tidak bisa diubah sampai ada keputusan.", 409);
+  return false;
+};
+
+/** Arsipkan / keluarkan dari arsip. Hanya konten yang sudah tayang dan tidak sedang disusun edisi barunya. */
+export const archiveProject = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const archive = req.body?.archived !== false;
+    if (archive) {
+      const stage = await stageOf(p, await courseStatusOf(p));
+      if (stage !== "LIVE") return errorResponse(res, "Hanya konten yang sudah tayang di etalase (dan tidak sedang disusun edisi barunya) yang bisa diarsipkan.", 409);
+    }
+    await db.update(studioProjects).set({ archivedAt: archive ? new Date() : null }).where(eq(studioProjects.id, p.id));
+    successResponse(res, { archived: archive }, archive
+      ? "Diarsipkan. Konten tetap tayang di KMP Academy; buka dari Arsip bila ingin membuat edisi berikutnya."
+      : "Dikeluarkan dari arsip.");
+  } catch (error) {
+    errorResponse(res, "Gagal mengarsipkan proyek", 500, error);
+  }
+};
+
+/** Buka edisi berikutnya: naskah bisa disunting lagi, edisi yang tayang tetap dijual sampai revisinya disetujui. */
+export const startNextEdition = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const [c] = p.courseId ? await db.select({ status: courses.status, edition: courses.edition }).from(courses).where(eq(courses.id, p.courseId)).limit(1) : [];
+    const stage = await stageOf(p, c?.status);
+    if (stage !== "LIVE" || !c) return errorResponse(res, "Edisi berikutnya hanya bisa dibuat untuk konten yang sedang tayang.", 409);
+    const edition = c.edition + 1;
+    const label = editionLabel(edition);
+    await snapshot(p, `${editionLabel(c.edition)} (yang tayang)`, p.title, p.data);
+    const data = { ...dataOf(p.kind, p.data), edition: label };
+    const [row] = await db.update(studioProjects).set({ editionOpen: true, edition, archivedAt: null, data, updatedAt: new Date() }).where(eq(studioProjects.id, p.id)).returning();
+    successResponse(res, { edition, data: dataOf(row.kind, row.data) }, `${label} dibuka. Sunting naskah lalu kirim ulang; ${editionLabel(c.edition)} tetap tayang sampai revisi disetujui.`);
+  } catch (error) {
+    errorResponse(res, "Gagal membuka edisi berikutnya", 500, error);
+  }
+};
+
+// ---------------------------------------------------------------------------- review revisi edisi (Direktur/Admin)
+
+const REV_STATUSES = ["PENDING_REVIEW", "APPROVED", "REJECTED"] as const;
+
+export const listRevisions = async (req: any, res: any) => {
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : "PENDING_REVIEW";
+    if (!(REV_STATUSES as readonly string[]).includes(status)) return errorResponse(res, "Status tidak valid", 400);
+    const rows = await db.select({
+      id: courseRevisions.id, courseId: courseRevisions.courseId, edition: courseRevisions.edition, title: courseRevisions.title, status: courseRevisions.status,
+      submittedAt: courseRevisions.submittedAt, reviewedAt: courseRevisions.reviewedAt, reviewNote: courseRevisions.reviewNote, modules: courseRevisions.modules,
+      questions: courseRevisions.questions, currentTitle: courses.title, currentEdition: courses.edition, ntk: courses.ntk, type: courses.type, instructorName: courses.instructorName,
+      enrollmentCount: sql<number>`(select count(*)::int from academy.enrollments e where e.course_id = ${courseRevisions.courseId})`,
+    }).from(courseRevisions).innerJoin(courses, eq(courses.id, courseRevisions.courseId))
+      .where(eq(courseRevisions.status, status)).orderBy(desc(courseRevisions.submittedAt)).limit(200);
+    successResponse(res, rows.map(({ modules, questions, ...r }) => {
+      const mods = revisionSpecs(modules);
+      return { ...r, moduleCount: mods.length, questionCount: revisionQuestions(questions).length, modules: mods.map((m, i) => ({ index: i, title: m.title, type: m.type, isFreePreview: m.isFreePreview, hasFile: !!m.contentKey })) };
+    }), "Revisi edisi");
+  } catch (error) {
+    errorResponse(res, "Gagal memuat revisi edisi", 500, error);
+  }
+};
+
+const loadRevision = async (req: any, res: any) => {
+  if (!isUuid(req.params.id)) { errorResponse(res, "Revisi tidak ditemukan", 404); return null; }
+  const [r] = await db.select().from(courseRevisions).where(eq(courseRevisions.id, req.params.id)).limit(1);
+  if (!r) { errorResponse(res, "Revisi tidak ditemukan", 404); return null; }
+  return r;
+};
+
+/** Isi satu modul revisi untuk reviewer: teks langsung, berkas (PDF/video) lewat tautan singkat. */
+export const revisionModule = async (req: any, res: any) => {
+  try {
+    const r = await loadRevision(req, res);
+    if (!r) return;
+    const m = revisionSpecs(r.modules)[Number(req.params.index)];
+    if (!m) return errorResponse(res, "Modul tidak ditemukan", 404);
+    if (m.type === "TEXT") return successResponse(res, { type: m.type, text: m.textContent ?? "" });
+    if (!m.contentKey || !m.contentMime) return errorResponse(res, "Modul ini belum memiliki berkas.", 404);
+    successResponse(res, { type: m.type, url: `/api/courses/revisions/${r.id}/modules/${Number(req.params.index)}/file` });
+  } catch (error) {
+    errorResponse(res, "Gagal membuka modul revisi", 500, error);
+  }
+};
+
+export const revisionModuleFile = async (req: any, res: any) => {
+  try {
+    const r = await loadRevision(req, res);
+    if (!r) return;
+    const m = revisionSpecs(r.modules)[Number(req.params.index)];
+    if (!m?.contentKey || !m.contentMime) return errorResponse(res, "Berkas tidak ditemukan", 404);
+    const access = await privateAccess(m.contentKey, m.contentMime);
+    if (access.type === "redirect") return res.redirect(302, access.url);
+    res.setHeader("Content-Type", m.contentMime);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", "inline");
+    res.sendFile(access.path, (err: any) => { if (err && !res.headersSent) errorResponse(res, "Berkas tidak tersedia", 404); });
+  } catch (error) {
+    errorResponse(res, "Gagal membuka berkas revisi", 500, error);
+  }
+};
+
+/**
+ * Setujui revisi: isi kursus yang sama diganti (modul diperbarui di tempat, progres peserta tetap), edisi naik, NTK tetap.
+ * Pembeli lama otomatis mendapat edisi baru. Ditolak: edisi lama tetap tayang, Creator memperbaiki lalu mengirim ulang.
+ */
+export const decideRevision = async (req: any, res: any) => {
+  try {
+    const decision = req.body?.decision;
+    if (decision !== "APPROVE" && decision !== "REJECT") return errorResponse(res, "Keputusan tidak valid", 400);
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+    if (decision === "REJECT" && note.length < 10) return errorResponse(res, "Catatan penolakan wajib diisi, minimal 10 karakter.", 400);
+    const r0 = await loadRevision(req, res);
+    if (!r0) return;
+    const approve = decision === "APPROVE";
+
+    const result = await db.transaction(async (tx) => {
+      const [r] = await tx.select().from(courseRevisions).where(eq(courseRevisions.id, r0.id)).for("update").limit(1);
+      if (!r || r.status !== "PENDING_REVIEW") return { code: 409 as const, message: "Revisi ini tidak sedang menunggu review." };
+      const [c] = await tx.select().from(courses).where(eq(courses.id, r.courseId)).for("update").limit(1);
+      if (!c) return { code: 404 as const, message: "Kursus tidak ditemukan" };
+      const now = new Date();
+      const specs = revisionSpecs(r.modules);
+      let dropKeys: string[] = [];
+      if (approve) {
+        dropKeys = await syncModules(tx, c.id, specs, now);
+        await replaceQuestions(tx, c.id, revisionQuestions(r.questions));
+        await tx.update(courses).set({ title: r.title, description: r.description, examEnabled: r.examEnabled, edition: r.edition, sessions: specs.length, updatedAt: now }).where(eq(courses.id, c.id));
+        if (r.projectId) await tx.update(studioProjects).set({ editionOpen: false, edition: r.edition }).where(eq(studioProjects.id, r.projectId));
+      } else {
+        dropKeys = specsKeys(specs);
+      }
+      await tx.update(courseRevisions).set({ status: approve ? "APPROVED" : "REJECTED", reviewedBy: req.user.id, reviewedAt: now, reviewNote: note || null }).where(eq(courseRevisions.id, r.id));
+      const label = editionLabel(r.edition);
+      await notifyUser(tx, r.userId, approve ? `${label} terbit` : `${label} ditolak`, approve
+        ? `"${r.title}" ${label} kini tayang di etalase dengan NTK yang sama${c.ntk ? ` (${c.ntk})` : ""}. Pembeli lama otomatis mendapat edisi ini. Di Content Studio, biarkan proyek aktif atau arsipkan.${note ? ` Catatan: ${note}` : ""}`
+        : `"${r.title}" ${label} ditolak; ${editionLabel(c.edition)} tetap tayang. Catatan: ${note}. Perbaiki di Content Studio lalu kirim ulang.`, "BELAJAR");
+      if (approve) {
+        const buyers = await tx.select({ userId: enrollments.userId }).from(enrollments).where(eq(enrollments.courseId, c.id));
+        for (const b of buyers) if (b.userId !== r.userId) await notifyUser(tx, b.userId, `${label} tersedia`, `"${r.title}" diperbarui ke ${label}. Buka Kursus Saya untuk membaca edisi terbaru.`, "BELAJAR");
+      }
+      return { code: 200 as const, dropKeys, projectId: r.projectId, courseId: c.id, coverAssetId: r.coverAssetId };
+    });
+    if (result.code !== 200) return errorResponse(res, result.message, result.code);
+    for (const k of result.dropKeys) await deletePrivate(k);
+    if (approve && result.projectId && result.coverAssetId) await setCourseCover(result.projectId, result.courseId, result.coverAssetId);
+    console.info(`[kursus] revisi ${decision} id=${r0.id} oleh=${req.user.id}`);
+    successResponse(res, null, approve ? "Edisi baru diterbitkan" : "Revisi ditolak");
+  } catch (error) {
+    errorResponse(res, "Gagal memproses review revisi", 500, error);
+  }
+};
 
 // ---------------------------------------------------------------------------- Tanya AI
 
@@ -802,6 +1011,7 @@ export const restoreSnapshot = async (req: any, res: any) => {
     const p = await loadProject(req, res);
     if (!p) return;
     if (!isUuid(req.params.sid)) return errorResponse(res, "Versi tidak ditemukan.", 404);
+    if (!(await requireEditable(res, p))) return;
     const [v] = await db.select().from(studioSnapshots).where(and(eq(studioSnapshots.id, req.params.sid), eq(studioSnapshots.projectId, p.id))).limit(1);
     if (!v) return errorResponse(res, "Versi tidak ditemukan.", 404);
     const data = dataOf(p.kind, v.data);
@@ -821,6 +1031,7 @@ export const tidyItem = async (req: any, res: any) => {
     const p = await loadProject(req, res);
     if (!p) return;
     if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    if (!(await requireEditable(res, p))) return;
     const kind = p.kind as StudioKind;
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().replace(/\s+/g, " ").slice(0, 150) : p.title;
     const data = dataOf(kind, req.body?.data ?? p.data);

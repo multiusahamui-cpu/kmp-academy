@@ -142,6 +142,8 @@ export const courses = academySchema.table("courses", {
   unpublishedBy: uuid("unpublished_by").references(() => users.id, { onDelete: "set null" }),
   // Nomor Terbitan KMP (katalog internal, bukan ISBN), diberikan saat E-Book/Kursus Mandiri pertama kali disetujui.
   ntk: varchar("ntk", { length: 24 }).unique(),
+  // Edisi isi kursus. Edisi baru dari Content Studio menggantikan isi kursus yang sama (NTK tetap) setelah revisinya disetujui.
+  edition: integer("edition").default(1).notNull(),
   /**
    * Poin reward yang ditetapkan Creator (persen dari uang yang dibayar pembeli, Rp1.000 = 1 poin). Bisa diubah kapan saja,
    * juga sesudah terbit ("sale"); berlaku untuk pembelian berikutnya. Escrow NODE POOL = persentase yang sama.
@@ -511,6 +513,10 @@ export const studioProjects = academySchema.table("studio_projects", {
   courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
   sentAt: timestamp("sent_at"),
   pdfBytes: integer("pdf_bytes"),
+  // Siklus edisi: setelah terbit, proyek terkunci sampai Creator membuka edisi berikutnya (editionOpen) atau mengarsipkannya.
+  edition: integer("edition").default(1).notNull(),
+  editionOpen: boolean("edition_open").default(false).notNull(),
+  archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [
@@ -578,6 +584,36 @@ export const studioSnapshots = academySchema.table("studio_snapshots", {
   data: jsonb("data").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("studio_snapshots_project_idx").on(t.projectId, t.createdAt)]);
+
+/**
+ * Revisi edisi kursus yang sudah terbit, dikirim dari Content Studio. Isi kursus yang tayang tidak berubah sampai reviewer
+ * menyetujui revisi ini; saat disetujui modul dan soal diganti di kursus yang sama (NTK sama, edisi naik). Berkas modul
+ * sudah disalin ke penyimpanan kursus saat dikirim; ditolak/dibatalkan = berkasnya dihapus.
+ */
+export const courseRevisions = academySchema.table("course_revisions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }).notNull(),
+  projectId: uuid("project_id").references(() => studioProjects.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  edition: integer("edition").notNull(),
+  title: varchar("title", { length: 150 }).notNull(),
+  description: text("description"),
+  modules: jsonb("modules").notNull(),
+  questions: jsonb("questions").notNull(),
+  examEnabled: boolean("exam_enabled").default(false).notNull(),
+  coverAssetId: uuid("cover_asset_id"),
+  pdfBytes: integer("pdf_bytes"),
+  status: varchar("status", { length: 16 }).default("PENDING_REVIEW").notNull(), // PENDING_REVIEW | APPROVED | REJECTED
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNote: text("review_note"),
+}, (t) => [
+  index("course_revisions_course_idx").on(t.courseId, t.submittedAt),
+  index("course_revisions_status_idx").on(t.status, t.submittedAt),
+  uniqueIndex("course_revisions_one_pending").on(t.courseId).where(sql`${t.status} = 'PENDING_REVIEW'`),
+  check("course_revisions_status_ck", sql`${t.status} in ('PENDING_REVIEW', 'APPROVED', 'REJECTED')`),
+]);
 
 /** Antrean klip video fal (selesai 1–5 menit). Diselesaikan saat Creator memeriksa status atau oleh job berkala. */
 export const studioMediaJobs = academySchema.table("studio_media_jobs", {
