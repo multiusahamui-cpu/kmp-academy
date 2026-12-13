@@ -15,6 +15,13 @@ const ACCENT = "#0f5132";
 
 /** Huruf standar PDF hanya memuat WinAnsi; karakter lain diganti agar tidak rusak. */
 const WIN_ANSI_EXTRA = new Set([0x2013, 0x2014, 0x2018, 0x2019, 0x201a, 0x201c, 0x201d, 0x201e, 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x20ac, 0x2122]);
+
+/** Ukuran gambar yang diperkecil (tidak diperbesar) agar muat di kotak maxW × maxH dengan rasio tetap. */
+export const fitImage = (w: number, h: number, maxW: number, maxH: number): { w: number; h: number } => {
+  if (!(w > 0 && h > 0)) throw new Error("ukuran gambar tidak valid");
+  const k = Math.min(1, maxW / w, maxH / h);
+  return { w: w * k, h: h * k };
+};
 export const pdfSafe = (s: string): string =>
   Array.from(s, (ch) => {
     const c = ch.codePointAt(0) ?? 63;
@@ -217,12 +224,22 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
         const img = input.images.get(b.id);
         if (!img) return;
         counters.fig += 1;
-        const maxH = 80 * MM;
-        ensure(maxH + 30);
+        // Ukuran gambar setelah diperkecil agar muat; pdfkit tidak menggeser posisi tulis bila x,y diberikan,
+        // jadi tinggi gambar dihitung sendiri lalu doc.y digeser ke bawah gambar.
+        let size: { w: number; h: number };
+        // openImage ada di pdfkit tetapi belum ada di definisi tipenya.
+        const pdf = doc as unknown as { openImage(b: Buffer): { width: number; height: number }; image(src: unknown, x: number, y: number, o: object): void };
+        let opened: { width: number; height: number };
         try {
-          doc.image(img.buffer, doc.page.margins.left, doc.y, { fit: [width(), maxH], align: "center" });
+          opened = pdf.openImage(img.buffer);
+          size = fitImage(opened.width, opened.height, width(), 80 * MM);
         } catch { return; }
-        doc.y += 4;
+        ensure(size.h + 30);
+        doc.moveDown(0.3);
+        const top = doc.y;
+        pdf.image(opened, doc.page.margins.left + (width() - size.w) / 2, top, { width: size.w, height: size.h });
+        doc.x = doc.page.margins.left;
+        doc.y = top + size.h + 5;
         const cap = `Gambar ${chapterNo ? `${chapterNo}.` : ""}${counters.fig} ${b.caption || img.caption || ""}`.trim();
         doc.font(SANS).fontSize(9).text(pdfSafe(cap), doc.page.margins.left, doc.y, { width: width(), align: "center" });
         doc.moveDown(0.8);
