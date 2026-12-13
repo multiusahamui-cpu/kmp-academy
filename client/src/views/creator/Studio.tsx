@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
+  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
@@ -8,6 +8,7 @@ import StudioAsk from '../../components/StudioAsk';
 import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
 import { revealField, waitFor } from '../../services/reveal-field';
+import { StudioImageSlot } from '../../components/StudioImageSlot';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
 import { apiMessage } from '../../services/payments';
@@ -525,6 +526,16 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       setP({ ...p, assets: res.data.data.assets, usage: res.data.data.usage });
     } catch (err) { toast.error(apiMessage(err, t('studio.uploadFail'))); } finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
   };
+  /** Unggah dari kotak sampul: gambar baru langsung masuk galeri dan dikembalikan id-nya untuk dipilih. */
+  const uploadForSlot = async (f: File): Promise<string | null> => {
+    try {
+      const r = await studioApi.upload(p.id, f, '');
+      const res = await studioApi.get(id);
+      setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
+      toast.success(t('studio.uploaded'));
+      return (r.data.data as { id: string }).id;
+    } catch (err) { toast.error(apiMessage(err, t('studio.uploadFail'))); return null; }
+  };
   const reloadAssets = async () => {
     const res = await studioApi.get(id);
     setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
@@ -574,6 +585,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       // Lepas sampul atau video sesi yang memakai berkas yang dihapus.
       const patch: Partial<EbookData> & Partial<MandiriData> = {};
       if (data.coverAssetId === assetId) patch.coverAssetId = '';
+      if (isEbook && eb.backCoverAssetId === assetId) patch.backCoverAssetId = '';
       if (!isEbook && md.sessions.some((x) => x.videoAssetId === assetId)) patch.sessions = md.sessions.map((x) => (x.videoAssetId === assetId ? { ...x, videoAssetId: '' } : x));
       if (Object.keys(patch).length) await commit(patch);
     } catch (err) { toast.error(apiMessage(err, t('studio.deleteFail'))); }
@@ -633,7 +645,6 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const mediaOff = !!mediaBusy || !canWrite || locked;
   const cur = Math.min(idx, Math.max(0, list.length - 1));
 
-  const cover = data.coverAssetId ? images.find((a) => a.id === data.coverAssetId) : undefined;
   const tidyOff = tidyBusy >= 0 || !!tidyAll || !p.usage.aiReady || !canWrite || locked;
   const tidyBtn = (i: number) => {
     const n = tidyNeed(i);
@@ -757,17 +768,9 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'front' && isEbook && (
         <div className={`${card} grid gap-4`}>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
-            {cover ? <img src={assetUrl(cover.id)} alt={cover.caption ?? ''} className="h-28 w-20 rounded bg-gray-50 object-cover" /> : <div className="flex h-28 w-20 items-center justify-center rounded bg-gray-100 text-[10px] text-gray-400 dark:bg-slate-800">{t('studio.coverNone')}</div>}
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="font-semibold dark:text-white">{t('studio.cover')}</div>
-              <p className="text-xs text-gray-500">{isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className={btnGhost} onClick={() => setTab('images')}><Star size={14} /> {cover ? t('studio.coverChange') : t('studio.coverPick')}</button>
-                {cover && <button type="button" className={`${btn} text-red-600`} disabled={!canWrite || locked} onClick={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))}>{t('studio.coverRemove')}</button>}
-              </div>
-            </div>
-          </div>
+          <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
+            selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
           <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field spot="audience" title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
@@ -785,17 +788,9 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'front' && !isEbook && (
         <div className={`${card} grid gap-4`}>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
-            {cover ? <img src={assetUrl(cover.id)} alt={cover.caption ?? ''} className="h-28 w-20 rounded bg-gray-50 object-cover" /> : <div className="flex h-28 w-20 items-center justify-center rounded bg-gray-100 text-[10px] text-gray-400 dark:bg-slate-800">{t('studio.coverNone')}</div>}
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="font-semibold dark:text-white">{t('studio.cover')}</div>
-              <p className="text-xs text-gray-500">{isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className={btnGhost} onClick={() => setTab('images')}><Star size={14} /> {cover ? t('studio.coverChange') : t('studio.coverPick')}</button>
-                {cover && <button type="button" className={`${btn} text-red-600`} disabled={!canWrite || locked} onClick={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))}>{t('studio.coverRemove')}</button>}
-              </div>
-            </div>
-          </div>
+          <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
+            selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
           <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <Field spot="description" title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -920,6 +915,9 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             </div>
           </div>
           <Field spot="aboutAuthor" title={t('studio.aboutAuthor')}><AuthorField value={eb.aboutAuthor} onChange={(v) => update({ aboutAuthor: v })} disabled={!canWrite || locked} /></Field>
+          <StudioImageSlot title={t('studio.backCover')} hint={t('studio.backCoverHint')} images={images}
+            selectedId={eb.backCoverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ backCoverAssetId: id }, t('studio.backCoverSet'))} onClear={() => commit({ backCoverAssetId: '' }, t('studio.backCoverRemoved'))} />
         </div>
       )}
 
@@ -947,7 +945,56 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t('studio.upload')}
               </button>
             </div>
-            <p className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</p>
+            <p className="text-xs text-gray-500">{t('studio.uploadAutoShrink')}</p>
+          </div>
+
+          <div className={card}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold dark:text-white"><Images size={16} className="text-digitalcoop-600" /> {t('studio.galleryTitle', { n: images.length + videos.length })}</div>
+              <span className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</span>
+            </div>
+            {images.length + videos.length === 0 && <p className="text-sm text-gray-500">{t('studio.galleryEmpty')}</p>}
+            {(images.length > 0 || videos.length > 0) && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {images.map((a) => {
+                  const code = imageCodeOf(a.id, a.caption);
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
+                      <div className="mt-1 flex gap-1">
+                        <button type="button" disabled={!canWrite || locked}
+                          className={`flex-1 rounded border px-2 py-1 text-[11px] ${data.coverAssetId === a.id ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-gray-300 dark:border-slate-700'}`}
+                          onClick={() => (data.coverAssetId === a.id ? undefined : commit({ coverAssetId: a.id }, t('studio.coverSet')))}>
+                          <Star size={11} className="mr-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
+                        </button>
+                        {isEbook && (
+                          <button type="button" disabled={!canWrite || locked}
+                            className={`flex-1 rounded border px-2 py-1 text-[11px] ${eb.backCoverAssetId === a.id ? 'border-sky-400 bg-sky-50 font-semibold text-sky-800' : 'border-gray-300 dark:border-slate-700'}`}
+                            onClick={() => (eb.backCoverAssetId === a.id ? undefined : commit({ backCoverAssetId: a.id }, t('studio.backCoverSet')))}>
+                            {eb.backCoverAssetId === a.id ? t('studio.backCoverIs') : t('studio.backCoverMake')}
+                          </button>
+                        )}
+                        <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" title={t('studio.copyCode')} onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
+                        <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {videos.map((a) => {
+                  const used = md.sessions?.findIndex((x) => x.videoAssetId === a.id) ?? -1;
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <video src={assetUrl(a.id)} controls preload="metadata" className="h-32 w-full rounded bg-black" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{a.source === 'UPLOAD' ? t('studio.srcUpload') : t('studio.aiVideo')} · {mb(a.bytes)} MB{used >= 0 && ` · Sesi ${used + 1}`}</div>
+                      <div className="mt-1 flex justify-end"><button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button></div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -1046,42 +1093,6 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             </div>
           )}
 
-          {(images.length > 0 || videos.length > 0) && (
-            <div className={card}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {images.map((a) => {
-                  const code = imageCodeOf(a.id, a.caption);
-                  return (
-                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
-                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
-                      <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
-                      <div className="mt-1 flex gap-1">
-                        <button type="button" disabled={!canWrite || locked}
-                          className={`flex-1 rounded border px-2 py-1 text-[11px] ${data.coverAssetId === a.id ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-gray-300 dark:border-slate-700'}`}
-                          onClick={() => (data.coverAssetId === a.id ? undefined : commit({ coverAssetId: a.id }, t('studio.coverSet')))}>
-                          <Star size={11} className="mr-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
-                        </button>
-                        <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" title={t('studio.copyCode')} onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
-                        <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {videos.map((a) => {
-                  const used = md.sessions?.findIndex((x) => x.videoAssetId === a.id) ?? -1;
-                  return (
-                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                      <video src={assetUrl(a.id)} controls preload="metadata" className="h-32 w-full rounded bg-black" />
-                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
-                      <div className="text-[11px] text-gray-500">{a.source === 'UPLOAD' ? t('studio.srcUpload') : t('studio.aiVideo')} · {mb(a.bytes)} MB{used >= 0 && ` · Sesi ${used + 1}`}</div>
-                      <div className="mt-1 flex justify-end"><button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button></div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

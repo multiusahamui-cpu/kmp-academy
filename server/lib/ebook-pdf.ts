@@ -268,14 +268,11 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       listRender(list, ordered);
     };
 
-    // ---- 1. Sampul (tanpa nomor): gambar sampul pilihan Creator memenuhi halaman; bila tidak ada, sampul bawaan.
-    newPage();
-    const coverImg = d.coverAssetId ? input.images.get(d.coverAssetId) : undefined;
-    let coverDrawn = false;
-    if (coverImg) {
+    /** Gambar memenuhi satu halaman penuh (dipotong rata tengah bila rasionya beda). false = tidak terbaca. */
+    const fullPageImage = (buf: Buffer): boolean => {
       try {
         const pdf = doc as unknown as { openImage(b: Buffer): { width: number; height: number }; image(src: unknown, x: number, y: number, o: object): void };
-        const img = pdf.openImage(coverImg.buffer);
+        const img = pdf.openImage(buf);
         const W = doc.page.width;
         const H = doc.page.height;
         const scale = Math.max(W / img.width, H / img.height);
@@ -283,9 +280,14 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
         doc.rect(0, 0, W, H).clip();
         pdf.image(img, (W - img.width * scale) / 2, (H - img.height * scale) / 2, { width: img.width * scale, height: img.height * scale });
         doc.restore();
-        coverDrawn = true;
-      } catch { /* gambar tidak terbaca: pakai sampul bawaan */ }
-    }
+        return true;
+      } catch { return false; }
+    };
+
+    // ---- 1. Sampul (tanpa nomor): gambar sampul pilihan Creator memenuhi halaman; bila tidak ada, sampul bawaan.
+    newPage();
+    const coverImg = d.coverAssetId ? input.images.get(d.coverAssetId) : undefined;
+    const coverDrawn = coverImg ? fullPageImage(coverImg.buffer) : false;
     if (!coverDrawn) {
     doc.rect(0, 0, doc.page.width, doc.page.height).fill(ACCENT).fillColor("white");
     doc.font(SANS).fontSize(10).text("KMP ACADEMY", PAGE.margins.left, 40 * MM, { width: width(), characterSpacing: 2 });
@@ -404,10 +406,19 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     });
     newPage(); sectionTitle("Tentang Penulis", "Tentang Penulis"); paragraphs(d.aboutAuthor);
 
+    // ---- Sampul belakang (tanpa nomor halaman): gambar pilihan Creator memenuhi halaman terakhir.
+    const backImg = d.backCoverAssetId ? input.images.get(d.backCoverAssetId) : undefined;
+    let backPage = -1;
+    if (backImg) {
+      newPage();
+      backPage = doc.bufferedPageRange().start + doc.bufferedPageRange().count - 1;
+      if (!fullPageImage(backImg.buffer)) backPage = -1;
+    }
+
     // ---- nomor halaman & header
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i++) {
-      if (i < frontStart) continue;
+      if (i < frontStart || i === backPage) continue;
       doc.switchToPage(i);
       const bottom = doc.page.margins.bottom;
       doc.page.margins.bottom = 0;

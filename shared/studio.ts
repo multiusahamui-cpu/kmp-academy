@@ -46,6 +46,8 @@ export interface EbookData {
   aboutAuthor: string;
   /** Gambar sampul (aset Studio): halaman pertama PDF dan gambar di etalase. "" = sampul bawaan. */
   coverAssetId: string;
+  /** Sampul belakang (aset Studio), mis. berisi Tentang Penulis: halaman penuh terakhir PDF. "" = tidak ada. */
+  backCoverAssetId: string;
 }
 
 export interface MandiriSession {
@@ -77,7 +79,7 @@ export interface MandiriData {
 
 export const emptyEbook = (): EbookData => ({
   subtitle: "", audience: "", level: "DASAR", edition: "Edisi 1", preface: "", introduction: "",
-  chapters: [emptyChapter()], closing: "", references: [], glossary: [], appendices: [], aboutAuthor: "", coverAssetId: "",
+  chapters: [emptyChapter()], closing: "", references: [], glossary: [], appendices: [], aboutAuthor: "", coverAssetId: "", backCoverAssetId: "",
 });
 export const emptyChapter = (): EbookChapter => ({ title: "", objectives: [], intro: "", content: "", example: "", caution: "", summary: [], exercises: [] });
 export const emptyMandiri = (): MandiriData => ({
@@ -147,6 +149,7 @@ export const normEbook = (v: any): EbookData => ({
   appendices: (Array.isArray(v?.appendices) ? v.appendices : []).slice(0, 26).map((a: any) => ({ title: str(a?.title, 150), content: str(a?.content, 30000) })),
   aboutAuthor: str(v?.aboutAuthor, 3000),
   coverAssetId: assetId(v?.coverAssetId),
+  backCoverAssetId: assetId(v?.backCoverAssetId),
 });
 
 export const normMandiri = (v: any): MandiriData => ({
