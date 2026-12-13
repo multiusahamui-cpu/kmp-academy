@@ -4,17 +4,21 @@ import crypto from "node:crypto";
 import multer from "multer";
 import { and, asc, count, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseExamQuestions, courseModules, courses, studioAiUsage, studioAssets, studioProjects, users } from "../schema/schema";
+import { courseExamQuestions, courseModules, courses, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
 import { deletePrivate, privateAccess, putPrivate, readPrivate } from "../lib/storage";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
-import { AI_TASKS, aiConfigured, callAi, normQuestions, type AiTask } from "../lib/studio-ai";
+import { AI_TASKS, AiError, aiConfigured, callAi, modelFor, normQuestions, type AiTask } from "../lib/studio-ai";
+import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
+import {
+  FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
+} from "../lib/studio-media";
 import { detectImageType } from "@shared/profile";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, checkEbook, checkMandiri, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp,
+  STUDIO_KINDS, blocking, checkEbook, checkMandiri, courseImgKeys, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -36,8 +40,10 @@ const requireLapak = async (res: any, userId: string): Promise<boolean> => {
   return false;
 };
 
+/** Kuota MB Lapak: gambar dan PDF. Klip video (video/*) tidak dihitung; dibatasi detik per bulan. */
 const usedBytes = async (userId: string): Promise<number> => {
-  const [a] = await db.select({ n: sql<number>`coalesce(sum(${studioAssets.bytes}), 0)::bigint` }).from(studioAssets).where(eq(studioAssets.userId, userId));
+  const [a] = await db.select({ n: sql<number>`coalesce(sum(${studioAssets.bytes}), 0)::bigint` }).from(studioAssets)
+    .where(and(eq(studioAssets.userId, userId), sql`${studioAssets.mime} not like 'video/%'`));
   const [p] = await db.select({ n: sql<number>`coalesce(sum(${studioProjects.pdfBytes}), 0)::bigint` }).from(studioProjects).where(eq(studioProjects.userId, userId));
   return Number(a?.n ?? 0) + Number(p?.n ?? 0);
 };
@@ -48,15 +54,45 @@ const wibMonthStart = (now = new Date()): Date => {
   return new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), 1) - 7 * 3600_000);
 };
 
-const aiUsedThisMonth = async (userId: string): Promise<number> => {
-  const [r] = await db.select({ n: count() }).from(studioAiUsage)
-    .where(and(eq(studioAiUsage.userId, userId), eq(studioAiUsage.ok, true), gte(studioAiUsage.createdAt, wibMonthStart())));
-  return Number(r?.n ?? 0);
+/** Pemakaian AI bulan ini (WIB): biaya teks+gambar dalam rupiah (termasuk percobaan gagal yang sudah ditagih) dan detik video. */
+const aiThisMonth = async (userId: string): Promise<{ spentRp: number; videoSeconds: number; requests: number }> => {
+  const [r] = await db.select({
+    spent: sql<number>`coalesce(sum(case when ${studioAiUsage.task} <> 'VIDEO' then ${studioAiUsage.costRp} else 0 end), 0)::int`,
+    video: sql<number>`coalesce(sum(case when ${studioAiUsage.task} = 'VIDEO' and ${studioAiUsage.ok} then ${studioAiUsage.units} else 0 end), 0)::int`,
+    requests: sql<number>`count(*) filter (where ${studioAiUsage.ok})::int`,
+  }).from(studioAiUsage).where(and(eq(studioAiUsage.userId, userId), gte(studioAiUsage.createdAt, wibMonthStart())));
+  // Video yang masih di antrean sudah memesan detiknya.
+  const [q] = await db.select({ n: sql<number>`coalesce(sum(${studioMediaJobs.seconds}), 0)::int` }).from(studioMediaJobs)
+    .where(and(eq(studioMediaJobs.userId, userId), eq(studioMediaJobs.status, "PENDING")));
+  return { spentRp: Number(r?.spent ?? 0), videoSeconds: Number(r?.video ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0) };
+};
+
+const aiPrices = async () => {
+  const [budgetRp, videoQuota, rate, imageMilli, videoMilli] = await Promise.all([
+    getConfigInt("studio_ai_budget_rp"), getConfigInt("studio_video_seconds_per_month"), getConfigInt("studio_usd_idr_rate"),
+    getConfigInt("studio_fal_image_milli_usd"), getConfigInt("studio_fal_video_milli_usd_per_second"),
+  ]);
+  return { budgetRp, videoQuota, rate, imageRp: milliUsdToRp(imageMilli, 1, rate), videoRpPerSecond: milliUsdToRp(videoMilli, 1, rate), imageMilli, videoMilli };
 };
 
 const usage = async (userId: string) => {
-  const [cfg, st, bytes, aiUsed, aiQuota] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), aiUsedThisMonth(userId), getConfigInt("studio_ai_quota_per_month")]);
-  return { lapak: st, quotaBytes: cfg.quotaMb * 1024 * 1024, usedBytes: bytes, aiUsed, aiQuota, aiReady: aiConfigured() && aiQuota > 0 };
+  const [cfg, st, bytes, ai, pr] = await Promise.all([lapakConfig(), lapakStatus(db, userId), usedBytes(userId), aiThisMonth(userId), aiPrices()]);
+  return {
+    lapak: st, quotaBytes: cfg.quotaMb * 1024 * 1024, usedBytes: bytes,
+    aiBudgetRp: pr.budgetRp, aiSpentRp: ai.spentRp, aiRequests: ai.requests,
+    aiReady: aiConfigured() && pr.budgetRp > 0,
+    imageReady: falConfigured() && pr.budgetRp > 0, imagePriceRp: pr.imageRp,
+    videoReady: falConfigured() && pr.videoQuota > 0, videoSecondsUsed: ai.videoSeconds, videoSecondsQuota: pr.videoQuota, videoRpPerSecond: pr.videoRpPerSecond,
+  };
+};
+
+/** Simpan berkas hasil AI sebagai aset Studio. */
+const saveAsset = async (u: { id: string }, projectId: string, buf: Buffer, mime: string, ext: string, caption: string | null, source: string) => {
+  const key = `studio/${u.id}/${projectId}/${crypto.randomBytes(8).toString("hex")}.${ext}`;
+  await putPrivate(key, buf, mime);
+  const [row] = await db.insert(studioAssets).values({ projectId, userId: u.id, storageKey: key, mime, bytes: buf.length, caption: caption?.slice(0, 200) || null, source })
+    .returning({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt });
+  return row;
 };
 
 const loadProject = async (req: any, res: any) => {
@@ -110,7 +146,7 @@ export const getProject = async (req: any, res: any) => {
     const p = await loadProject(req, res);
     if (!p) return;
     const [assets, course, use] = await Promise.all([
-      db.select({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, createdAt: studioAssets.createdAt })
+      db.select({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt })
         .from(studioAssets).where(eq(studioAssets.projectId, p.id)).orderBy(asc(studioAssets.createdAt)),
       p.courseId ? db.select({ id: courses.id, status: courses.status, ntk: courses.ntk, reviewNote: courses.reviewNote }).from(courses).where(eq(courses.id, p.courseId)).limit(1) : Promise.resolve([]),
       usage(u.id),
@@ -185,7 +221,7 @@ export const uploadAsset = async (req: any, res: any) => {
     const key = `studio/${u.id}/${p.id}/${crypto.randomBytes(8).toString("hex")}.${type.ext}`;
     await putPrivate(key, file.buffer, type.mime);
     const [row] = await db.insert(studioAssets).values({ projectId: p.id, userId: u.id, storageKey: key, mime: type.mime, bytes: file.size, caption: caption || null })
-      .returning({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, createdAt: studioAssets.createdAt });
+      .returning({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt });
     successResponse(res, row, "Gambar diunggah", 201);
   } catch (error) {
     errorResponse(res, "Gagal mengunggah gambar", 500, error);
@@ -229,7 +265,7 @@ export const deleteAsset = async (req: any, res: any) => {
 
 const renderPdf = async (p: typeof studioProjects.$inferSelect, author: string, ntk: string | null): Promise<Buffer> => {
   const data = normEbook(p.data);
-  const assets = await db.select().from(studioAssets).where(eq(studioAssets.projectId, p.id));
+  const assets = await db.select().from(studioAssets).where(and(eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'image/%'`));
   const images = new Map<string, { buffer: Buffer; caption: string | null }>();
   for (const a of assets) {
     const buf = await readPrivate(a.storageKey);
@@ -260,6 +296,16 @@ export const previewPdf = async (req: any, res: any) => {
 
 // ---------------------------------------------------------------------------- AI
 
+const budgetLeft = async (res: any, userId: string, extraRp = 0): Promise<boolean> => {
+  const use = await usage(userId);
+  if (use.aiBudgetRp <= 0) { errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503); return false; }
+  if (use.aiSpentRp + extraRp > use.aiBudgetRp) {
+    errorResponse(res, `Anggaran AI bulan ini habis (Rp${use.aiSpentRp.toLocaleString("id-ID")} dari Rp${use.aiBudgetRp.toLocaleString("id-ID")}). Terisi lagi awal bulan depan.`, 429);
+    return false;
+  }
+  return true;
+};
+
 export const runAi = async (req: any, res: any) => {
   try {
     const u = await loadCreator(req, res);
@@ -268,37 +314,181 @@ export const runAi = async (req: any, res: any) => {
     if (!p) return;
     const task = req.body?.task as AiTask;
     if (!(AI_TASKS as readonly string[]).includes(task)) return errorResponse(res, "Permintaan AI tidak dikenal.", 400);
-    if (p.kind === "EBOOK" && !["OUTLINE", "CHAPTER"].includes(task)) return errorResponse(res, "Permintaan ini untuk Kursus Mandiri.", 400);
+    if (p.kind === "EBOOK" && !["OUTLINE", "CHAPTER", "INFOGRAPHIC"].includes(task)) return errorResponse(res, "Permintaan ini untuk Kursus Mandiri.", 400);
     if (p.kind === "MANDIRI" && task === "CHAPTER") return errorResponse(res, "Permintaan ini untuk E-Book.", 400);
-    const quota = await getConfigInt("studio_ai_quota_per_month");
-    if (!aiConfigured() || quota <= 0) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
-    const used = await aiUsedThisMonth(u.id);
-    if (used >= quota) return errorResponse(res, `Kuota AI bulan ini habis (${used}/${quota}). Kuota terisi lagi awal bulan depan.`, 429);
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    if (!(await budgetLeft(res, u.id))) return;
     const data = dataOf(p.kind, req.body?.data ?? p.data);
     const index = Number.isInteger(req.body?.index) ? Number(req.body.index) : 0;
     const list = p.kind === "EBOOK" ? (data as EbookData).chapters : (data as MandiriData).sessions;
     if (["CHAPTER", "SESSION", "QUIZ"].includes(task) && (index < 0 || index >= list.length)) return errorResponse(res, "Bab/sesi tidak ditemukan.", 400);
+    const brief = typeof req.body?.brief === "string" ? req.body.brief.trim().slice(0, 2000) : "";
+    if (task === "INFOGRAPHIC" && brief.length < 10) return errorResponse(res, "Jelaskan isi infografis paling sedikit 10 karakter.", 400);
+    if (task === "INFOGRAPHIC") {
+      const use = await usage(u.id);
+      if (use.usedBytes + 600_000 > use.quotaBytes) return errorResponse(res, "Kuota Lapak hampir penuh. Hapus gambar yang tidak dipakai dulu.", 413);
+    }
     const topic = typeof req.body?.topic === "string" ? req.body.topic.slice(0, 3000) : "";
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const log = (ok: boolean, model: string, usageT?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) =>
+      db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task, ok, model,
+        promptTokens: usageT ? usageT.input_tokens + usageT.cache_read_input_tokens + usageT.cache_creation_input_tokens : null,
+        completionTokens: usageT?.output_tokens ?? null,
+        costRp: usageT ? usdToRp(claudeCostUsd(model, usageT), rate) : 0,
+      });
     try {
-      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, count: Number(req.body?.count) || undefined, data });
-      await db.insert(studioAiUsage).values({ userId: u.id, projectId: p.id, task, ok: true, promptTokens: r.promptTokens, completionTokens: r.completionTokens });
+      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, brief, count: Number(req.body?.count) || undefined, data });
       let result: unknown = r.json;
-      if (task === "OUTLINE") result = p.kind === "EBOOK" ? normEbook({ ...emptyEbook(), ...r.json }) : normMandiri({ ...emptyMandiri(), ...r.json });
+      if (task === "INFOGRAPHIC") {
+        let png: Buffer;
+        try { png = svgToPng(sanitizeSvg(r.json?.svg)); } catch (e: any) { await log(false, r.model, r.usage); return errorResponse(res, e?.message ?? "Infografis gagal digambar. Coba lagi.", 502); }
+        const caption = typeof r.json?.caption === "string" ? r.json.caption.trim() : brief.slice(0, 120);
+        result = { asset: await saveAsset(u, p.id, png, "image/png", "png", caption, "INFOGRAPHIC"), caption };
+      } else if (task === "OUTLINE") result = p.kind === "EBOOK" ? normEbook({ ...emptyEbook(), ...r.json }) : normMandiri({ ...emptyMandiri(), ...r.json });
       else if (task === "QUIZ" || task === "EXAM") result = { questions: normQuestions(r.json) };
       else if (task === "SESSION") result = { ...normMandiri({ sessions: [r.json] }).sessions[0], quiz: (Array.isArray(r.json?.quiz) ? r.json.quiz : []).map(normQuestion) };
       else if (task === "CHAPTER") {
         const ch = normEbook({ chapters: [r.json] }).chapters[0];
         result = { ...ch, references: Array.isArray(r.json?.references) ? r.json.references.filter((x: unknown) => typeof x === "string").slice(0, 30) : [] };
       }
-      successResponse(res, { task, index, result, aiUsed: used + 1, aiQuota: quota }, "Draf dari AI siap. Periksa dan sunting sebelum disimpan.");
+      await log(true, r.model, r.usage);
+      successResponse(res, { task, index, result, usage: await usage(u.id) }, task === "INFOGRAPHIC" ? "Infografis dibuat. Sisipkan ke naskah lalu periksa isinya." : "Draf dari AI siap. Periksa dan sunting sebelum disimpan.");
     } catch (e: any) {
-      await db.insert(studioAiUsage).values({ userId: u.id, projectId: p.id, task, ok: false });
+      // Percobaan gagal yang sudah memakai token tetap dicatat biayanya.
+      await log(false, e?.model ?? modelFor(task), e?.usage);
       console.warn(`[studio-ai] gagal task=${task} user=${u.id}: ${e?.message}`);
-      errorResponse(res, e?.message?.startsWith("AI-Aggregator") || e?.message?.startsWith("Balasan AI") ? e.message : "AI gagal membuat draf. Coba lagi.", 502);
+      errorResponse(res, e instanceof AiError ? e.message : "AI gagal membuat draf. Coba lagi.", 502);
     }
   } catch (error) {
     errorResponse(res, "Gagal menjalankan AI", 500, error);
+  }
+};
+
+// ---------------------------------------------------------------------------- ilustrasi & video (fal)
+
+const SHAPES: ImageShape[] = ["LANDSCAPE", "PORTRAIT", "SQUARE"];
+const STYLE = "Ilustrasi edukatif bersih untuk materi belajar koperasi dan UMKM Indonesia, gaya flat modern, warna hijau dan oranye lembut, tanpa teks atau tulisan di dalam gambar, tanpa logo merek.";
+
+export const generateIllustration = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!falConfigured()) return errorResponse(res, "Layanan ilustrasi belum diaktifkan oleh Lembaga.", 503);
+    const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 1500) : "";
+    if (prompt.length < 10) return errorResponse(res, "Jelaskan gambar yang diinginkan paling sedikit 10 karakter.", 400);
+    const shape: ImageShape = SHAPES.includes(req.body?.shape) ? req.body.shape : "LANDSCAPE";
+    const pr = await aiPrices();
+    if (!(await budgetLeft(res, u.id, pr.imageRp))) return;
+    const use = await usage(u.id);
+    if (use.usedBytes + 500_000 > use.quotaBytes) return errorResponse(res, "Kuota Lapak hampir penuh. Hapus gambar yang tidak dipakai dulu.", 413);
+    const caption = typeof req.body?.caption === "string" ? req.body.caption.trim().slice(0, 200) : "";
+    let jpg: Buffer;
+    try {
+      jpg = await generateImage(`${prompt}\n\n${STYLE}`, shape);
+    } catch (e: any) {
+      await db.insert(studioAiUsage).values({ userId: u.id, projectId: p.id, task: "IMAGE", ok: false, model: FAL_IMAGE_MODEL(), costRp: 0, units: 1 });
+      console.warn(`[studio-fal] gambar gagal user=${u.id}: ${e?.message}`);
+      return errorResponse(res, e instanceof MediaError ? e.message : "Ilustrasi gagal dibuat. Coba lagi.", 502);
+    }
+    const asset = await saveAsset(u, p.id, jpg, "image/jpeg", "jpg", caption || prompt.slice(0, 120), "AI_IMAGE");
+    await db.insert(studioAiUsage).values({ userId: u.id, projectId: p.id, task: "IMAGE", ok: true, model: FAL_IMAGE_MODEL(), costRp: pr.imageRp, units: 1 });
+    successResponse(res, { asset, usage: await usage(u.id) }, "Ilustrasi dibuat. Sisipkan ke naskah.", 201);
+  } catch (error) {
+    errorResponse(res, "Gagal membuat ilustrasi", 500, error);
+  }
+};
+
+export const requestVideo = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (p.kind !== "MANDIRI") return errorResponse(res, "Klip video hanya untuk Kursus Mandiri.", 400);
+    if (!falConfigured()) return errorResponse(res, "Layanan video belum diaktifkan oleh Lembaga.", 503);
+    const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 1500) : "";
+    if (prompt.length < 10) return errorResponse(res, "Jelaskan adegan video paling sedikit 10 karakter.", 400);
+    const seconds = Number(req.body?.seconds);
+    if (!(VIDEO_DURATIONS as readonly number[]).includes(seconds)) return errorResponse(res, "Durasi klip 4–12 detik.", 400);
+    const aspect = ["16:9", "9:16", "1:1"].includes(req.body?.aspect) ? req.body.aspect : "16:9";
+    const sessions = normMandiri(p.data).sessions;
+    const sessionIndex = Number.isInteger(req.body?.sessionIndex) && req.body.sessionIndex >= 0 && req.body.sessionIndex < sessions.length ? Number(req.body.sessionIndex) : null;
+    const use = await usage(u.id);
+    if (use.videoSecondsQuota <= 0) return errorResponse(res, "Klip video AI belum diaktifkan oleh Lembaga.", 503);
+    if (use.videoSecondsUsed + seconds > use.videoSecondsQuota) {
+      return errorResponse(res, `Kuota video bulan ini tidak cukup (${use.videoSecondsUsed} dari ${use.videoSecondsQuota} detik terpakai).`, 429);
+    }
+    let q: Awaited<ReturnType<typeof submitVideo>>;
+    try {
+      q = await submitVideo(`${prompt}\n\nGaya: video edukatif realistis dan bersih, tanpa teks di layar, tanpa logo merek.`, seconds, aspect);
+    } catch (e: any) {
+      console.warn(`[studio-fal] video gagal dikirim user=${u.id}: ${e?.message}`);
+      return errorResponse(res, e instanceof MediaError ? e.message : "Permintaan video gagal. Coba lagi.", 502);
+    }
+    const [job] = await db.insert(studioMediaJobs).values({
+      userId: u.id, projectId: p.id, sessionIndex, prompt, seconds, model: FAL_VIDEO_MODEL(),
+      falRequestId: q.requestId, statusUrl: q.statusUrl, responseUrl: q.responseUrl, costRp: seconds * use.videoRpPerSecond,
+    }).returning();
+    successResponse(res, { job: publicJob(job), usage: await usage(u.id) }, "Video sedang dibuat (1–5 menit). Halaman akan memperbarui statusnya.", 202);
+  } catch (error) {
+    errorResponse(res, "Gagal meminta video", 500, error);
+  }
+};
+
+const publicJob = (j: typeof studioMediaJobs.$inferSelect) => ({
+  id: j.id, sessionIndex: j.sessionIndex, prompt: j.prompt, seconds: j.seconds, status: j.status, assetId: j.assetId, error: j.error, createdAt: j.createdAt,
+});
+
+/** Selesaikan satu antrean video: periksa fal, simpan MP4 sebagai aset, catat biaya. Aman dipanggil berulang. */
+export const settleVideoJob = async (jobId: string): Promise<void> => {
+  const [j] = await db.select().from(studioMediaJobs).where(eq(studioMediaJobs.id, jobId)).limit(1);
+  if (!j || j.status !== "PENDING") return;
+  const tooOld = Date.now() - j.createdAt.getTime() > 60 * 60_000;
+  let r: Awaited<ReturnType<typeof pollVideo>>;
+  try { r = await pollVideo(j.statusUrl, j.responseUrl); } catch { r = { state: "PENDING" }; }
+  if (r.state === "PENDING" && !tooOld) return;
+  if (r.state !== "DONE") {
+    const message = r.state === "FAILED" ? r.message : "Video tidak selesai dalam 1 jam.";
+    await db.update(studioMediaJobs).set({ status: "FAILED", error: message.slice(0, 300), updatedAt: new Date() }).where(and(eq(studioMediaJobs.id, j.id), eq(studioMediaJobs.status, "PENDING")));
+    return;
+  }
+  const key = `studio/${j.userId}/${j.projectId}/${crypto.randomBytes(8).toString("hex")}.mp4`;
+  await putPrivate(key, r.video, "video/mp4");
+  const settled = await db.transaction(async (tx) => {
+    const [l] = await tx.select().from(studioMediaJobs).where(eq(studioMediaJobs.id, j.id)).for("update").limit(1);
+    if (!l || l.status !== "PENDING") return false;
+    const [a] = await tx.insert(studioAssets).values({ projectId: j.projectId, userId: j.userId, storageKey: key, mime: "video/mp4", bytes: r.video.length, caption: j.prompt.slice(0, 200), source: "AI_VIDEO" }).returning({ id: studioAssets.id });
+    await tx.update(studioMediaJobs).set({ status: "DONE", assetId: a.id, updatedAt: new Date() }).where(eq(studioMediaJobs.id, j.id));
+    await tx.insert(studioAiUsage).values({ userId: j.userId, projectId: j.projectId, task: "VIDEO", ok: true, model: j.model, costRp: j.costRp, units: j.seconds });
+    return true;
+  });
+  if (!settled) await deletePrivate(key);
+};
+
+/** Job berkala: selesaikan antrean video yang ditinggal Creator. */
+export const settlePendingVideoJobs = async (): Promise<number> => {
+  const rows = await db.select({ id: studioMediaJobs.id }).from(studioMediaJobs).where(eq(studioMediaJobs.status, "PENDING")).orderBy(asc(studioMediaJobs.createdAt)).limit(20);
+  for (const r of rows) await settleVideoJob(r.id);
+  return rows.length;
+};
+
+export const listMediaJobs = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const pending = await db.select({ id: studioMediaJobs.id }).from(studioMediaJobs)
+      .where(and(eq(studioMediaJobs.projectId, p.id), eq(studioMediaJobs.status, "PENDING")));
+    for (const r of pending) await settleVideoJob(r.id);
+    const rows = await db.select().from(studioMediaJobs).where(eq(studioMediaJobs.projectId, p.id)).orderBy(desc(studioMediaJobs.createdAt)).limit(30);
+    successResponse(res, { jobs: rows.map(publicJob), usage: await usage(u.id) }, "Antrean video");
+  } catch (error) {
+    errorResponse(res, "Gagal memuat antrean video", 500, error);
   }
 };
 
@@ -310,12 +500,12 @@ const ebookDescription = (d: EbookData, title: string): string => {
   return text.slice(0, DESC_MAX);
 };
 
-const sessionText = (s: MandiriData["sessions"][number]): string => {
+const sessionText = (s: MandiriData["sessions"][number], images: Map<string, string>): string => {
   const parts: string[] = [];
   if (s.objectives.length) parts.push(`Tujuan sesi:\n${s.objectives.map((o) => `- ${o}`).join("\n")}`);
-  parts.push(plainText(s.content));
+  parts.push(plainText(withCourseImages(s.content, images)).replace(/\n{3,}/g, "\n\n"));
   if (s.videoUrl.trim()) parts.push(`Video sesi: ${s.videoUrl.trim()}`);
-  if (s.example.trim()) parts.push(`Contoh / studi kasus:\n${plainText(s.example)}`);
+  if (s.example.trim()) parts.push(`Contoh / studi kasus:\n${plainText(withCourseImages(s.example, images)).replace(/\n{3,}/g, "\n\n")}`);
   if (s.summary.length) parts.push(`Rangkuman:\n${s.summary.map((o) => `- ${o}`).join("\n")}`);
   if (s.quiz.length) {
     const letters = ["A", "B", "C", "D"];
@@ -353,6 +543,33 @@ export const sendToAcademy = async (req: any, res: any) => {
     const pdfModuleId = crypto.randomUUID();
     const pdfKey = pdf ? `courses/${courseId}/${pdfModuleId}-${crypto.randomBytes(8).toString("hex")}.pdf` : null;
     if (pdf && pdfKey) await putPrivate(pdfKey, pdf, "application/pdf");
+    // Klip video AI yang ditempel ke sesi disalin ke penyimpanan kursus (aset Studio boleh dihapus kemudian).
+    const videoCopies = new Map<string, { key: string; bytes: number; caption: string | null }>();
+    if (mandiri) {
+      const ids = [...new Set(mandiri.sessions.map((x) => x.videoAssetId).filter(Boolean))];
+      for (const id of ids) {
+        const [a] = await db.select().from(studioAssets).where(and(eq(studioAssets.id, id), eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'video/%'`)).limit(1);
+        const buf = a ? await readPrivate(a.storageKey) : null;
+        if (!a || !buf) continue;
+        const key = `courses/${courseId}/${crypto.randomUUID()}-${crypto.randomBytes(4).toString("hex")}.mp4`;
+        await putPrivate(key, buf, "video/mp4");
+        videoCopies.set(id, { key, bytes: buf.length, caption: a.caption });
+      }
+    }
+    // Gambar (unggahan, infografis, ilustrasi) yang disisipkan ke isi sesi ikut disalin ke penyimpanan kursus.
+    const imageCopies = new Map<string, string>();
+    if (mandiri) {
+      const ids = new Set<string>();
+      for (const x of mandiri.sessions) for (const m of `${x.content}\n${x.example}`.matchAll(/\(asset:([0-9a-f-]{36})\)/gi)) ids.add(m[1].toLowerCase());
+      for (const id of ids) {
+        const [a] = await db.select().from(studioAssets).where(and(eq(studioAssets.id, id), eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'image/%'`)).limit(1);
+        const buf = a ? await readPrivate(a.storageKey) : null;
+        if (!a || !buf) continue;
+        const key = `courses/${courseId}/img-${crypto.randomBytes(8).toString("hex")}.${a.mime === "image/png" ? "png" : "jpg"}`;
+        await putPrivate(key, buf, a.mime);
+        imageCopies.set(id, key);
+      }
+    }
 
     const result = await db.transaction(async (tx) => {
       const now = new Date();
@@ -360,8 +577,8 @@ export const sendToAcademy = async (req: any, res: any) => {
         const [c] = await tx.select().from(courses).where(eq(courses.id, course.id)).for("update").limit(1);
         if (!c || !isEditableStatus(c.status)) return { code: 409 as const };
         await tx.update(courses).set({ title: p.title, description, updatedAt: now, ...(mandiri ? { examEnabled: true } : { examEnabled: false }) }).where(eq(courses.id, c.id));
-        const mods = await tx.select({ key: courseModules.contentKey }).from(courseModules).where(eq(courseModules.courseId, c.id));
-        for (const m of mods) if (m.key) oldKeys.push(m.key);
+        const mods = await tx.select({ key: courseModules.contentKey, text: courseModules.textContent }).from(courseModules).where(eq(courseModules.courseId, c.id));
+        for (const m of mods) { if (m.key) oldKeys.push(m.key); oldKeys.push(...courseImgKeys(m.text)); }
         await tx.delete(courseModules).where(eq(courseModules.courseId, c.id));
         await tx.delete(courseExamQuestions).where(eq(courseExamQuestions.courseId, c.id));
       } else {
@@ -377,9 +594,16 @@ export const sendToAcademy = async (req: any, res: any) => {
       }
       if (mandiri) {
         let pos = 1;
+        let n = 1;
         for (const s of mandiri.sessions) {
-          await tx.insert(courseModules).values({ courseId: cid, position: pos, title: `Sesi ${pos}: ${s.title}`.slice(0, 150), description: s.objectives.join("; ").slice(0, 1000), type: "TEXT", textContent: sessionText(s), isFreePreview: pos === 1 });
+          await tx.insert(courseModules).values({ courseId: cid, position: pos, title: `Sesi ${n}: ${s.title}`.slice(0, 150), description: s.objectives.join("; ").slice(0, 1000), type: "TEXT", textContent: sessionText(s, imageCopies), isFreePreview: n === 1 });
           pos++;
+          const v = s.videoAssetId ? videoCopies.get(s.videoAssetId) : undefined;
+          if (v) {
+            await tx.insert(courseModules).values({ courseId: cid, position: pos, title: `Sesi ${n}: Video`.slice(0, 150), description: v.caption, type: "VIDEO", contentKey: v.key, contentMime: "video/mp4", contentSize: v.bytes, isFreePreview: n === 1 });
+            pos++;
+          }
+          n++;
         }
         let qpos = 1;
         for (const q of mandiri.exam) await tx.insert(courseExamQuestions).values({ courseId: cid, position: qpos++, question: q.question, options: q.options, correctIndex: q.correctIndex });
@@ -389,6 +613,8 @@ export const sendToAcademy = async (req: any, res: any) => {
     });
     if (result.code !== 200) {
       if (pdfKey) await deletePrivate(pdfKey);
+      for (const v of videoCopies.values()) await deletePrivate(v.key);
+      for (const k of imageCopies.values()) await deletePrivate(k);
       return errorResponse(res, "Kursus di Academy sedang direview atau sudah terbit.", 409);
     }
     for (const k of oldKeys) await deletePrivate(k);

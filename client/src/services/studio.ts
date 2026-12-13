@@ -6,10 +6,31 @@ export interface StudioUsage {
   lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number };
   quotaBytes: number;
   usedBytes: number;
-  aiUsed: number;
-  aiQuota: number;
+  /** Anggaran AI teks & gambar per bulan (rupiah) dan yang sudah terpakai. */
+  aiBudgetRp: number;
+  aiSpentRp: number;
+  aiRequests: number;
   aiReady: boolean;
+  imageReady: boolean;
+  imagePriceRp: number;
+  videoReady: boolean;
+  videoSecondsUsed: number;
+  videoSecondsQuota: number;
+  videoRpPerSecond: number;
 }
+
+export interface StudioMediaJob {
+  id: string;
+  sessionIndex: number | null;
+  prompt: string;
+  seconds: number;
+  status: 'PENDING' | 'DONE' | 'FAILED';
+  assetId: string | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export type ImageShape = 'LANDSCAPE' | 'PORTRAIT' | 'SQUARE';
 
 export interface StudioProjectRow {
   id: string;
@@ -21,7 +42,7 @@ export interface StudioProjectRow {
   courseStatus: string | null;
 }
 
-export interface StudioAsset { id: string; mime: string; bytes: number; caption: string | null; createdAt: string }
+export interface StudioAsset { id: string; mime: string; bytes: number; caption: string | null; source?: 'UPLOAD' | 'INFOGRAPHIC' | 'AI_IMAGE' | 'AI_VIDEO'; createdAt: string }
 
 export interface StudioProject {
   id: string;
@@ -38,7 +59,7 @@ export interface StudioProject {
   jp: number | null;
 }
 
-export type AiTask = "OUTLINE" | "CHAPTER" | "SESSION" | "QUIZ" | "EXAM";
+export type AiTask = "OUTLINE" | "CHAPTER" | "SESSION" | "QUIZ" | "EXAM" | "INFOGRAPHIC";
 
 export const studioApi = {
   list: () => api.get("/studio/projects"),
@@ -53,8 +74,11 @@ export const studioApi = {
     return api.post(`/studio/projects/${id}/assets`, fd);
   },
   removeAsset: (assetId: string) => api.delete(`/studio/assets/${assetId}`),
-  ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; data: EbookData | MandiriData }) =>
-    api.post(`/studio/projects/${id}/ai`, body, { timeout: 200_000 }),
+  ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; data: EbookData | MandiriData }) =>
+    api.post(`/studio/projects/${id}/ai`, body, { timeout: 330_000 }),
+  image: (id: string, body: { prompt: string; shape: ImageShape; caption?: string }) => api.post(`/studio/projects/${id}/image`, body, { timeout: 200_000 }),
+  video: (id: string, body: { prompt: string; seconds: number; aspect: '16:9' | '9:16' | '1:1'; sessionIndex?: number }) => api.post(`/studio/projects/${id}/video`, body, { timeout: 70_000 }),
+  mediaJobs: (id: string) => api.get(`/studio/projects/${id}/media-jobs`, { timeout: 120_000 }),
   send: (id: string) => api.post(`/studio/projects/${id}/send`),
 };
 

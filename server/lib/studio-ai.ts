@@ -1,12 +1,17 @@
-// AI-Aggregator untuk Content Studio. Memakai API "chat completions" yang kompatibel OpenAI (OpenRouter, LiteLLM, dll.).
-// Konfigurasi lewat env: STUDIO_AI_BASE_URL (mis. https://openrouter.ai/api/v1), STUDIO_AI_API_KEY, STUDIO_AI_MODEL.
+// AI teks untuk Content Studio: Claude lewat API Anthropic langsung.
+// Sonnet 5.5 menulis isi (kerangka, bab, sesi, infografis SVG); Haiku 5.5 untuk pekerjaan ringan (soal kuis dan bank ujian).
+// Konfigurasi lewat env: ANTHROPIC_API_KEY (wajib), STUDIO_AI_MODEL_WRITER / STUDIO_AI_MODEL_HELPER (opsional).
 // Template E-Book dan Kursus Mandiri berbeda; keduanya membawa ringkasan Standar Penulisan KMP Academy.
+import Anthropic from "@anthropic-ai/sdk";
 import type { EbookData, MandiriData, StudioQuestion } from "@shared/studio";
 import { NEED_SOURCE, normQuestion } from "@shared/studio";
 
-export const aiConfigured = (): boolean => !!(process.env.STUDIO_AI_BASE_URL && process.env.STUDIO_AI_API_KEY && process.env.STUDIO_AI_MODEL);
+export const aiConfigured = (): boolean => !!process.env.ANTHROPIC_API_KEY;
 
-export const AI_TASKS = ["OUTLINE", "CHAPTER", "SESSION", "QUIZ", "EXAM"] as const;
+export const WRITER_MODEL = (): string => process.env.STUDIO_AI_MODEL_WRITER || "claude-sonnet-5-5";
+export const HELPER_MODEL = (): string => process.env.STUDIO_AI_MODEL_HELPER || "claude-haiku-5-5";
+
+export const AI_TASKS = ["OUTLINE", "CHAPTER", "SESSION", "QUIZ", "EXAM", "INFOGRAPHIC"] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
 const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koperasi dan UMKM Indonesia).
@@ -25,7 +30,7 @@ Setiap bab: tujuan bab (2–5 butir), pengantar singkat, isi dengan 2 atau lebih
 Kutipan di teks ditulis (Penulis, Tahun) atau (Penulis, Tahun, hlm. x), dan setiap kutipan wajib ada di daftar pustaka.`;
 
 const STANDARD_MANDIRI = `Jenis: KURSUS MANDIRI (dipelajari per sesi; boleh ada video yang direkam Creator).
-Struktur: deskripsi (150–500 kata), sasaran peserta, 3–8 capaian pembelajaran (kata kerja terukur: menjelaskan, menghitung, menyusun, menerapkan), 4–16 sesi masing-masing 30–60 menit.
+Struktur: deskripsi (150–500 kata), sasaran peserta, 3–8 capaian pembelajaran (kata kerja terukur: menjelaskan, menghitung, menyusun, menerapkan), 4–60 sesi masing-masing 30–60 menit; jumlah sesi mengikuti beban belajar (mis. kursus 40 jam ≈ 40–48 sesi).
 Setiap sesi: 1–3 tujuan sesi, materi teks 600–1.500 kata, contoh/studi kasus, rangkuman 3–5 butir, kuis 5–10 soal.
 Aturan soal: tepat 4 opsi, tepat 1 kunci, pengecoh masuk akal, panjang opsi setara, tanpa opsi "semua benar/salah", tanpa kalimat negatif ganda, setiap soal punya pembahasan singkat, tingkat MUDAH/SEDANG/SULIT (komposisi 30/50/20).`;
 
@@ -38,6 +43,8 @@ export interface AiRequest {
   topic: string;
   index?: number;
   count?: number;
+  /** INFOGRAPHIC: apa yang digambarkan (diisi Creator). */
+  brief?: string;
   data: EbookData | MandiriData;
 }
 
@@ -67,7 +74,7 @@ const outlineMandiri = (r: AiRequest) => `Buat rancangan Kursus Mandiri.
 Judul: ${r.title}
 Topik dan catatan dari Creator: ${r.topic}
 Skema JSON: {"subtitle": string, "description": string, "audience": string, "level": "DASAR"|"MENENGAH"|"LANJUT", "outcomes": [string], "prerequisites": string, "sessions": [{"title": string, "objectives": [string], "content": string}]}
-Untuk setiap sesi, "content" cukup berisi rencana materi berupa butir "- ". Jumlah sesi 4–10.`;
+Untuk setiap sesi, "content" cukup berisi rencana materi berupa butir "- " (3–6 butir). Jumlah sesi mengikuti beban belajar yang disebut Creator (1 sesi ≈ 45–60 menit, paling banyak 60 sesi); bila tidak disebut, 6–10 sesi.`;
 
 const sessionMandiri = (r: AiRequest) => {
   const d = r.data as MandiriData;
@@ -102,10 +109,22 @@ Materi sesi: ${(s?.content ?? "").slice(0, 8000)}
 Skema JSON: {"questions": [${QUESTION_SCHEMA}]}`;
 };
 
+const infographicPrompt = (r: AiRequest) => `Buat satu infografis/diagram untuk ${r.kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"} "${r.title}" dalam bentuk SVG.
+Yang digambarkan: ${(r.brief ?? "").slice(0, 2000)}
+Aturan SVG:
+- Satu elemen <svg> dengan xmlns="http://www.w3.org/2000/svg", viewBox="0 0 1600 1000" (mendatar) atau "0 0 1080 1350" (tegak) sesuai isi, tanpa width/height tetap.
+- Hanya bentuk dasar: rect, circle, ellipse, line, polyline, polygon, path, text, tspan, g, defs, linearGradient, marker. Tanpa <image>, <script>, <foreignObject>, tautan, atau sumber luar.
+- Huruf: font-family="DejaVu Sans, Arial, sans-serif". Ukuran teks minimal 22. Bahasa Indonesia baku; setiap teks muat di dalam kotaknya (pecah baris dengan <tspan>).
+- Warna identitas KMP Academy: hijau tua #14532d, hijau #16a34a, oranye #f97316, abu #334155 di latar putih. Kontras cukup untuk dicetak.
+- Jangan mengarang angka statistik; bila perlu angka contoh, tandai "(contoh)".
+Skema JSON: {"svg": string, "caption": string}
+"caption" adalah keterangan gambar 5–15 kata.`;
+
 export const buildPrompt = (r: AiRequest): { system: string; user: string } => {
   const system = `${STANDARD_COMMON}\n\n${r.kind === "EBOOK" ? STANDARD_EBOOK : STANDARD_MANDIRI}`;
   let user: string;
-  if (r.task === "OUTLINE") user = r.kind === "EBOOK" ? outlineEbook(r) : outlineMandiri(r);
+  if (r.task === "INFOGRAPHIC") user = infographicPrompt(r);
+  else if (r.task === "OUTLINE") user = r.kind === "EBOOK" ? outlineEbook(r) : outlineMandiri(r);
   else if (r.task === "CHAPTER") user = chapterEbook(r);
   else if (r.task === "SESSION") user = sessionMandiri(r);
   else user = quizPrompt(r);
@@ -125,36 +144,55 @@ export const extractJson = (text: string): any => {
 export const normQuestions = (v: any): StudioQuestion[] =>
   (Array.isArray(v?.questions) ? v.questions : Array.isArray(v?.quiz) ? v.quiz : []).slice(0, 60).map(normQuestion);
 
-export interface AiResult { json: any; promptTokens: number | null; completionTokens: number | null }
+export interface AiResult { json: any; model: string; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number } }
+
+/** Model per tugas: soal kuis/ujian cukup Haiku; isi naskah dan infografis memakai Sonnet. */
+export const modelFor = (task: AiTask): string => (task === "QUIZ" || task === "EXAM" ? HELPER_MODEL() : WRITER_MODEL());
+
+/** Kesalahan AI yang pesannya aman ditampilkan ke Creator. */
+export class AiError extends Error {}
+
+let client: Anthropic | null = null;
+const anthropic = (): Anthropic => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 300_000, maxRetries: 2 }));
 
 export const callAi = async (r: AiRequest): Promise<AiResult> => {
-  if (!aiConfigured()) throw new Error("AI-Aggregator belum dikonfigurasi di server.");
+  if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
   const { system, user } = buildPrompt(r);
-  const base = process.env.STUDIO_AI_BASE_URL!.replace(/\/+$/, "");
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 180_000);
+  const model = modelFor(r.task);
+  const writes = r.task === "CHAPTER" || r.task === "SESSION";
+  let msg: Anthropic.Beta.BetaMessage;
   try {
-    const res = await fetch(`${base}/chat/completions`, {
-      method: "POST",
-      signal: ctl.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.STUDIO_AI_API_KEY}`, "X-Title": "KMP Academy Content Studio" },
-      body: JSON.stringify({
-        model: process.env.STUDIO_AI_MODEL,
-        messages: [{ role: "system", content: system }, { role: "user", content: user }],
-        temperature: 0.4,
-        max_tokens: Number(process.env.STUDIO_AI_MAX_TOKENS || 8000),
-        response_format: { type: "json_object" },
-      }),
+    // Streaming agar keluaran panjang (bab 3.500 kata) tidak terkena batas waktu HTTP.
+    // Standar Penulisan di system prompt di-cache; fallback server-side hanya untuk Sonnet (Haiku tidak mendukungnya).
+    const stream = anthropic().beta.messages.stream({
+      model,
+      max_tokens: 32000,
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: user }],
+      output_config: { effort: writes ? "medium" : "low" },
+      ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     });
-    const body: any = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`AI-Aggregator menolak permintaan (HTTP ${res.status}). ${String(body?.error?.message ?? "").slice(0, 200)}`);
-    const content = body?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) throw new Error("AI-Aggregator tidak mengembalikan isi.");
-    return { json: extractJson(content), promptTokens: body?.usage?.prompt_tokens ?? null, completionTokens: body?.usage?.completion_tokens ?? null };
+    msg = await stream.finalMessage();
   } catch (e: any) {
-    if (e?.name === "AbortError") throw new Error("AI-Aggregator terlalu lama menjawab. Coba lagi.");
+    if (e instanceof Anthropic.RateLimitError) throw new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
+    if (e instanceof Anthropic.AuthenticationError) throw new AiError("Kunci API AI di server tidak valid. Hubungi Admin.");
+    if (e instanceof Anthropic.APIError) throw new AiError(`Layanan AI menolak permintaan (HTTP ${e.status ?? "-"}).`);
     throw e;
-  } finally {
-    clearTimeout(timer);
+  }
+  const usage = {
+    input_tokens: msg.usage?.input_tokens ?? 0,
+    output_tokens: msg.usage?.output_tokens ?? 0,
+    cache_read_input_tokens: msg.usage?.cache_read_input_tokens ?? 0,
+    cache_creation_input_tokens: msg.usage?.cache_creation_input_tokens ?? 0,
+  };
+  const done = { model: msg.model || model, usage };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak permintaan ini. Ubah topik atau catatan lalu coba lagi."), done);
+  if (msg.stop_reason === "max_tokens") throw Object.assign(new AiError("Balasan AI terpotong karena terlalu panjang. Persempit permintaan lalu coba lagi."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  if (!text) throw Object.assign(new AiError("AI tidak mengembalikan isi."), done);
+  try {
+    return { json: extractJson(text), ...done };
+  } catch {
+    throw Object.assign(new AiError("Balasan AI bukan JSON yang sah. Coba lagi."), done);
   }
 };

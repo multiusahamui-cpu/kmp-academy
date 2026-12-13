@@ -49,6 +49,7 @@ router.post("/:id/modules/:mid/upload", ...creator, uploadLimiter, authoring.mod
 // Isi modul: pemilik, admin, peserta terdaftar, atau pratinjau gratis (diperiksa di controller)
 router.get("/:id/modules/:mid/content", authenticateToken, authoring.getModuleContent);
 router.get("/:id/modules/:mid/file", authenticateToken, authoring.streamModuleFile);
+router.get("/:id/modules/:mid/image", authenticateToken, authoring.streamModuleImage);
 
 // Diskon dan kode promo: pemilik kursus, Admin, atau Direktur (dicek lagi di controller)
 router.get("/:id/discounts", ...discountManager, pricing.listDiscounts);

@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, FileText, GraduationCap, HardDrive, ImagePlus, Loader2, Plus, Save, Send, Sparkles, Trash2, XCircle,
+  AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, FileText, Film, GraduationCap, HardDrive, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Trash2, Wand2, XCircle,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
-import { assetUrl, pdfUrl, studioApi, type AiTask, type StudioProject, type StudioProjectRow, type StudioUsage } from '../../services/studio';
+import {
+  assetUrl, pdfUrl, studioApi, type AiTask, type ImageShape, type StudioMediaJob, type StudioProject, type StudioProjectRow, type StudioUsage,
+} from '../../services/studio';
 import {
   checkEbook, checkMandiri, emptyChapter, emptyQuestion, emptySession, totalJp,
   type EbookData, type MandiriData, type StudioKind, type StudioQuestion,
@@ -21,6 +23,7 @@ const label = 'mb-1 block text-xs font-semibold text-gray-600 dark:text-slate-30
 const lines = (v: string[]) => v.join('\n');
 const toLines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const mb = (b: number) => (b / 1048576).toFixed(1);
+const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
 
 // ---------------------------------------------------------------------------------- bagian kecil
 
@@ -87,17 +90,27 @@ const QuestionList: React.FC<{ items: StudioQuestion[]; onChange: (v: StudioQues
 const UsageBar: React.FC<{ usage: StudioUsage }> = ({ usage }) => {
   const t = useT();
   const pct = Math.min(100, Math.round((usage.usedBytes / Math.max(1, usage.quotaBytes)) * 100));
+  const aiPct = Math.min(100, Math.round((usage.aiSpentRp / Math.max(1, usage.aiBudgetRp)) * 100));
+  const vPct = Math.min(100, Math.round((usage.videoSecondsUsed / Math.max(1, usage.videoSecondsQuota)) * 100));
+  const bar = (v: number) => <div className="mt-2 h-2 rounded bg-gray-100 dark:bg-slate-800"><div className={`h-2 rounded ${v > 90 ? 'bg-red-500' : 'bg-digitalcoop-600'}`} style={{ width: `${v}%` }} /></div>;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-3">
       <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><HardDrive size={14} /> {t('studio.storage')}</div>
         <div className="mt-1 text-lg font-bold dark:text-white">{mb(usage.usedBytes)} / {mb(usage.quotaBytes)} MB</div>
-        <div className="mt-2 h-2 rounded bg-gray-100 dark:bg-slate-800"><div className={`h-2 rounded ${pct > 90 ? 'bg-red-500' : 'bg-digitalcoop-600'}`} style={{ width: `${pct}%` }} /></div>
+        {bar(pct)}
       </div>
       <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Sparkles size={14} /> {t('studio.aiQuota')}</div>
-        <div className="mt-1 text-lg font-bold dark:text-white">{usage.aiReady ? `${usage.aiUsed} / ${usage.aiQuota}` : t('studio.aiOff')}</div>
-        <p className="mt-1 text-[11px] text-gray-500">{usage.aiReady ? t('studio.aiQuotaHint') : t('studio.aiOffHint')}</p>
+        <div className="mt-1 text-lg font-bold dark:text-white">{usage.aiReady || usage.imageReady ? `${rp(usage.aiSpentRp)} / ${rp(usage.aiBudgetRp)}` : t('studio.aiOff')}</div>
+        {(usage.aiReady || usage.imageReady) && bar(aiPct)}
+        <p className="mt-1 text-[11px] text-gray-500">{usage.aiReady || usage.imageReady ? t('studio.aiQuotaHint') : t('studio.aiOffHint')}</p>
+      </div>
+      <div className={card}>
+        <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Film size={14} /> {t('studio.videoQuota')}</div>
+        <div className="mt-1 text-lg font-bold dark:text-white">{usage.videoReady ? `${usage.videoSecondsUsed} / ${usage.videoSecondsQuota} ${t('studio.seconds')}` : t('studio.aiOff')}</div>
+        {usage.videoReady && bar(vPct)}
+        <p className="mt-1 text-[11px] text-gray-500">{t('studio.videoQuotaHint')}</p>
       </div>
     </div>
   );
@@ -229,6 +242,15 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const [upCaption, setUpCaption] = useState('');
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [infoBrief, setInfoBrief] = useState('');
+  const [illusPrompt, setIllusPrompt] = useState('');
+  const [illusShape, setIllusShape] = useState<ImageShape>('LANDSCAPE');
+  const [mediaBusy, setMediaBusy] = useState('');
+  const [videoPrompt, setVideoPrompt] = useState('');
+  const [videoSeconds, setVideoSeconds] = useState(6);
+  const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16' | '1:1'>('16:9');
+  const [videoSession, setVideoSession] = useState(-1);
+  const [jobs, setJobs] = useState<StudioMediaJob[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -238,6 +260,49 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     } catch (err) { setError(apiMessage(err, t('studio.loadFail'))); }
   }, [id, t]);
   useEffect(() => { void load(); }, [load]);
+
+  // Antrean klip video: dimuat saat proyek dibuka, lalu diperiksa tiap 20 detik selama masih ada yang dibuat.
+  const refreshJobs = useCallback(async (announce = false) => {
+    try {
+      const res = await studioApi.mediaJobs(id);
+      const next = res.data.data.jobs as StudioMediaJob[];
+      setJobs((prev) => {
+        if (announce || prev.some((j) => j.status === 'PENDING' && next.find((n) => n.id === j.id)?.status === 'DONE')) {
+          void studioApi.get(id).then((r) => setP((cur) => (cur ? { ...cur, assets: r.data.data.assets, usage: r.data.data.usage } : cur)));
+        }
+        return next;
+      });
+    } catch { /* diam: dicoba lagi pada putaran berikut */ }
+  }, [id]);
+  useEffect(() => { void refreshJobs(); }, [refreshJobs]);
+  const pendingJobs = jobs.some((j) => j.status === 'PENDING');
+  // Klip yang baru selesai ditempel otomatis ke sesi yang dipilih saat memintanya (bila sesi itu belum punya klip).
+  const seenDone = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!jobs.length && seenDone.current === null) return;
+    if (seenDone.current === null) { seenDone.current = new Set(jobs.filter((j) => j.status !== 'PENDING').map((j) => j.id)); return; }
+    const fresh = jobs.filter((j) => j.status === 'DONE' && j.assetId && !seenDone.current!.has(j.id));
+    if (!fresh.length) return;
+    for (const j of fresh) seenDone.current.add(j.id);
+    setData((cur) => {
+      if (!cur || !('sessions' in cur)) return cur;
+      let changed = false;
+      const sessions = cur.sessions.map((x, i) => {
+        const j = fresh.find((f) => f.sessionIndex === i);
+        if (!j || x.videoAssetId) return x;
+        changed = true;
+        return { ...x, videoAssetId: j.assetId! };
+      });
+      if (changed) setDirty(true);
+      return changed ? { ...cur, sessions } : cur;
+    });
+    toast.success(t('studio.videoReady'));
+  }, [jobs, t]);
+  useEffect(() => {
+    if (!pendingJobs) return;
+    const h = window.setInterval(() => { void refreshJobs(); }, 20_000);
+    return () => window.clearInterval(h);
+  }, [pendingJobs, refreshJobs]);
 
   // Peringatan bila meninggalkan halaman dengan perubahan belum tersimpan.
   useEffect(() => {
@@ -290,7 +355,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
         setData({ ...md, sessions: md.sessions.map((s, j) => (j === i ? { ...s, quiz: r.result.questions } : s)) });
       } else if (task === 'EXAM') setData({ ...md, exam: [...md.exam, ...r.result.questions] });
       setDirty(true);
-      setP({ ...p, usage: { ...p.usage, aiUsed: r.aiUsed } });
+      setP({ ...p, usage: r.usage });
       toast.success(res.data.message);
     } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setAiBusy(''); }
   };
@@ -320,6 +385,45 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       setP({ ...p, assets: res.data.data.assets, usage: res.data.data.usage });
     } catch (err) { toast.error(apiMessage(err, t('studio.uploadFail'))); } finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
   };
+  const reloadAssets = async () => {
+    const res = await studioApi.get(id);
+    setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
+  };
+
+  const makeInfographic = async () => {
+    if (infoBrief.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
+    setMediaBusy('info');
+    try {
+      const res = await studioApi.ai(p.id, { task: 'INFOGRAPHIC', title, brief: infoBrief, data });
+      setInfoBrief('');
+      toast.success(res.data.message);
+      await reloadAssets();
+    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setMediaBusy(''); }
+  };
+
+  const makeIllustration = async () => {
+    if (illusPrompt.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
+    setMediaBusy('illus');
+    try {
+      const res = await studioApi.image(p.id, { prompt: illusPrompt, shape: illusShape });
+      setIllusPrompt('');
+      toast.success(res.data.message);
+      await reloadAssets();
+    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setMediaBusy(''); }
+  };
+
+  const makeVideo = async () => {
+    if (videoPrompt.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
+    setMediaBusy('video');
+    try {
+      const res = await studioApi.video(p.id, { prompt: videoPrompt, seconds: videoSeconds, aspect: videoAspect, ...(videoSession >= 0 ? { sessionIndex: videoSession } : {}) });
+      setVideoPrompt('');
+      setP({ ...p, usage: res.data.data.usage });
+      setJobs((j) => [res.data.data.job, ...j]);
+      toast.success(t('studio.videoRequested'));
+    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setMediaBusy(''); }
+  };
+
   const removeAsset = async (assetId: string) => {
     if (!window.confirm(t('studio.confirmDeleteImg'))) return;
     try {
@@ -330,8 +434,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   };
 
   const tabs: { id: Tab; label: string }[] = isEbook
-    ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabImages') }, { id: 'check', label: t('studio.tabCheck') }]
-    : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'check', label: t('studio.tabCheck') }];
+    ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }]
+    : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }];
   const blocks = checks.filter((c) => c.level === 'BLOCK');
   const aiBtn = (task: AiTask, text: string, extra: { index?: number; count?: number } = {}) => (
     <button type="button" className={btnGhost} disabled={!!aiBusy || !p.usage.aiReady || !canWrite || locked} onClick={() => ai(task, extra)}>
@@ -340,6 +444,9 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   );
 
   const list = isEbook ? eb.chapters : md.sessions;
+  const videos = p.assets.filter((a) => a.mime.startsWith('video/'));
+  const images = p.assets.filter((a) => !a.mime.startsWith('video/'));
+  const mediaOff = !!mediaBusy || !canWrite || locked;
   const cur = Math.min(idx, Math.max(0, list.length - 1));
 
   return (
@@ -472,6 +579,14 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                   <Field title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
                   <Field title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
                 </div>
+                {videos.length > 0 && (
+                  <Field title={t('studio.aiVideo')} hint={t('studio.aiVideoHint')}>
+                    <select className={input} value={s.videoAssetId} onChange={(e) => set({ videoAssetId: e.target.value })}>
+                      <option value="">{t('studio.videoNone')}</option>
+                      {videos.map((v) => <option key={v.id} value={v.id}>{(v.caption ?? '').slice(0, 80) || v.id.slice(0, 8)}</option>)}
+                    </select>
+                  </Field>
+                )}
                 <Field title={t('studio.example')}><Area rows={4} value={s.example} onChange={(v) => set({ example: v })} /></Field>
                 <Field title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={4} value={s.summary} onChange={(v) => set({ summary: v })} /></Field>
                 <div>
@@ -529,33 +644,125 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
         </div>
       )}
 
-      {tab === 'images' && isEbook && (
-        <div className={`${card} space-y-4`}>
-          <p className="text-sm text-gray-600 dark:text-slate-300">{t('studio.imagesIntro')}</p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input className={input} value={upCaption} onChange={(e) => setUpCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
-            <button type="button" className={btnPrimary} disabled={uploading || !canWrite || locked} onClick={() => fileRef.current?.click()}>
-              {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t('studio.upload')}
-            </button>
+      {tab === 'images' && (
+        <div className="space-y-4">
+          <div className={`${card} space-y-3`}>
+            <p className="text-sm text-gray-600 dark:text-slate-300">{t('studio.mediaIntro')}</p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input className={input} value={upCaption} onChange={(e) => setUpCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+              <button type="button" className={btnPrimary} disabled={uploading || !canWrite || locked} onClick={() => fileRef.current?.click()}>
+                {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t('studio.upload')}
+              </button>
+            </div>
+            <p className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</p>
           </div>
-          <p className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {p.assets.map((a) => {
-              const code = `![${a.caption ?? ''}](asset:${a.id})`;
-              return (
-                <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                  <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
-                  <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
-                  <div className="text-[11px] text-gray-500">{(a.bytes / 1024).toFixed(0)} KB</div>
-                  <div className="mt-1 flex gap-1">
-                    <button type="button" className="flex-1 rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
-                    <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
-                  </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className={`${card} space-y-2`}>
+              <div className="flex items-center gap-2 font-bold dark:text-white"><Sparkles size={16} className="text-digitalcoop-600" /> {t('studio.infoTitle')}</div>
+              <p className="text-xs text-gray-500">{t('studio.infoHint')}</p>
+              <Area rows={3} value={infoBrief} onChange={setInfoBrief} placeholder={t('studio.infoPh')} />
+              <button type="button" className={btnGhost} disabled={mediaOff || !p.usage.aiReady} onClick={makeInfographic}>
+                {mediaBusy === 'info' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('studio.infoMake')}
+              </button>
+              {!p.usage.aiReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
+            </div>
+            <div className={`${card} space-y-2`}>
+              <div className="flex items-center gap-2 font-bold dark:text-white"><Wand2 size={16} className="text-digitalcoop-600" /> {t('studio.illusTitle')}</div>
+              <p className="text-xs text-gray-500">{t('studio.illusHint')} {rp(p.usage.imagePriceRp)}</p>
+              <Area rows={3} value={illusPrompt} onChange={setIllusPrompt} placeholder={t('studio.illusPh')} />
+              <div className="flex flex-wrap items-center gap-2">
+                <select className={`${input} w-auto`} value={illusShape} onChange={(e) => setIllusShape(e.target.value as ImageShape)}>
+                  <option value="LANDSCAPE">{t('studio.shapeLandscape')}</option><option value="PORTRAIT">{t('studio.shapePortrait')}</option><option value="SQUARE">{t('studio.shapeSquare')}</option>
+                </select>
+                <button type="button" className={btnGhost} disabled={mediaOff || !p.usage.imageReady} onClick={makeIllustration}>
+                  {mediaBusy === 'illus' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} {t('studio.illusMake')}
+                </button>
+              </div>
+              {!p.usage.imageReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
+            </div>
+          </div>
+
+          {!isEbook && (
+            <div className={`${card} space-y-3`}>
+              <div className="flex items-center gap-2 font-bold dark:text-white"><Film size={16} className="text-digitalcoop-600" /> {t('studio.videoTitle')}</div>
+              <p className="text-xs text-gray-500">{t('studio.videoIntro')}</p>
+              <Area rows={3} value={videoPrompt} onChange={setVideoPrompt} placeholder={t('studio.videoPh')} />
+              <div className="flex flex-wrap items-end gap-2">
+                <div><span className={label}>{t('studio.seconds')}</span>
+                  <select className={`${input} w-24`} value={videoSeconds} onChange={(e) => setVideoSeconds(Number(e.target.value))}>
+                    {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
                 </div>
-              );
-            })}
-          </div>
+                <div><span className={label}>{t('studio.videoAspect')}</span>
+                  <select className={`${input} w-28`} value={videoAspect} onChange={(e) => setVideoAspect(e.target.value as '16:9' | '9:16' | '1:1')}>
+                    <option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option>
+                  </select>
+                </div>
+                <div className="min-w-[180px] flex-1"><span className={label}>{t('studio.videoFor')}</span>
+                  <select className={input} value={videoSession} onChange={(e) => setVideoSession(Number(e.target.value))}>
+                    <option value={-1}>{t('studio.videoNone')}</option>
+                    {md.sessions.map((x, i) => <option key={i} value={i}>{`Sesi ${i + 1}: ${x.title || '…'}`.slice(0, 70)}</option>)}
+                  </select>
+                </div>
+                <button type="button" className={btnPrimary} disabled={mediaOff || !p.usage.videoReady} onClick={makeVideo}>
+                  {mediaBusy === 'video' ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />} {t('studio.videoMake')} · {rp(videoSeconds * p.usage.videoRpPerSecond)}
+                </button>
+              </div>
+              {!p.usage.videoReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
+              {jobs.length > 0 && (
+                <div>
+                  <div className="mb-1 flex items-center justify-between"><span className={label}>{t('studio.videoList')}</span>
+                    <button type="button" className="inline-flex items-center gap-1 text-xs text-digitalcoop-700" onClick={() => refreshJobs(true)}><RefreshCw size={12} /> {t('studio.videoRefresh')}</button>
+                  </div>
+                  <ul className="space-y-1 text-xs">
+                    {jobs.map((j) => (
+                      <li key={j.id} className="flex items-start gap-2 rounded border border-gray-200 p-2 dark:border-slate-700">
+                        {j.status === 'PENDING' ? <Loader2 size={13} className="mt-0.5 shrink-0 animate-spin text-digitalcoop-600" /> : j.status === 'DONE' ? <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-green-600" /> : <XCircle size={13} className="mt-0.5 shrink-0 text-red-600" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate">{j.prompt}</div>
+                          <div className="text-gray-500">{j.seconds} {t('studio.seconds')}{j.sessionIndex != null && ` · Sesi ${j.sessionIndex + 1}`} · {j.status === 'PENDING' ? t('studio.videoPending') : j.status === 'DONE' ? t('studio.videoReady') : `${t('studio.videoFailed')}: ${j.error ?? ''}`}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(images.length > 0 || videos.length > 0) && (
+            <div className={card}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {images.map((a) => {
+                  const code = `![${a.caption ?? ''}](asset:${a.id})`;
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
+                      <div className="mt-1 flex gap-1">
+                        <button type="button" className="flex-1 rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
+                        <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {videos.map((a) => {
+                  const used = md.sessions?.findIndex((x) => x.videoAssetId === a.id) ?? -1;
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <video src={assetUrl(a.id)} controls preload="metadata" className="h-32 w-full rounded bg-black" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{t('studio.aiVideo')} · {mb(a.bytes)} MB{used >= 0 && ` · Sesi ${used + 1}`}</div>
+                      <div className="mt-1 flex justify-end"><button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button></div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

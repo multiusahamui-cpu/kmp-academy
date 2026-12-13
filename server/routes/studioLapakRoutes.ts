@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
 import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
 import {
-  assetUploadMiddleware, createProject, deleteAsset, deleteProject, getProject, listProjects, previewPdf, runAi, saveProject, sendToAcademy, streamAsset, uploadAsset,
+  assetUploadMiddleware, createProject, deleteAsset, deleteProject, generateIllustration, getProject, listMediaJobs, listProjects, previewPdf, requestVideo, runAi, saveProject, sendToAcademy, streamAsset, uploadAsset,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
 
@@ -22,6 +22,9 @@ router.delete("/projects/:id", deleteProject);
 router.post("/projects/:id/assets", assetUploadMiddleware, uploadAsset);
 router.get("/projects/:id/pdf", previewPdf);
 router.post("/projects/:id/ai", aiLimiter, runAi);
+router.post("/projects/:id/image", aiLimiter, generateIllustration);
+router.post("/projects/:id/video", aiLimiter, requestVideo);
+router.get("/projects/:id/media-jobs", listMediaJobs);
 router.post("/projects/:id/send", sendToAcademy);
 router.get("/assets/:assetId", streamAsset);
 router.delete("/assets/:assetId", deleteAsset);

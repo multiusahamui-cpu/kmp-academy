@@ -51,6 +51,8 @@ export interface MandiriSession {
   objectives: string[];
   content: string;
   videoUrl: string;
+  /** Klip video AI (aset Studio) yang ditempel ke sesi ini; "" = tidak ada. */
+  videoAssetId: string;
   videoMinutes: number;
   example: string;
   summary: string[];
@@ -78,7 +80,7 @@ export const emptyMandiri = (): MandiriData => ({
   subtitle: "", description: "", audience: "", level: "DASAR", outcomes: [], prerequisites: "Tidak ada",
   sessions: [emptySession()], exam: [], examShown: 20,
 });
-export const emptySession = (): MandiriSession => ({ title: "", objectives: [], content: "", videoUrl: "", videoMinutes: 0, example: "", summary: [], quiz: [] });
+export const emptySession = (): MandiriSession => ({ title: "", objectives: [], content: "", videoUrl: "", videoAssetId: "", videoMinutes: 0, example: "", summary: [], quiz: [] });
 export const emptyQuestion = (): StudioQuestion => ({ question: "", options: ["", "", "", ""], correctIndex: 0, explanation: "", level: "SEDANG" });
 
 // ------------------------------------------------------------------ normalisasi masukan (dipakai server)
@@ -117,8 +119,9 @@ export const normEbook = (v: any): EbookData => ({
 export const normMandiri = (v: any): MandiriData => ({
   subtitle: str(v?.subtitle, 200), description: str(v?.description, 5000), audience: str(v?.audience, 300), level: level(v?.level),
   outcomes: strs(v?.outcomes, 10, 300), prerequisites: str(v?.prerequisites, 1000),
-  sessions: (Array.isArray(v?.sessions) ? v.sessions : []).slice(0, 20).map((s: any) => ({
+  sessions: (Array.isArray(v?.sessions) ? v.sessions : []).slice(0, 60).map((s: any) => ({
     title: str(s?.title, 150), objectives: strs(s?.objectives, 6, 300), content: str(s?.content, 15000), videoUrl: str(s?.videoUrl, 500),
+    videoAssetId: typeof s?.videoAssetId === "string" && /^[0-9a-f-]{36}$/i.test(s.videoAssetId) ? s.videoAssetId : "",
     videoMinutes: int(s?.videoMinutes, 0, 120, 0), example: str(s?.example, 5000), summary: strs(s?.summary, 8, 400),
     quiz: (Array.isArray(s?.quiz) ? s.quiz : []).slice(0, 15).map(normQuestion),
   })),
@@ -211,7 +214,7 @@ export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
   if (blank(d.audience)) B("Sasaran peserta wajib diisi.");
   if (d.outcomes.filter((x) => !blank(x)).length < 3) B("Capaian pembelajaran minimal 3 butir.");
   if (d.sessions.length < 4) B(`Minimal 4 sesi (sekarang ${d.sessions.length}).`);
-  if (d.sessions.length > 16) W(`Lebih dari 16 sesi (${d.sessions.length}).`);
+  if (d.sessions.length > 48) W(`Lebih dari 48 sesi (${d.sessions.length}); pertimbangkan memecah menjadi dua kursus.`);
   d.sessions.forEach((s, i) => {
     const n = `Sesi ${i + 1}`;
     if (blank(s.title)) B(`${n}: judul kosong.`);
@@ -266,6 +269,18 @@ export const validNtk = (v: string): boolean => {
 };
 
 // ------------------------------------------------------------------ teks ringkas → teks polos (modul TEXT)
+/** Gambar di modul TEXT kursus (dari Content Studio): satu baris `![keterangan](kmpimg:<storage key>)`. */
+export const COURSE_IMG_LINE = /^!\[([^\]]*)\]\(kmpimg:(courses\/[A-Za-z0-9/_.-]+)\)$/;
+export const courseImgKeys = (text: string | null | undefined): string[] =>
+  (text ?? "").split("\n").map((l) => COURSE_IMG_LINE.exec(l.trim())?.[2]).filter((k): k is string => !!k);
+
+/** Ganti penanda gambar Studio dengan gambar kursus (bila ada di peta), sisanya menjadi teks "[Gambar: ...]". */
+export const withCourseImages = (s: string, keys: Map<string, string>): string =>
+  s.replace(/!\[([^\]]*)\]\(asset:([0-9a-f-]{36})\)/gi, (m, cap: string, id: string) => {
+    const key = keys.get(id.toLowerCase());
+    return key ? `\n![${cap.replace(/[\]\n]/g, " ")}](kmpimg:${key})\n` : m;
+  });
+
 export const plainText = (s: string): string =>
   s.replace(/!\[([^\]]*)\]\(asset:[^)]+\)/g, "[Gambar: $1]")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
