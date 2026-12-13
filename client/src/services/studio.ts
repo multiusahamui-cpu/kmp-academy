@@ -84,7 +84,14 @@ export const studioApi = {
   video: (id: string, body: { prompt: string; seconds: number; aspect: '16:9' | '9:16' | '1:1'; sessionIndex?: number }) => api.post(`/studio/projects/${id}/video`, body, { timeout: 70_000 }),
   mediaJobs: (id: string) => api.get(`/studio/projects/${id}/media-jobs`, { timeout: 120_000 }),
   send: (id: string) => api.post(`/studio/projects/${id}/send`),
+  chat: (id: string) => api.get(`/studio/projects/${id}/chat`),
+  ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; data: EbookData | MandiriData }) =>
+    api.post(`/studio/projects/${id}/chat`, body, { timeout: 330_000 }),
+  clearChat: (id: string) => api.delete(`/studio/projects/${id}/chat`),
 };
+
+export type AskMode = 'FREE' | 'ITEM' | 'ALL';
+export interface StudioChatMessage { id: string; role: 'USER' | 'AI'; mode: AskMode; itemIndex: number | null; content: string; costRp: number; createdAt: string }
 
 export const assetUrl = (assetId: string) => `${api.defaults.baseURL}/studio/assets/${assetId}`;
 export const pdfUrl = (projectId: string) => `${api.defaults.baseURL}/studio/projects/${projectId}/pdf`;

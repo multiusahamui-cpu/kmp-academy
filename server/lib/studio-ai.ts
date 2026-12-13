@@ -14,14 +14,16 @@ export const HELPER_MODEL = (): string => process.env.STUDIO_AI_MODEL_HELPER || 
 export const AI_TASKS = ["OUTLINE", "CHAPTER", "SESSION", "QUIZ", "EXAM", "INFOGRAPHIC"] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
-const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koperasi dan UMKM Indonesia).
-Ikuti Standar Penulisan KMP Academy:
+const STANDARD_RULES = `Ikuti Standar Penulisan KMP Academy:
 - Bahasa Indonesia baku sesuai KBBI dan EYD V, kalimat aktif, rata-rata paling banyak 20 kata per kalimat, satu gagasan per paragraf.
 - Sapa pembaca dengan "Anda". Istilah asing dicetak miring hanya bila belum ada padanannya; singkatan ditulis lengkap saat pertama muncul.
 - Akurat: jangan mengarang data, angka, nama peraturan, atau kutipan. Bila tidak yakin akan suatu fakta, tulis penanda ${NEED_SOURCE} tepat setelah kalimat itu.
 - Netral: tanpa promosi produk pihak lain, tanpa SARA, tanpa janji keuntungan.
 - Contoh memakai konteks koperasi/UMKM Indonesia dengan nama dan angka rekaan yang wajar.
-Format teks isi: paragraf dipisah satu baris kosong; "## " untuk subbab; "### " untuk sub-subbab; "- " untuk butir; "1. " untuk langkah; **tebal** seperlunya. Jangan memakai HTML.
+Format teks isi: paragraf dipisah satu baris kosong; "## " untuk subbab; "### " untuk sub-subbab; "- " untuk butir; "1. " untuk langkah; **tebal** seperlunya. Jangan memakai HTML.`;
+
+const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koperasi dan UMKM Indonesia).
+${STANDARD_RULES}
 Balas HANYA dengan JSON valid sesuai skema yang diminta, tanpa teks lain dan tanpa blok kode.`;
 
 const STANDARD_EBOOK = `Jenis: E-BOOK (dibaca sebagai PDF, tanpa video).
@@ -195,4 +197,86 @@ export const callAi = async (r: AiRequest): Promise<AiResult> => {
   } catch {
     throw Object.assign(new AiError("Balasan AI bukan JSON yang sah. Coba lagi."), done);
   }
+};
+
+
+// ---------------------------------------------------------------------------- Tanya AI
+
+export type AskMode = "FREE" | "ITEM" | "ALL";
+export const ASK_MODES: readonly AskMode[] = ["FREE", "ITEM", "ALL"];
+
+const ASK_SYSTEM = (kind: "EBOOK" | "MANDIRI") => `Anda asisten penulis dan penyunting di Content Studio KMP Academy (platform belajar koperasi dan UMKM Indonesia). Anda membantu Creator yang sedang menyusun ${kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"}.
+Peran Anda: menjawab pertanyaan, memberi gagasan, dan memeriksa naskah. Jawaban Anda hanya saran; Creator yang memutuskan dan menyunting naskahnya sendiri.
+${STANDARD_RULES}
+
+${kind === "EBOOK" ? STANDARD_EBOOK : STANDARD_MANDIRI}
+
+Cara menjawab:
+- Bahasa Indonesia yang jelas dan ringkas. Pakai butir atau langkah bila membantu. Tanpa HTML dan tanpa blok kode.
+- Jujur bila tidak tahu: katakan Anda tidak yakin dan sarankan sumber yang perlu dicek. Jangan mengarang peraturan, angka, atau kutipan.
+- Fakta tentang KMP Academy sendiri (aturan poin, harga, kebijakan) hanya dari catatan penulis atau naskah; bila tidak ada, katakan perlu dikonfirmasi ke pengelola.
+- Saat memeriksa naskah: mulai dengan 1–2 kalimat penilaian umum, lalu temuan terpenting dulu, masing-masing dengan lokasi (bab/subbab) dan contoh perbaikan konkret. Akhiri dengan 3 langkah perbaikan paling berdampak. Paling banyak sekitar 700 kata.
+- Untuk pertanyaan bebas: paling banyak sekitar 400 kata kecuali diminta lebih.`;
+
+export interface AskRequest {
+  kind: "EBOOK" | "MANDIRI";
+  title: string;
+  topic: string;
+  mode: AskMode;
+  question: string;
+  /** Naskah yang menjadi konteks (bab/sesi terpilih atau seluruh naskah); kosong untuk pertanyaan bebas. */
+  context: string;
+  contextLabel: string;
+  history: { role: "USER" | "AI"; content: string }[];
+}
+
+export interface AskResult { text: string; model: string; truncated: boolean; usage: AiResult["usage"] }
+
+/** Panjang konteks naskah yang dikirim (karakter). Seluruh E-Book 40.000 kata ≈ 280 rb karakter. */
+export const ASK_CONTEXT_MAX = 300_000;
+
+export const askAi = async (r: AskRequest): Promise<AskResult> => {
+  if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
+  const model = WRITER_MODEL();
+  const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
+  const ctx = r.context.trim()
+    ? `\n\n<naskah bagian="${r.contextLabel}">\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>`
+    : "";
+  const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  for (const h of r.history.slice(-8)) {
+    const role = h.role === "USER" ? "user" : "assistant";
+    if (messages.length && messages[messages.length - 1].role === role) continue;
+    if (!messages.length && role === "assistant") continue;
+    messages.push({ role, content: h.content.slice(0, 8000) });
+  }
+  if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
+  messages.push({ role: "user", content: `${head}${ctx}\n\nPertanyaan/permintaan Creator:\n${r.question}` });
+  let msg: Anthropic.Beta.BetaMessage;
+  try {
+    const stream = anthropic().beta.messages.stream({
+      model,
+      max_tokens: r.mode === "FREE" ? 6000 : 12000,
+      system: [{ type: "text", text: ASK_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
+      messages,
+      output_config: { effort: r.mode === "FREE" ? "low" : "medium" },
+      ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    });
+    msg = await stream.finalMessage();
+  } catch (e: any) {
+    if (e instanceof Anthropic.RateLimitError) throw new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
+    if (e instanceof Anthropic.AuthenticationError) throw new AiError("Kunci API AI di server tidak valid. Hubungi Admin.");
+    if (e instanceof Anthropic.APIError) throw new AiError(`Layanan AI menolak permintaan (HTTP ${e.status ?? "-"}).`);
+    throw e;
+  }
+  const usage = {
+    input_tokens: msg.usage?.input_tokens ?? 0,
+    output_tokens: msg.usage?.output_tokens ?? 0,
+    cache_read_input_tokens: msg.usage?.cache_read_input_tokens ?? 0,
+    cache_creation_input_tokens: msg.usage?.cache_creation_input_tokens ?? 0,
+  };
+  const done = { model: msg.model || model, usage };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak pertanyaan ini. Ubah kalimatnya lalu coba lagi."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  if (!text) throw Object.assign(new AiError("AI tidak mengembalikan jawaban."), done);
+  return { text, truncated: msg.stop_reason === "max_tokens", ...done };
 };

@@ -551,6 +551,21 @@ export const studioAiUsage = academySchema.table("studio_ai_usage", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("studio_ai_usage_user_idx").on(t.userId, t.createdAt)]);
 
+/** Riwayat "Tanya AI" per proyek Studio: pertanyaan bebas dan pemeriksaan naskah. Jawaban hanya saran, tidak mengubah naskah. */
+export const studioAiChats = academySchema.table("studio_ai_chats", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").references(() => studioProjects.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  /** USER = pertanyaan Creator, AI = jawaban. */
+  role: varchar("role", { length: 4 }).notNull(),
+  /** FREE = pertanyaan bebas; ITEM = periksa satu bab/sesi; ALL = periksa seluruh naskah. */
+  mode: varchar("mode", { length: 5 }).notNull(),
+  itemIndex: integer("item_index"),
+  content: text("content").notNull(),
+  costRp: integer("cost_rp").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [index("studio_ai_chats_project_idx").on(t.projectId, t.createdAt)]);
+
 /** Antrean klip video fal (selesai 1–5 menit). Diselesaikan saat Creator memeriksa status atau oleh job berkala. */
 export const studioMediaJobs = academySchema.table("studio_media_jobs", {
   id: uuid("id").defaultRandom().primaryKey(),

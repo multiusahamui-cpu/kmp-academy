@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
+import StudioAsk from '../../components/StudioAsk';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -230,7 +231,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
 
 // ---------------------------------------------------------------------------------- editor
 
-type Tab = 'ai' | 'front' | 'items' | 'back' | 'exam' | 'images' | 'check';
+type Tab = 'ai' | 'front' | 'items' | 'back' | 'exam' | 'images' | 'ask' | 'check';
 
 const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => void }> = ({ id, onBack, onOpenCourses }) => {
   const t = useT();
@@ -441,8 +442,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   };
 
   const tabs: { id: Tab; label: string }[] = isEbook
-    ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }]
-    : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'check', label: t('studio.tabCheck') }];
+    ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }]
+    : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }];
   const blocks = checks.filter((c) => c.level === 'BLOCK');
   /** Buka tab dan bab/sesi tempat masalah berada; bila ada penanda, sorot teksnya di kolom yang memuatnya. */
   const openSpot = (w: CheckWhere) => {
@@ -791,6 +792,11 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'ask' && (
+        <StudioAsk projectId={p.id} isEbook={isEbook} itemTitles={list.map((x) => x.title)} currentIdx={cur} title={title} topic={topic}
+          data={data} usage={p.usage} disabled={!canWrite || locked} onUsage={(usage) => setP((c) => (c ? { ...c, usage } : c))} />
       )}
 
       {tab === 'check' && (

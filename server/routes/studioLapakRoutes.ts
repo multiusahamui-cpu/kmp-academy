@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
 import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
 import {
-  assetUploadMiddleware, createProject, deleteAsset, deleteProject, generateIllustration, getProject, listMediaJobs, listProjects, previewPdf, requestVideo, runAi, saveProject, sendToAcademy, streamAsset, uploadAsset,
+  askStudioAi, assetUploadMiddleware, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getProject, listMediaJobs, listProjects, previewPdf, requestVideo, runAi, saveProject, sendToAcademy, streamAsset, uploadAsset,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
 
@@ -26,6 +26,9 @@ router.post("/projects/:id/image", aiLimiter, generateIllustration);
 router.post("/projects/:id/video", aiLimiter, requestVideo);
 router.get("/projects/:id/media-jobs", listMediaJobs);
 router.post("/projects/:id/send", sendToAcademy);
+router.get("/projects/:id/chat", listChat);
+router.post("/projects/:id/chat", aiLimiter, askStudioAi);
+router.delete("/projects/:id/chat", clearChat);
 router.get("/assets/:assetId", streamAsset);
 router.delete("/assets/:assetId", deleteAsset);
 

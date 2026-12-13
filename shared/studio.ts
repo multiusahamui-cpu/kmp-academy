@@ -335,3 +335,33 @@ export const plainText = (s: string): string =>
     .replace(/^###\s+/gm, "")
     .replace(/^##\s+/gm, "")
     .trim();
+
+// ------------------------------------------------------------------ naskah sebagai teks (konteks "Tanya AI")
+const lines = (label: string, v: string | string[]): string => {
+  const t = Array.isArray(v) ? v.filter((x) => !blank(x)).map((x) => `- ${x}`).join("\n") : v.trim();
+  return t ? `[${label}]\n${t}` : "";
+};
+const joinParts = (parts: string[]) => parts.filter(Boolean).join("\n\n");
+
+export const chapterText = (c: EbookChapter, n: number): string => joinParts([
+  `# Bab ${n}: ${c.title}`, lines("Tujuan", c.objectives), lines("Pengantar bab", c.intro), lines("Isi", c.content),
+  lines("Contoh / studi kasus", c.example), lines("Perhatian", c.caution), lines("Rangkuman", c.summary), lines("Latihan", c.exercises),
+]);
+
+export const sessionText = (s: MandiriSession, n: number): string => joinParts([
+  `# Sesi ${n}: ${s.title}`, lines("Tujuan", s.objectives), lines("Materi", s.content), lines("Contoh / studi kasus", s.example), lines("Rangkuman", s.summary),
+  s.quiz.length ? `[Kuis]\n${s.quiz.map((q, i) => `${i + 1}. ${q.question}\n${q.options.map((o, j) => `   ${"ABCD"[j]}. ${o}${j === q.correctIndex ? " (kunci)" : ""}`).join("\n")}`).join("\n")}` : "",
+]);
+
+export const ebookText = (d: EbookData): string => joinParts([
+  lines("Subjudul", d.subtitle), lines("Sasaran pembaca", d.audience), lines("Kata pengantar", d.preface), lines("Pendahuluan", d.introduction),
+  ...d.chapters.map((c, i) => chapterText(c, i + 1)),
+  lines("Penutup", d.closing), lines("Daftar pustaka", d.references),
+  lines("Glosarium", d.glossary.map((g) => `${g.term}: ${g.definition}`)), lines("Tentang penulis", d.aboutAuthor),
+]);
+
+export const mandiriText = (d: MandiriData): string => joinParts([
+  lines("Subjudul", d.subtitle), lines("Deskripsi", d.description), lines("Sasaran peserta", d.audience), lines("Capaian pembelajaran", d.outcomes),
+  ...d.sessions.map((s, i) => sessionText(s, i + 1)),
+  d.exam.length ? `[Bank soal ujian: ${d.exam.length} soal, tampil ${d.examShown}]` : "",
+]);

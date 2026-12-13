@@ -16,6 +16,7 @@ import CronManager from './views/admin/CronManager';
 import ProposalManager from './views/admin/ProposalManager';
 import SystemConfig from './views/admin/SystemConfig';
 import FinanceDashboard from './views/admin/FinanceDashboard';
+import AiUsageDashboard from './views/admin/AiUsageDashboard';
 import CategoryManager from './views/admin/CategoryManager'; 
 import HelpdeskTickets from './views/admin/HelpdeskTickets';
 import Support from './views/Support';
@@ -413,6 +414,8 @@ const App: React.FC = () => {
         return <CronManager />;
       case 'finance':
         return <FinanceDashboard />;
+      case 'ai-usage':
+        return currentRole === UserRole.ADMIN_SYSTEM || currentRole === UserRole.SUPERADMIN ? <AiUsageDashboard /> : <Dashboard role={currentRole} />;
       case 'categories':
         return <CategoryManager />; 
       case 'kyc-review':

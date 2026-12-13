@@ -4,13 +4,13 @@ import crypto from "node:crypto";
 import multer from "multer";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseExamQuestions, courseModules, courses, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, users } from "../schema/schema";
+import { courseExamQuestions, courseModules, courses, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
 import { deletePrivate, privateAccess, putPrivate, readPrivate } from "../lib/storage";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
-import { AI_TASKS, AiError, aiConfigured, callAi, modelFor, normQuestions, type AiTask } from "../lib/studio-ai";
+import { AI_TASKS, ASK_MODES, AiError, WRITER_MODEL, aiConfigured, askAi, callAi, modelFor, normQuestions, type AiTask, type AskMode } from "../lib/studio-ai";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -18,7 +18,7 @@ import {
 import { detectImageType } from "@shared/profile";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, checkEbook, checkMandiri, courseImgKeys, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
+  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookText, mandiriText, sessionText as sessionAskText, courseImgKeys, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -626,5 +626,102 @@ export const sendToAcademy = async (req: any, res: any) => {
     successResponse(res, { courseId: result.courseId }, "Terkirim ke Academy sebagai draf. Lengkapi harga, kategori, dan sampul di Buat Materi, lalu ajukan terbit.");
   } catch (error) {
     errorResponse(res, "Gagal mengirim ke Academy", 500, error);
+  }
+};
+
+
+// ---------------------------------------------------------------------------- Tanya AI
+
+const chatRow = (r: typeof studioAiChats.$inferSelect) => ({ id: r.id, role: r.role, mode: r.mode, itemIndex: r.itemIndex, content: r.content, costRp: r.costRp, createdAt: r.createdAt });
+
+/** Riwayat Tanya AI proyek ini (50 pesan terakhir, urut lama ke baru). */
+export const listChat = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const rows = await db.select().from(studioAiChats).where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(50);
+    successResponse(res, { messages: rows.reverse().map(chatRow) });
+  } catch (error) {
+    errorResponse(res, "Gagal memuat riwayat Tanya AI", 500, error);
+  }
+};
+
+export const clearChat = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    await db.delete(studioAiChats).where(eq(studioAiChats.projectId, p.id));
+    successResponse(res, { messages: [] }, "Riwayat Tanya AI dihapus.");
+  } catch (error) {
+    errorResponse(res, "Gagal menghapus riwayat", 500, error);
+  }
+};
+
+/** Pertanyaan bebas atau pemeriksaan naskah (satu bab/sesi atau seluruhnya). Jawaban hanya saran; naskah tidak diubah. */
+export const askStudioAi = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const mode = req.body?.mode as AskMode;
+    if (!ASK_MODES.includes(mode)) return errorResponse(res, "Jenis pertanyaan tidak dikenal.", 400);
+    const question = typeof req.body?.question === "string" ? req.body.question.trim().slice(0, 4000) : "";
+    if (question.length < 3) return errorResponse(res, "Tulis pertanyaan Anda dulu.", 400);
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    if (!(await budgetLeft(res, u.id))) return;
+    const data = dataOf(p.kind, req.body?.data ?? p.data);
+    const isEbook = p.kind === "EBOOK";
+    const list = isEbook ? (data as EbookData).chapters : (data as MandiriData).sessions;
+    const index = Number.isInteger(req.body?.index) ? Number(req.body.index) : -1;
+    if (mode === "ITEM" && (index < 0 || index >= list.length)) return errorResponse(res, isEbook ? "Pilih bab yang akan diperiksa." : "Pilih sesi yang akan diperiksa.", 400);
+    const unit = isEbook ? "Bab" : "Sesi";
+    const context = mode === "FREE" ? ""
+      : mode === "ITEM" ? (isEbook ? chapterText((data as EbookData).chapters[index], index + 1) : sessionAskText((data as MandiriData).sessions[index], index + 1))
+        : (isEbook ? ebookText(data as EbookData) : mandiriText(data as MandiriData));
+    if (mode !== "FREE" && context.replace(/\[[^\]]*\]|#.*$/gm, "").trim().length < 30) return errorResponse(res, `${mode === "ITEM" ? `${unit} ${index + 1}` : "Naskah"} masih kosong; tulis isinya dulu.`, 400);
+    const history = (await db.select({ role: studioAiChats.role, content: studioAiChats.content }).from(studioAiChats)
+      .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(8)).reverse() as { role: "USER" | "AI"; content: string }[];
+    const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
+    const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const task = mode === "FREE" ? "ASK" : "REVIEW";
+    const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
+    const log = (ok: boolean, model: string, t?: Parameters<typeof costOf>[1]) =>
+      db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task, ok, model,
+        promptTokens: t ? t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens : null,
+        completionTokens: t?.output_tokens ?? null,
+        costRp: costOf(model, t),
+      });
+    try {
+      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", history });
+      const costRp = costOf(r.model, r.usage);
+      const answer = r.truncated ? `${r.text}\n\n(Jawaban terpotong karena terlalu panjang. Persempit pertanyaan bila perlu.)` : r.text;
+      const itemIndex = mode === "ITEM" ? index : null;
+      const rows = await db.transaction(async (tx) => {
+        await tx.insert(studioAiUsage).values({
+          userId: u.id, projectId: p.id, task, ok: true, model: r.model,
+          promptTokens: r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens,
+          completionTokens: r.usage.output_tokens, costRp,
+        });
+        const now = Date.now();
+        return tx.insert(studioAiChats).values([
+          { projectId: p.id, userId: u.id, role: "USER", mode, itemIndex, content: question, costRp: 0, createdAt: new Date(now) },
+          { projectId: p.id, userId: u.id, role: "AI", mode, itemIndex, content: answer, costRp, createdAt: new Date(now + 1) },
+        ]).returning();
+      });
+      successResponse(res, { messages: rows.map(chatRow), usage: await usage(u.id) });
+    } catch (e: any) {
+      await log(false, e?.model ?? WRITER_MODEL(), e?.usage);
+      console.warn(`[studio-ask] gagal mode=${mode} user=${u.id}: ${e?.message}`);
+      errorResponse(res, e instanceof AiError ? e.message : "AI gagal menjawab. Coba lagi.", 502);
+    }
+  } catch (error) {
+    errorResponse(res, "Gagal menjalankan Tanya AI", 500, error);
   }
 };
