@@ -6,6 +6,36 @@ import fs from "node:fs";
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
 
+// ---------------------------------------------------------------------------- Unggahan Creator
+
+/** Sisi terpanjang gambar unggahan (px): cukup untuk satu halaman A5 cetak 300 dpi (1748 × 2480). */
+export const UPLOAD_MAX_SIDE = 2480;
+/** Di bawah ukuran ini dan sisi tidak melebihi batas, berkas disimpan apa adanya. */
+export const UPLOAD_KEEP_BYTES = 1_500_000;
+
+/**
+ * Gambar unggahan yang besar (foto ponsel, sampul A5 resolusi tinggi) dikecilkan supaya hemat kuota Lapak:
+ * sisi terpanjang paling banyak 2480 px; PNG tanpa transparansi menjadi JPEG mutu 86, PNG transparan tetap PNG.
+ * Gambar kecil disimpan apa adanya. Gagal dibaca → null (ditolak oleh pemanggil).
+ */
+export const shrinkUpload = async (buf: Buffer, mime: string): Promise<{ buffer: Buffer; mime: "image/png" | "image/jpeg"; ext: "png" | "jpg" } | null> => {
+  try {
+    const meta = await sharp(buf).metadata();
+    const big = Math.max(meta.width ?? 0, meta.height ?? 0) > UPLOAD_MAX_SIDE;
+    const keep = !big && buf.length <= UPLOAD_KEEP_BYTES;
+    if (keep) return mime === "image/png" ? { buffer: buf, mime: "image/png", ext: "png" } : { buffer: buf, mime: "image/jpeg", ext: "jpg" };
+    const base = sharp(buf).rotate().resize({ width: UPLOAD_MAX_SIDE, height: UPLOAD_MAX_SIDE, fit: "inside", withoutEnlargement: true });
+    if (meta.hasAlpha) {
+      const png = await base.png({ compressionLevel: 9, palette: true, quality: 90 }).toBuffer();
+      return { buffer: png, mime: "image/png", ext: "png" };
+    }
+    const jpg = await base.flatten({ background: "#ffffff" }).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+    return { buffer: jpg, mime: "image/jpeg", ext: "jpg" };
+  } catch {
+    return null;
+  }
+};
+
 // ---------------------------------------------------------------------------- SVG → PNG
 
 const ALLOWED_TAGS = new Set([

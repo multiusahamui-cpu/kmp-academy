@@ -18,7 +18,7 @@ import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenL
 import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
-  FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
+  shrinkUpload, FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
 } from "../lib/studio-media";
 import { detectImageType } from "@shared/profile";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
@@ -28,7 +28,8 @@ import {
 } from "@shared/studio";
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
-const ASSET_MAX_BYTES = 2 * 1024 * 1024;
+/** Batas berkas gambar yang dikirim; gambar besar dikecilkan otomatis sebelum disimpan (lihat shrinkUpload). */
+const ASSET_MAX_BYTES = 15 * 1024 * 1024;
 
 const loadCreator = async (req: any, res: any) => {
   const [u] = await db.select({ id: users.id, name: users.name, role: users.role, extraRoles: users.extraRoles }).from(users).where(eq(users.id, req.user.id)).limit(1);
@@ -224,7 +225,7 @@ export const deleteProject = async (req: any, res: any) => {
 const assetUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: ASSET_MAX_BYTES, files: 1 } });
 export const assetUploadMiddleware = (req: any, res: any, next: any) =>
   assetUpload.single("file")(req, res, (err: any) => {
-    if (err) return errorResponse(res, err.code === "LIMIT_FILE_SIZE" ? "Gambar paling besar 2 MB." : "Unggahan gagal.", 400);
+    if (err) return errorResponse(res, err.code === "LIMIT_FILE_SIZE" ? "Gambar paling besar 15 MB." : "Unggahan gagal.", 400);
     next();
   });
 
@@ -238,15 +239,16 @@ export const uploadAsset = async (req: any, res: any) => {
     if (!file?.buffer?.length) return errorResponse(res, "Pilih berkas gambar.", 400);
     const type = detectImageType(file.buffer);
     if (!type || (type.mime !== "image/png" && type.mime !== "image/jpeg")) return errorResponse(res, "Hanya gambar PNG atau JPG.", 400);
-    if (!imageUsable(file.buffer)) return errorResponse(res, "Berkas gambar rusak atau tidak bisa dibaca. Simpan ulang gambarnya lalu unggah lagi.", 400);
+    const img = await shrinkUpload(file.buffer, type.mime);
+    if (!img || !imageUsable(img.buffer)) return errorResponse(res, "Berkas gambar rusak atau tidak bisa dibaca. Simpan ulang gambarnya lalu unggah lagi.", 400);
     const use = await usage(u.id);
-    if (use.usedBytes + file.size > use.quotaBytes) {
+    if (use.usedBytes + img.buffer.length > use.quotaBytes) {
       return errorResponse(res, `Kuota Lapak penuh (${(use.usedBytes / 1048576).toFixed(1)} dari ${(use.quotaBytes / 1048576).toFixed(0)} MB). Hapus gambar yang tidak dipakai atau sewa Lapak tambahan.`, 413);
     }
     const caption = typeof req.body?.caption === "string" ? req.body.caption.trim().slice(0, 200) : null;
-    const key = `studio/${u.id}/${p.id}/${crypto.randomBytes(8).toString("hex")}.${type.ext}`;
-    await putPrivate(key, file.buffer, type.mime);
-    const [row] = await db.insert(studioAssets).values({ projectId: p.id, userId: u.id, storageKey: key, mime: type.mime, bytes: file.size, caption: caption || null })
+    const key = `studio/${u.id}/${p.id}/${crypto.randomBytes(8).toString("hex")}.${img.ext}`;
+    await putPrivate(key, img.buffer, img.mime);
+    const [row] = await db.insert(studioAssets).values({ projectId: p.id, userId: u.id, storageKey: key, mime: img.mime, bytes: img.buffer.length, caption: caption || null })
       .returning({ id: studioAssets.id, mime: studioAssets.mime, bytes: studioAssets.bytes, caption: studioAssets.caption, source: studioAssets.source, createdAt: studioAssets.createdAt });
     successResponse(res, row, "Gambar diunggah", 201);
   } catch (error) {

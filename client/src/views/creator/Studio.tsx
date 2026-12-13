@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
+  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
 import StudioAsk from '../../components/StudioAsk';
 import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
+import { revealField, waitFor } from '../../services/reveal-field';
+import { StudioImageSlot } from '../../components/StudioImageSlot';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
 import { apiMessage } from '../../services/payments';
@@ -32,8 +34,9 @@ const mb = (b: number) => (b / 1048576).toFixed(1);
 
 // ---------------------------------------------------------------------------------- bagian kecil
 
-const Field: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({ title, hint, children }) => (
-  <div>
+/** spot = kunci isian (mis. "content") agar tombol "Buka" di Daftar periksa bisa langsung menuju kolomnya. */
+const Field: React.FC<{ title: string; hint?: string; spot?: string; children: React.ReactNode }> = ({ title, hint, spot, children }) => (
+  <div data-spot={spot}>
     <label className={label}>{title}</label>
     {children}
     {hint && <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">{hint}</p>}
@@ -523,6 +526,16 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       setP({ ...p, assets: res.data.data.assets, usage: res.data.data.usage });
     } catch (err) { toast.error(apiMessage(err, t('studio.uploadFail'))); } finally { setUploading(false); if (fileRef.current) fileRef.current.value = ''; }
   };
+  /** Unggah dari kotak sampul: gambar baru langsung masuk galeri dan dikembalikan id-nya untuk dipilih. */
+  const uploadForSlot = async (f: File): Promise<string | null> => {
+    try {
+      const r = await studioApi.upload(p.id, f, '');
+      const res = await studioApi.get(id);
+      setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
+      toast.success(t('studio.uploaded'));
+      return (r.data.data as { id: string }).id;
+    } catch (err) { toast.error(apiMessage(err, t('studio.uploadFail'))); return null; }
+  };
   const reloadAssets = async () => {
     const res = await studioApi.get(id);
     setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
@@ -572,6 +585,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       // Lepas sampul atau video sesi yang memakai berkas yang dihapus.
       const patch: Partial<EbookData> & Partial<MandiriData> = {};
       if (data.coverAssetId === assetId) patch.coverAssetId = '';
+      if (isEbook && eb.backCoverAssetId === assetId) patch.backCoverAssetId = '';
       if (!isEbook && md.sessions.some((x) => x.videoAssetId === assetId)) patch.sessions = md.sessions.map((x) => (x.videoAssetId === assetId ? { ...x, videoAssetId: '' } : x));
       if (Object.keys(patch).length) await commit(patch);
     } catch (err) { toast.error(apiMessage(err, t('studio.deleteFail'))); }
@@ -581,25 +595,34 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     ? [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabFront') }, { id: 'items', label: t('studio.tabChapters') }, { id: 'back', label: t('studio.tabBack') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }]
     : [{ id: 'ai', label: t('studio.tabAi') }, { id: 'front', label: t('studio.tabInfo') }, { id: 'items', label: t('studio.tabSessions') }, { id: 'exam', label: t('studio.tabExam') }, { id: 'images', label: t('studio.tabMedia') }, { id: 'ask', label: t('studio.tabAsk') }, { id: 'check', label: t('studio.tabCheck') }];
   const blocks = checks.filter((c) => c.level === 'BLOCK');
-  /** Buka tab dan bab/sesi tempat masalah berada; bila ada penanda, sorot teksnya di kolom yang memuatnya. */
+  /**
+   * Tombol "Buka" di Daftar periksa: pindah ke tab dan bab/sesi yang dimaksud, lalu langsung menuju kolomnya.
+   * Bila ada penanda [PERLU SUMBER], kolom panjang digulir sampai baris penanda itu, teksnya diseleksi dan disorot.
+   */
   const openSpot = (w: CheckWhere) => {
     setTab(w.tab);
     if (w.index !== undefined) setIdx(w.index);
-    if (!w.snippet) return;
-    window.setTimeout(() => {
-      // Cocokkan potongan kalimat sebelum penanda agar penanda yang tepat yang disorot.
-      const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    const fieldsIn = (box: ParentNode) => Array.from(box.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'));
+    const box = () => (w.key ? document.querySelector<HTMLElement>(`[data-spot="${w.key}"]`) : null);
+    const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    if (w.snippet) {
+      // Cocokkan teks sebelum penanda agar penanda yang tepat yang dituju (bab bisa memuat beberapa penanda).
       const before = norm(w.before ?? '').slice(-30);
-      const spots = Array.from(document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'))
-        .flatMap((x) => { const r: { el: typeof x; at: number }[] = []; for (let k = x.value.indexOf(NEED_SOURCE); k >= 0; k = x.value.indexOf(NEED_SOURCE, k + 1)) r.push({ el: x, at: k }); return r; });
-      const hit = spots.find((h) => norm(h.el.value.slice(Math.max(0, h.at - 120), h.at)).endsWith(before)) ?? spots[0];
-      const el = hit?.el;
-      const at = hit?.at ?? -1;
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.focus();
-      el.setSelectionRange(at, at + NEED_SOURCE.length);
-    }, 150);
+      void waitFor(() => {
+        const spots = fieldsIn(box() ?? document).flatMap((x) => {
+          const r: { el: typeof x; at: number }[] = [];
+          for (let k = x.value.indexOf(NEED_SOURCE); k >= 0; k = x.value.indexOf(NEED_SOURCE, k + 1)) r.push({ el: x, at: k });
+          return r;
+        });
+        return spots.find((h) => norm(h.el.value.slice(Math.max(0, h.at - 120), h.at)).endsWith(before)) ?? null;
+      }).then((hit) => { if (hit) revealField(hit.el, hit.at, hit.at + NEED_SOURCE.length); });
+      return;
+    }
+    void waitFor<HTMLElement>(() => { const b = box(); return b ? fieldsIn(b)[0] ?? b : null; }, 1200).then((el) => {
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) revealField(el);
+      else if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   };
   // Perkiraan token sebelum meminta; tombol nonaktif bila saldo tidak cukup.
   const left = p.usage.aiLeftRp;
@@ -622,7 +645,6 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const mediaOff = !!mediaBusy || !canWrite || locked;
   const cur = Math.min(idx, Math.max(0, list.length - 1));
 
-  const cover = data.coverAssetId ? images.find((a) => a.id === data.coverAssetId) : undefined;
   const tidyOff = tidyBusy >= 0 || !!tidyAll || !p.usage.aiReady || !canWrite || locked;
   const tidyBtn = (i: number) => {
     const n = tidyNeed(i);
@@ -746,57 +768,41 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'front' && isEbook && (
         <div className={`${card} grid gap-4`}>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
-            {cover ? <img src={assetUrl(cover.id)} alt={cover.caption ?? ''} className="h-28 w-20 rounded bg-gray-50 object-cover" /> : <div className="flex h-28 w-20 items-center justify-center rounded bg-gray-100 text-[10px] text-gray-400 dark:bg-slate-800">{t('studio.coverNone')}</div>}
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="font-semibold dark:text-white">{t('studio.cover')}</div>
-              <p className="text-xs text-gray-500">{isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className={btnGhost} onClick={() => setTab('images')}><Star size={14} /> {cover ? t('studio.coverChange') : t('studio.coverPick')}</button>
-                {cover && <button type="button" className={`${btn} text-red-600`} disabled={!canWrite || locked} onClick={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))}>{t('studio.coverRemove')}</button>}
-              </div>
-            </div>
-          </div>
-          <Field title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
+            selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
+          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={eb.level} onChange={(e) => update({ level: e.target.value as EbookData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
               </select>
             </Field>
-            <Field title={t('studio.edition')}><input className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
+            <Field spot="edition" title={t('studio.edition')}><input className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
           </div>
-          <Field title={t('studio.preface')} hint="150–400 kata"><RichArea rows={6} value={eb.preface} onChange={(v) => update({ preface: v })} /></Field>
-          <Field title={t('studio.introduction')}><RichArea rows={10} value={eb.introduction} onChange={(v) => update({ introduction: v })} /></Field>
+          <Field spot="preface" title={t('studio.preface')} hint="150–400 kata"><RichArea rows={6} value={eb.preface} onChange={(v) => update({ preface: v })} /></Field>
+          <Field spot="introduction" title={t('studio.introduction')}><RichArea rows={10} value={eb.introduction} onChange={(v) => update({ introduction: v })} /></Field>
         </div>
       )}
 
       {tab === 'front' && !isEbook && (
         <div className={`${card} grid gap-4`}>
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
-            {cover ? <img src={assetUrl(cover.id)} alt={cover.caption ?? ''} className="h-28 w-20 rounded bg-gray-50 object-cover" /> : <div className="flex h-28 w-20 items-center justify-center rounded bg-gray-100 text-[10px] text-gray-400 dark:bg-slate-800">{t('studio.coverNone')}</div>}
-            <div className="min-w-0 flex-1 text-sm">
-              <div className="font-semibold dark:text-white">{t('studio.cover')}</div>
-              <p className="text-xs text-gray-500">{isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" className={btnGhost} onClick={() => setTab('images')}><Star size={14} /> {cover ? t('studio.coverChange') : t('studio.coverPick')}</button>
-                {cover && <button type="button" className={`${btn} text-red-600`} disabled={!canWrite || locked} onClick={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))}>{t('studio.coverRemove')}</button>}
-              </div>
-            </div>
-          </div>
-          <Field title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
-          <Field title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
+          <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
+            selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
+          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <Field spot="description" title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field title={t('studio.audience')}><input className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={md.level} onChange={(e) => update({ level: e.target.value as MandiriData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
               </select>
             </Field>
           </div>
-          <Field title={t('studio.outcomes')} hint={t('studio.linesHint')}><LinesArea rows={5} value={md.outcomes} onChange={(v) => update({ outcomes: v })} /></Field>
-          <Field title={t('studio.prerequisites')}><input className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
+          <Field spot="outcomes" title={t('studio.outcomes')} hint={t('studio.linesHint')}><LinesArea rows={5} value={md.outcomes} onChange={(v) => update({ outcomes: v })} /></Field>
+          <Field spot="prerequisites" title={t('studio.prerequisites')}><input className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
         </div>
       )}
 
@@ -825,19 +831,19 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field title={`${t('studio.chapterTitle')} ${cur + 1}`}><input className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.chapterTitle')} ${cur + 1}`}><input className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('CHAPTER', t('studio.aiChapter'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={eb.chapters.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ chapters: eb.chapters.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
                 </div>
-                <Field title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={3} value={c.objectives} onChange={(v) => set({ objectives: v })} /></Field>
-                <Field title={t('studio.chapterIntro')}><RichArea rows={3} value={c.intro} onChange={(v) => set({ intro: v })} /></Field>
-                <Field title={t('studio.content')} hint={t('studio.formatHint')}><RichArea rows={22} value={c.content} onChange={(v) => set({ content: v })} /></Field>
-                <Field title={t('studio.example')}><Area rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
-                <Field title={t('studio.caution')}><Area rows={2} value={c.caution} onChange={(v) => set({ caution: v })} /></Field>
+                <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={3} value={c.objectives} onChange={(v) => set({ objectives: v })} /></Field>
+                <Field spot="intro" title={t('studio.chapterIntro')}><RichArea rows={3} value={c.intro} onChange={(v) => set({ intro: v })} /></Field>
+                <Field spot="content" title={t('studio.content')} hint={t('studio.formatHint')}><RichArea rows={22} value={c.content} onChange={(v) => set({ content: v })} /></Field>
+                <Field spot="example" title={t('studio.example')}><Area rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
+                <Field spot="caution" title={t('studio.caution')}><Area rows={2} value={c.caution} onChange={(v) => set({ caution: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.summary} onChange={(v) => set({ summary: v })} /></Field>
-                  <Field title={t('studio.exercises')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.exercises} onChange={(v) => set({ exercises: v })} /></Field>
+                  <Field spot="summary" title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.summary} onChange={(v) => set({ summary: v })} /></Field>
+                  <Field spot="exercises" title={t('studio.exercises')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.exercises} onChange={(v) => set({ exercises: v })} /></Field>
                 </div>
               </div>
             );
@@ -849,16 +855,16 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field title={`${t('studio.sessionTitle')} ${cur + 1}`}><input className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.sessionTitle')} ${cur + 1}`}><input className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('SESSION', t('studio.aiSession'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={md.sessions.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ sessions: md.sessions.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
                 </div>
-                <Field title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={2} value={s.objectives} onChange={(v) => set({ objectives: v })} /></Field>
-                <Field title={t('studio.content')} hint={t('studio.formatHintText')}><RichArea rows={18} value={s.content} onChange={(v) => set({ content: v })} /></Field>
+                <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={2} value={s.objectives} onChange={(v) => set({ objectives: v })} /></Field>
+                <Field spot="content" title={t('studio.content')} hint={t('studio.formatHintText')}><RichArea rows={18} value={s.content} onChange={(v) => set({ content: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                  <Field title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
-                  <Field title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
+                  <Field spot="videoUrl" title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
+                  <Field spot="videoMinutes" title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
                 </div>
                 {videos.length > 0 && (
                   <Field title={t('studio.sessionVideo')} hint={t('studio.aiVideoHint')}>
@@ -868,8 +874,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                     </select>
                   </Field>
                 )}
-                <Field title={t('studio.example')}><RichArea rows={4} value={s.example} onChange={(v) => set({ example: v })} /></Field>
-                <Field title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={4} value={s.summary} onChange={(v) => set({ summary: v })} /></Field>
+                <Field spot="example" title={t('studio.example')}><RichArea rows={4} value={s.example} onChange={(v) => set({ example: v })} /></Field>
+                <Field spot="summary" title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={4} value={s.summary} onChange={(v) => set({ summary: v })} /></Field>
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className={label}>{t('studio.quiz')} ({s.quiz.length})</span>
@@ -885,8 +891,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       {tab === 'back' && isEbook && (
         <div className={`${card} grid gap-4`}>
-          <Field title={t('studio.closing')}><RichArea rows={6} value={eb.closing} onChange={(v) => update({ closing: v })} /></Field>
-          <Field title={t('studio.references')} hint={t('studio.referencesHint')}><LinesArea rows={6} value={eb.references} onChange={(v) => update({ references: v })} /></Field>
+          <Field spot="closing" title={t('studio.closing')}><RichArea rows={6} value={eb.closing} onChange={(v) => update({ closing: v })} /></Field>
+          <Field spot="references" title={t('studio.references')} hint={t('studio.referencesHint')}><LinesArea rows={6} value={eb.references} onChange={(v) => update({ references: v })} /></Field>
           <Field title={t('studio.glossary')} hint={t('studio.glossaryHint')}>
             <LinesArea rows={6} value={eb.glossary.map((g) => `${g.term}: ${g.definition}`)}
               onChange={(v) => update({ glossary: v.map((l) => { const k = l.indexOf(':'); return k > 0 ? { term: l.slice(0, k).trim(), definition: l.slice(k + 1).trim() } : { term: l.trim(), definition: '' }; }) })} />
@@ -908,7 +914,10 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               ))}
             </div>
           </div>
-          <Field title={t('studio.aboutAuthor')}><AuthorField value={eb.aboutAuthor} onChange={(v) => update({ aboutAuthor: v })} disabled={!canWrite || locked} /></Field>
+          <Field spot="aboutAuthor" title={t('studio.aboutAuthor')}><AuthorField value={eb.aboutAuthor} onChange={(v) => update({ aboutAuthor: v })} disabled={!canWrite || locked} /></Field>
+          <StudioImageSlot title={t('studio.backCover')} hint={t('studio.backCoverHint')} images={images}
+            selectedId={eb.backCoverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
+            onPick={(id) => commit({ backCoverAssetId: id }, t('studio.backCoverSet'))} onClear={() => commit({ backCoverAssetId: '' }, t('studio.backCoverRemoved'))} />
         </div>
       )}
 
@@ -936,7 +945,56 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t('studio.upload')}
               </button>
             </div>
-            <p className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</p>
+            <p className="text-xs text-gray-500">{t('studio.uploadAutoShrink')}</p>
+          </div>
+
+          <div className={card}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold dark:text-white"><Images size={16} className="text-digitalcoop-600" /> {t('studio.galleryTitle', { n: images.length + videos.length })}</div>
+              <span className="text-xs text-gray-500">{t('studio.storage')}: {mb(p.usage.usedBytes)} / {mb(p.usage.quotaBytes)} MB</span>
+            </div>
+            {images.length + videos.length === 0 && <p className="text-sm text-gray-500">{t('studio.galleryEmpty')}</p>}
+            {(images.length > 0 || videos.length > 0) && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {images.map((a) => {
+                  const code = imageCodeOf(a.id, a.caption);
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
+                      <div className="mt-1 flex gap-1">
+                        <button type="button" disabled={!canWrite || locked}
+                          className={`flex-1 rounded border px-2 py-1 text-[11px] ${data.coverAssetId === a.id ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-gray-300 dark:border-slate-700'}`}
+                          onClick={() => (data.coverAssetId === a.id ? undefined : commit({ coverAssetId: a.id }, t('studio.coverSet')))}>
+                          <Star size={11} className="mr-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
+                        </button>
+                        {isEbook && (
+                          <button type="button" disabled={!canWrite || locked}
+                            className={`flex-1 rounded border px-2 py-1 text-[11px] ${eb.backCoverAssetId === a.id ? 'border-sky-400 bg-sky-50 font-semibold text-sky-800' : 'border-gray-300 dark:border-slate-700'}`}
+                            onClick={() => (eb.backCoverAssetId === a.id ? undefined : commit({ backCoverAssetId: a.id }, t('studio.backCoverSet')))}>
+                            {eb.backCoverAssetId === a.id ? t('studio.backCoverIs') : t('studio.backCoverMake')}
+                          </button>
+                        )}
+                        <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" title={t('studio.copyCode')} onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
+                        <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {videos.map((a) => {
+                  const used = md.sessions?.findIndex((x) => x.videoAssetId === a.id) ?? -1;
+                  return (
+                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
+                      <video src={assetUrl(a.id)} controls preload="metadata" className="h-32 w-full rounded bg-black" />
+                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
+                      <div className="text-[11px] text-gray-500">{a.source === 'UPLOAD' ? t('studio.srcUpload') : t('studio.aiVideo')} · {mb(a.bytes)} MB{used >= 0 && ` · Sesi ${used + 1}`}</div>
+                      <div className="mt-1 flex justify-end"><button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button></div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -1035,42 +1093,6 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             </div>
           )}
 
-          {(images.length > 0 || videos.length > 0) && (
-            <div className={card}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {images.map((a) => {
-                  const code = imageCodeOf(a.id, a.caption);
-                  return (
-                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                      <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full rounded bg-gray-50 object-contain" loading="lazy" />
-                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
-                      <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
-                      <div className="mt-1 flex gap-1">
-                        <button type="button" disabled={!canWrite || locked}
-                          className={`flex-1 rounded border px-2 py-1 text-[11px] ${data.coverAssetId === a.id ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-gray-300 dark:border-slate-700'}`}
-                          onClick={() => (data.coverAssetId === a.id ? undefined : commit({ coverAssetId: a.id }, t('studio.coverSet')))}>
-                          <Star size={11} className="mr-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
-                        </button>
-                        <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] dark:border-slate-700" title={t('studio.copyCode')} onClick={() => { void navigator.clipboard?.writeText(code); toast.success(t('studio.codeCopied')); }}>{t('studio.copyCode')}</button>
-                        <button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {videos.map((a) => {
-                  const used = md.sessions?.findIndex((x) => x.videoAssetId === a.id) ?? -1;
-                  return (
-                    <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
-                      <video src={assetUrl(a.id)} controls preload="metadata" className="h-32 w-full rounded bg-black" />
-                      <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
-                      <div className="text-[11px] text-gray-500">{a.source === 'UPLOAD' ? t('studio.srcUpload') : t('studio.aiVideo')} · {mb(a.bytes)} MB{used >= 0 && ` · Sesi ${used + 1}`}</div>
-                      <div className="mt-1 flex justify-end"><button type="button" className="rounded px-2 text-red-600" onClick={() => removeAsset(a.id)}><Trash2 size={13} /></button></div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
