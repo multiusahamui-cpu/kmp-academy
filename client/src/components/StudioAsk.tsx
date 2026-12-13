@@ -1,0 +1,129 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Bot, Copy, Loader2, Send, Trash2, User } from 'lucide-react';
+import { useT } from '../i18n';
+import { apiMessage } from '../services/payments';
+import { toast } from '../services/toast';
+import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } from '../services/studio';
+import type { EbookData, MandiriData } from '@shared/studio';
+
+const rp = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`;
+const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+
+/** Tanya AI: pertanyaan bebas atau pemeriksaan bab/sesi/seluruh naskah. Jawaban hanya saran; naskah tidak diubah. */
+const StudioAsk: React.FC<{
+  projectId: string; isEbook: boolean; itemTitles: string[]; currentIdx: number; title: string; topic: string;
+  data: EbookData | MandiriData; usage: StudioUsage; disabled: boolean; onUsage: (u: StudioUsage) => void;
+}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, disabled, onUsage }) => {
+  const t = useT();
+  const unit = isEbook ? t('studio.askUnitChapter') : t('studio.askUnitSession');
+  const [msgs, setMsgs] = useState<StudioChatMessage[] | null>(null);
+  const [mode, setMode] = useState<AskMode>('FREE');
+  const [index, setIndex] = useState(currentIdx);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    studioApi.chat(projectId).then((r) => setMsgs(r.data.data.messages)).catch(() => setMsgs([]));
+  }, [projectId]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy]);
+  useEffect(() => { setIndex(Math.min(currentIdx, Math.max(0, itemTitles.length - 1))); }, [currentIdx, itemTitles.length]);
+
+  const presets: string[] = mode === 'FREE'
+    ? [t('studio.askPresetFree1'), t('studio.askPresetFree2'), t('studio.askPresetFree3')]
+    : [t('studio.askPresetReview1'), t('studio.askPresetReview2'), t('studio.askPresetReview3')];
+
+  const send = async () => {
+    const question = q.trim() || (mode !== 'FREE' ? t('studio.askPresetReview1') : '');
+    if (question.length < 3) { toast.error(t('studio.askEmpty')); return; }
+    setBusy(true);
+    try {
+      const r = await studioApi.ask(projectId, { mode, question, index: mode === 'ITEM' ? index : undefined, title, topic, data });
+      setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
+      onUsage(r.data.data.usage);
+      setQ('');
+    } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setBusy(false); }
+  };
+  const clear = async () => {
+    if (!window.confirm(t('studio.askConfirmClear'))) return;
+    try { await studioApi.clearChat(projectId); setMsgs([]); } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); }
+  };
+  const label = (m: StudioChatMessage) => (m.mode === 'FREE' ? t('studio.askModeFree') : m.mode === 'ALL' ? t('studio.askModeAll') : `${t('studio.askReviewOf')} ${unit} ${(m.itemIndex ?? 0) + 1}`);
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="flex min-h-[420px] flex-col rounded-xl border border-gray-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2 dark:border-slate-800">
+          <span className="text-sm font-bold dark:text-white">{t('studio.askTitle')}</span>
+          {!!msgs?.length && <button type="button" onClick={clear} className="flex items-center gap-1 text-xs text-gray-500 hover:text-red-600"><Trash2 size={13} /> {t('studio.askClear')}</button>}
+        </div>
+        <div className="max-h-[560px] flex-1 space-y-3 overflow-y-auto p-4">
+          {msgs === null && <div className="flex justify-center p-6"><Loader2 className="animate-spin text-digitalcoop-600" /></div>}
+          {msgs?.length === 0 && <p className="p-6 text-center text-sm text-gray-500">{t('studio.askEmptyHistory')}</p>}
+          {msgs?.map((m) => (
+            <div key={m.id} className={`flex gap-2 ${m.role === 'USER' ? 'justify-end' : ''}`}>
+              {m.role === 'AI' && <Bot size={18} className="mt-1 shrink-0 text-digitalcoop-600" />}
+              <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === 'USER' ? 'bg-digitalcoop-600 text-white' : 'bg-gray-50 text-gray-800 dark:bg-slate-800 dark:text-slate-100'}`}>
+                <div className={`mb-1 text-[10px] uppercase tracking-wide ${m.role === 'USER' ? 'text-white/80' : 'text-gray-500'}`}>{label(m)}</div>
+                <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                {m.role === 'AI' && (
+                  <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-gray-500">
+                    <span>{t('studio.askCost', { a: rp(m.costRp) })}</span>
+                    <button type="button" className="flex items-center gap-1 hover:text-digitalcoop-700" onClick={() => { void navigator.clipboard.writeText(m.content); toast.success(t('studio.askCopied')); }}><Copy size={12} /> {t('studio.askCopy')}</button>
+                  </div>
+                )}
+              </div>
+              {m.role === 'USER' && <User size={18} className="mt-1 shrink-0 text-gray-400" />}
+            </div>
+          ))}
+          {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {mode === 'FREE' ? t('studio.askThinking') : t('studio.askReading')}</div>}
+          <div ref={endRef} />
+        </div>
+        <div className="space-y-2 border-t border-gray-100 p-3 dark:border-slate-800">
+          <textarea className={input} rows={3} value={q} onChange={(e) => setQ(e.target.value)} maxLength={4000} disabled={busy || disabled}
+            placeholder={mode === 'FREE' ? t('studio.askPhFree') : t('studio.askPhReview')}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-gray-500">{t('studio.askBalance', { a: rp(usage.aiLeftRp) })} · Ctrl+Enter</span>
+            <button type="button" disabled={busy || disabled || !usage.aiReady} onClick={send}
+              className="flex items-center gap-2 rounded-lg bg-digitalcoop-600 px-4 py-2 text-sm font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {t('studio.askSend')}
+            </button>
+          </div>
+          {!usage.aiReady && <p className="text-xs text-gray-500">{t('studio.aiOffHint')}</p>}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askWhat')}</div>
+          {(['FREE', 'ITEM', 'ALL'] as AskMode[]).map((m) => (
+            <label key={m} className="mb-1 flex cursor-pointer items-start gap-2 rounded-lg p-2 text-sm hover:bg-gray-50 dark:hover:bg-slate-800">
+              <input type="radio" name="ask-mode" className="mt-1" checked={mode === m} onChange={() => setMode(m)} />
+              <span>
+                <span className="font-semibold dark:text-white">{m === 'FREE' ? t('studio.askModeFree') : m === 'ITEM' ? t('studio.askModeItem', { u: unit }) : t('studio.askModeAll')}</span>
+                <span className="block text-xs text-gray-500">{m === 'FREE' ? t('studio.askModeFreeHint') : m === 'ITEM' ? t('studio.askModeItemHint') : t('studio.askModeAllHint')}</span>
+              </span>
+            </label>
+          ))}
+          {mode === 'ITEM' && (
+            <select className={`${input} mt-1`} value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+              {itemTitles.map((x, i) => <option key={i} value={i}>{unit} {i + 1}: {x || '…'}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askExamples')}</div>
+          <div className="space-y-1">
+            {presets.map((x) => (
+              <button key={x} type="button" onClick={() => setQ(x)} className="block w-full rounded-lg border border-gray-200 px-2 py-1.5 text-left text-xs text-gray-700 hover:border-digitalcoop-400 dark:border-slate-700 dark:text-slate-300">{x}</button>
+            ))}
+          </div>
+          <p className="mt-3 text-[11px] text-gray-500">{t('studio.askNote')}</p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default StudioAsk;

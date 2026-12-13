@@ -87,3 +87,20 @@ export const jobsApi = {
   runs: async (id: string) => (await api.get(`/admin/jobs/${id}/runs`)).data.data as JobRun[],
   run: async (id: string) => (await api.post(`/admin/jobs/${id}/run`)).data.data as { status: 'OK' | 'ERROR'; affected: number; error: string | null },
 };
+
+export interface AiUsageReport {
+  days: number;
+  ready: { claude: boolean; fal: boolean };
+  totals: { requests: number; ok: number; failed: number; creators: number; promptTokens: number; completionTokens: number; costRp: number };
+  allTime: { costRp: number; promptTokens: number; completionTokens: number };
+  lapak: { budgetRp: number; spentRp: number; leftRp: number };
+  byModel: { model: string; requests: number; promptTokens: number; completionTokens: number; costRp: number; units: number }[];
+  byTask: { task: string; requests: number; failed: number; promptTokens: number; completionTokens: number; costRp: number }[];
+  daily: { day: string; requests: number; tokens: number; costRp: number }[];
+  creators: { name: string; requests: number; tokens: number; costRp: number; leftRp: number }[];
+  recent: { at: string; name: string; task: string; model: string | null; ok: boolean; promptTokens: number | null; completionTokens: number | null; costRp: number; units: number | null }[];
+}
+
+export const aiUsageApi = {
+  get: (days: number): Promise<AiUsageReport> => api.get('/admin/ai-usage', { params: { days } }).then((r) => r.data.data),
+};

@@ -40,6 +40,7 @@ import {
   Network,
   Store,
   PenTool,
+  Bot,
 } from "lucide-react";
 import CartDrawer from "./CartDrawer";
 import InformationCenterModal from "./InformationCenterModal";
@@ -198,6 +199,7 @@ export const Layout: React.FC<LayoutProps> = ({
           { isDivider: true, sectionTitle: "System Control" },
           { id: "users", label: "Manajemen User", icon: Users },
           { id: "system-config", label: "Konfigurasi Sistem", icon: SlidersHorizontal },
+          { id: "ai-usage", label: "Pemakaian AI", icon: Bot },
           { id: "node-rules", label: "Aturan Program Node", icon: Coins },
           { id: "node-tree", label: "Matriks Binary Node", icon: Network },
           { id: "node-network", label: "Analisa Jaringan", icon: BarChart },
@@ -243,6 +245,7 @@ export const Layout: React.FC<LayoutProps> = ({
           dashboardItem,
           { isDivider: true, sectionTitle: "Administration" },
           { id: "finance", label: "Keuangan & Settlement", icon: Banknote },
+          { id: "ai-usage", label: "Pemakaian AI", icon: Bot },
           { id: "kyc-review", label: "Verifikasi KYC", icon: ShieldCheck },
           { id: "payouts", label: "Pencairan Bagi Hasil", icon: Wallet },
           { id: "categories", label: "Manajemen Kategori", icon: Tags },

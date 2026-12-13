@@ -15,6 +15,7 @@ import * as partner from "../controllers/partnerController";
 import * as nodeTopupAdmin from "../controllers/adminNodeTopupController";
 import * as userStatus from "../controllers/userStatusController";
 import * as nodeWithdrawalAdmin from "../controllers/adminNodeWithdrawalController";
+import * as aiUsage from "../controllers/aiUsageController";
 
 const router = Router();
 
@@ -22,6 +23,8 @@ router.use(authenticateToken);
 
 // Stats
 router.get("/stats", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), report.getDashboardStats);
+// Pemakaian AI Content Studio (token Claude, gambar/video fal, biaya)
+router.get("/ai-usage", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), aiUsage.getAiUsage);
 
 // Users
 router.get("/users", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), admin.getAllUsers);
