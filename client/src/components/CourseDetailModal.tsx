@@ -58,6 +58,9 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     <h3 className="text-2xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">
                        {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.finalPrice ?? course.price)}
                     </h3>
+                    {(course.ntk || (course.edition ?? 1) > 1) && (
+                       <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{(course.edition ?? 1) > 1 && <span className="mr-2 rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">{t('shop.editionBadge', { n: course.edition ?? 1 })}</span>}{course.ntk && <>NTK {course.ntk}</>}</p>
+                    )}
                     {(course.rewardPointPercentEffective ?? 0) > 0 && (course.finalPrice ?? course.price) > 0 && (
                        <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">{t('shop.rewardPoints', { p: Math.floor(((course.finalPrice ?? course.price) * (course.rewardPointPercentEffective ?? 0)) / 100 / 1000).toLocaleString('id-ID'), pct: course.rewardPointPercentEffective ?? 0 })}</p>
                     )}

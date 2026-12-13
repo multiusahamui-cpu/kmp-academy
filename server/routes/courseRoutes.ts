@@ -1,6 +1,7 @@
 import { Router } from "express";
 import * as course from "../controllers/courseController";
 import * as authoring from "../controllers/courseAuthoringController";
+import * as studio from "../controllers/studioController";
 import * as category from "../controllers/categoryController";
 import * as report from "../controllers/reportController";
 import { authenticateToken, requireRole } from "../middleware/auth";
@@ -26,6 +27,11 @@ router.delete("/categories/:id", ...categoryAdmin, category.deleteCategory);
 router.get("/reviews", ...reviewer, authoring.listCourseReviews);
 router.post("/reviews/:id/decision", ...reviewer, authoring.decideCourseReview);
 router.post("/reviews/:id/unpublish", ...reviewer, authoring.unpublishCourse);
+// Revisi edisi dari Content Studio: edisi yang tayang tetap dijual sampai revisi disetujui.
+router.get("/revisions", ...reviewer, studio.listRevisions);
+router.get("/revisions/:id/modules/:index", ...reviewer, studio.revisionModule);
+router.get("/revisions/:id/modules/:index/file", ...reviewer, studio.revisionModuleFile);
+router.post("/revisions/:id/decision", ...reviewer, studio.decideRevision);
 
 // Creator
 router.get("/creator/dashboard", ...creator, authoring.getCreatorCourses);

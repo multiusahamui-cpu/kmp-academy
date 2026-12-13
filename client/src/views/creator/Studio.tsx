@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
+  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
@@ -8,6 +8,7 @@ import StudioAsk from '../../components/StudioAsk';
 import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
+import { stageEditable, type StudioStage } from '@shared/studio-edition';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -106,6 +107,19 @@ const UsageBar: React.FC<{ usage: StudioUsage; onAdd?: () => void }> = ({ usage,
   );
 };
 
+const STAGE_CLS: Record<StudioStage, string> = {
+  DRAFT: 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300',
+  REVIEW: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  LIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+  NEXT: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+  REVISION: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+};
+/** Lencana tahap proyek: edisi yang tayang (LIVE) atau yang sedang disusun/direview (NEXT/REVISION). */
+const StageBadge: React.FC<{ stage: StudioStage; live: number; next: number }> = ({ stage, live, next }) => {
+  const t = useT();
+  return <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${STAGE_CLS[stage]}`}>{t(`studio.stage${stage}`, { n: stage === 'LIVE' ? live : next })}</span>;
+};
+
 // ---------------------------------------------------------------------------------- halaman utama
 
 const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }> = ({ onOpenLapak, onOpenCourses }) => {
@@ -120,6 +134,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
   const [busy, setBusy] = useState(false);
 
   const [guide, setGuide] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const load = useCallback(async () => {
     try {
       const res = await studioApi.list();
@@ -192,15 +207,16 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
         <h2 className="mb-3 font-bold dark:text-white">{t('studio.myProjects')}</h2>
         {rows.length === 0 ? <p className="text-sm text-gray-500">{t('studio.empty')}</p> : (
           <div className="divide-y divide-gray-100 dark:divide-slate-800">
-            {rows.map((r) => (
+            {rows.filter((r) => !r.archivedAt || showArchived).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt)).map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <button type="button" className="text-left" onClick={() => setOpenId(r.id)}>
                   <div className="flex items-center gap-2 font-semibold text-gray-900 hover:text-digitalcoop-700 dark:text-white">
                     {r.kind === 'EBOOK' ? <BookOpen size={15} /> : <GraduationCap size={15} />} {r.title}
+                    {r.courseId && <StageBadge stage={r.stage} live={r.courseEdition ?? 1} next={r.edition} />}
+                    {r.archivedAt && <span className="rounded bg-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-slate-700 dark:text-slate-300">{t('studio.archived')}</span>}
                   </div>
                   <div className="text-xs text-gray-500">
                     {r.kind === 'EBOOK' ? 'E-Book' : t('studio.mandiri')} · {t('studio.updated')} {date(r.updatedAt)}
-                    {r.courseId && <> · {t('studio.inAcademy')}: {r.courseStatus ?? '-'}</>}
                   </div>
                 </button>
                 <div className="flex gap-2">
@@ -209,6 +225,14 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {rows.some((r) => r.archivedAt) && (
+          <div className="mt-3 border-t border-gray-100 pt-3 dark:border-slate-800">
+            <button type="button" className="text-sm font-semibold text-digitalcoop-700 hover:underline dark:text-digitalcoop-300" onClick={() => setShowArchived((v) => !v)}>
+              <Archive size={14} className="mr-1 inline" />{showArchived ? t('studio.hideArchived') : t('studio.showArchived', { n: rows.filter((r) => r.archivedAt).length })}
+            </button>
+            {showArchived && <p className="mt-1 text-xs text-gray-500">{t('studio.archivedHint')}</p>}
           </div>
         )}
       </div>
@@ -327,8 +351,25 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const eb = data as EbookData;
   const md = data as MandiriData;
   const update = (patch: Partial<EbookData> | Partial<MandiriData>) => { setData({ ...data, ...patch } as EbookData | MandiriData); setDirty(true); };
-  const locked = !!p.course && !['DRAFT', 'REJECTED'].includes(p.course.status);
+  const locked = !stageEditable(p.stage);
   const canWrite = p.usage.lapak.usable;
+
+  const liveEdition = p.course?.edition ?? 1;
+  const archiveToggle = async () => {
+    try {
+      const res = await studioApi.archive(p.id, !p.archivedAt);
+      toast.success(res.data.message);
+      await load();
+    } catch (err) { toast.error(apiMessage(err, t('studio.saveFail'))); }
+  };
+  const nextEdition = async () => {
+    if (!window.confirm(t('studio.edNextConfirm', { n: liveEdition + 1, cur: liveEdition }))) return;
+    try {
+      const res = await studioApi.nextEdition(p.id);
+      toast.success(res.data.message);
+      await load();
+    } catch (err) { toast.error(apiMessage(err, t('studio.saveFail'))); }
+  };
 
   const save = async (): Promise<boolean> => {
     setSaving(true);
@@ -459,7 +500,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
   const send = async () => {
     if (dirty && !(await save())) return;
-    if (!window.confirm(t('studio.confirmSend'))) return;
+    if (!window.confirm(p.stage === 'NEXT' ? t('studio.confirmSendEdition', { n: p.edition, cur: liveEdition }) : t('studio.confirmSend'))) return;
     setSending(true); setSendProblems([]);
     try {
       const res = await studioApi.send(p.id);
@@ -625,9 +666,34 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       <div className={card}>
         <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-digitalcoop-700">{isEbook ? <BookOpen size={14} /> : <GraduationCap size={14} />} {isEbook ? 'E-Book' : t('studio.mandiri')}</div>
         <input className={`${input} text-lg font-bold`} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={150} />
-        {locked && <p className="mt-2 text-xs text-amber-700">{t('studio.locked')}</p>}
+        {p.stage === 'REVIEW' && <p className="mt-2 text-xs text-amber-700">{t('studio.locked')}</p>}
         {!canWrite && <p className="mt-2 text-xs text-amber-700">{t('studio.readOnly')}</p>}
       </div>
+
+      {p.stage === 'LIVE' && (
+        <div className="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-900/50 dark:bg-green-900/10">
+          <div className="flex items-center gap-2 font-bold text-green-800 dark:text-green-300"><CheckCircle2 size={16} /> {t('studio.edLiveTitle')}</div>
+          <p className="mt-1 text-sm text-green-900 dark:text-green-200">{t('studio.edLiveBody', { n: liveEdition, ntk: p.course?.ntk ? ` · NTK ${p.course.ntk}` : '' })}</p>
+          {p.archivedAt && <p className="mt-1 text-xs font-semibold text-gray-600 dark:text-slate-400">{t('studio.edArchivedNote')}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} disabled={!canWrite} onClick={nextEdition}><Plus size={14} /> {t('studio.edNext')}</button>
+            <button type="button" className={btnGhost} onClick={archiveToggle}><Archive size={14} /> {p.archivedAt ? t('studio.edUnarchive') : t('studio.edArchive')}</button>
+          </div>
+        </div>
+      )}
+      {p.stage === 'NEXT' && (
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900/50 dark:bg-blue-900/10">
+          <div className="font-bold text-blue-800 dark:text-blue-300">{t('studio.edNextTitle', { n: p.edition })}</div>
+          <p className="mt-1 text-sm text-blue-900 dark:text-blue-200">{t('studio.edNextBody', { n: p.edition, cur: liveEdition })}</p>
+          {p.revision?.status === 'REJECTED' && p.revision.edition === p.edition && <p className="mt-2 rounded bg-white/70 p-2 text-sm text-red-700 dark:bg-slate-900/50">{t('studio.edRejected', { n: p.revision.edition, note: p.revision.reviewNote ?? '-' })}</p>}
+        </div>
+      )}
+      {p.stage === 'REVISION' && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-900/10">
+          <div className="font-bold text-amber-800 dark:text-amber-300">{t('studio.edRevTitle', { n: p.edition })}</div>
+          <p className="mt-1 text-sm text-amber-900 dark:text-amber-200">{t('studio.edRevBody', { n: p.edition, cur: liveEdition })}</p>
+        </div>
+      )}
 
       {tab !== 'check' && (
         <div className="grid gap-3 md:grid-cols-[1fr_1.4fr]">
@@ -1046,7 +1112,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             <p className="text-sm text-gray-600 dark:text-slate-300">{isEbook ? t('studio.sendIntroEbook') : t('studio.sendIntroMandiri')}</p>
             {p.course && (
               <div className="rounded-lg bg-gray-50 p-3 text-sm dark:bg-slate-800">
-                {t('studio.inAcademy')}: <b>{p.course.status}</b>{p.course.ntk && <> · NTK <b>{p.course.ntk}</b></>}
+                {t('studio.inAcademy')}: <StageBadge stage={p.stage} live={liveEdition} next={p.edition} />{p.course.ntk && <> · NTK <b>{p.course.ntk}</b></>}
                 {p.course.reviewNote && <div className="mt-1 text-xs text-gray-600">{t('studio.reviewNote')}: {p.course.reviewNote}</div>}
               </div>
             )}
@@ -1058,7 +1124,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 </button>
               )}
               <button type="button" className={btnPrimary} disabled={sending || blocks.length > 0 || !canWrite || locked} onClick={send}>
-                {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {p.course ? t('studio.resend') : t('studio.send')}
+                {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {p.stage === 'NEXT' ? t('studio.sendEdition', { n: p.edition }) : p.course ? t('studio.resend') : t('studio.send')}
               </button>
               {p.course && onOpenCourses && <button type="button" className={btnGhost} onClick={onOpenCourses}>{t('studio.openCourses')}</button>}
             </div>

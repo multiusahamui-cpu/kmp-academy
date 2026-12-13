@@ -13,7 +13,110 @@ interface ReviewRow {
   rewardPointPercent?: number | null;
 }
 
-const FILTERS = ['PENDING_REVIEW', 'PUBLISHED', 'REJECTED', 'UNPUBLISHED'];
+const FILTERS = ['PENDING_REVIEW', 'REVISIONS', 'PUBLISHED', 'REJECTED', 'UNPUBLISHED'];
+
+interface RevisionRow {
+  id: string; courseId: string; edition: number; title: string; status: string; submittedAt: string; reviewNote: string | null;
+  currentTitle: string; currentEdition: number; ntk: string | null; type: string; instructorName: string | null; enrollmentCount: number;
+  moduleCount: number; questionCount: number; modules: { index: number; title: string; type: string; isFreePreview: boolean; hasFile: boolean }[];
+}
+
+/** Revisi edisi dari Content Studio: edisi yang tayang tetap dijual sampai diputuskan. */
+const RevisionReviews: React.FC = () => {
+  const { t, lang } = useI18n();
+  const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US') : '-');
+  const [rows, setRows] = useState<RevisionRow[] | null>(null);
+  const [sel, setSel] = useState<RevisionRow | null>(null);
+  const [preview, setPreview] = useState<{ title: string; text?: string; url?: string } | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setRows(null);
+    try { setRows((await courseReviewApi.revisions()).data.data as RevisionRow[]); } catch (err) { setError(apiMessage(err, t('adm2.crLoadFail'))); setRows([]); }
+  }, [t]);
+  useEffect(() => { void load(); }, [load]);
+
+  const view = async (i: number, title: string) => {
+    if (!sel) return;
+    setError('');
+    try {
+      const d = (await courseReviewApi.revisionModule(sel.id, i)).data.data as { type: string; text?: string; url?: string };
+      setPreview({ title, text: d.type === 'TEXT' ? d.text ?? '' : undefined, url: d.type === 'TEXT' ? undefined : d.url });
+    } catch (err) { setError(apiMessage(err, t('adm2.crModFail'))); }
+  };
+  const decide = async (decision: 'APPROVE' | 'REJECT') => {
+    if (!sel) return;
+    if (decision === 'REJECT' && note.trim().length < 10) { setError(t('adm2.crNoteReq')); return; }
+    setBusy(true); setError('');
+    try {
+      await courseReviewApi.decideRevision(sel.id, decision, note.trim());
+      setSel(null); setPreview(null); setNote('');
+      await load();
+    } catch (err) { setError(apiMessage(err, t('adm2.crSaveFail'))); } finally { setBusy(false); }
+  };
+  const meta = (r: RevisionRow) => t('adm2.crRevMeta', { c: r.instructorName ?? '-', from: r.currentEdition, to: r.edition, m: r.moduleCount, q: r.questionCount, b: r.enrollmentCount, d: fmt(r.submittedAt) });
+
+  if (sel) return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <button onClick={() => { setSel(null); setError(''); setPreview(null); }} className="text-sm font-medium text-digitalcoop-700 hover:underline dark:text-digitalcoop-300">&larr; {t('adm2.crBack')}</button>
+      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white">{sel.title} <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">{t('shop.editionBadge', { n: sel.edition })}</span></h2>
+        <p className="mt-1 text-sm text-gray-500">{meta(sel)}</p>
+        <p className="mt-1 text-xs text-gray-500">{t('adm2.crRevSame', { t: sel.currentTitle, e: sel.currentEdition, ntk: sel.ntk ? ` · NTK ${sel.ntk}` : '' })}</p>
+        <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-900/20 dark:text-blue-200">{t('adm2.crRevIntro')}</p>
+      </div>
+      <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <ul className="divide-y divide-gray-100 dark:divide-slate-800">
+          {sel.modules.map((m) => (
+            <li key={m.index} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="text-gray-800 dark:text-slate-200">{m.index + 1}. {m.title} <span className="text-xs text-gray-400">({m.type}{m.isFreePreview ? t('adm2.crFreePrev') : ''})</span></span>
+              <button onClick={() => void view(m.index, m.title)} className="text-xs font-bold text-digitalcoop-700 hover:underline dark:text-digitalcoop-300">{t('adm2.crView')}</button>
+            </li>
+          ))}
+        </ul>
+        {preview && (
+          <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/50">
+            <p className="mb-2 font-bold">{preview.title}</p>
+            {preview.text !== undefined ? <p className="whitespace-pre-line">{preview.text}</p> : (
+              <a href={preview.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-digitalcoop-700 hover:underline dark:text-digitalcoop-300"><ExternalLink size={14} /> {t('adm2.crOpenFile')}</a>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <h3 className="font-bold text-gray-900 dark:text-white">{t('adm2.crDecision')}</h3>
+        <textarea className={inputClass} rows={3} maxLength={500} placeholder={t('adm2.crNotePh')} value={note} onChange={(e) => setNote(e.target.value)} />
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="flex gap-3">
+          <button disabled={busy} onClick={() => void decide('APPROVE')} className={`${btnPrimary} flex items-center gap-2`}><CheckCircle size={16} /> {t('adm2.crRevApprove')}</button>
+          <button disabled={busy} onClick={() => void decide('REJECT')} className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"><XCircle size={16} /> {t('adm2.reject')}</button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+      {!rows ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-digitalcoop-600" /></div> : rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-slate-700">{t('adm2.crRevNone')}</p>
+      ) : (
+        <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+          {rows.map((r) => (
+            <button key={r.id} onClick={() => { setSel(r); setNote(''); setPreview(null); setError(''); }} className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-gray-50 dark:hover:bg-slate-800">
+              <span>
+                <span className="block font-bold text-gray-900 dark:text-white">{r.title}</span>
+                <span className="text-xs text-gray-500">{meta(r)}</span>
+              </span>
+              <span className="shrink-0 rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">{t('shop.editionBadge', { n: r.edition })}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+};
 
 const CourseReviews: React.FC = () => {
   const { t, lang } = useI18n();
@@ -29,6 +132,7 @@ const CourseReviews: React.FC = () => {
 
   const load = useCallback(async () => {
     setRows(null);
+    if (filter === 'REVISIONS') return;
     try { setRows((await courseReviewApi.list(filter)).data.data as ReviewRow[]); } catch (err) { setError(apiMessage(err, t('adm2.crLoadFail'))); setRows([]); }
   }, [filter, t]);
   useEffect(() => { void load(); }, [load]);
@@ -150,6 +254,7 @@ const CourseReviews: React.FC = () => {
       <div className="mb-4 flex flex-wrap gap-2">
         {FILTERS.map((id) => <button key={id} onClick={() => setFilter(id)} className={`rounded-full border px-4 py-1.5 text-sm font-medium ${filter === id ? 'border-digitalcoop-600 bg-digitalcoop-50 text-digitalcoop-700 dark:bg-digitalcoop-900/20' : 'border-gray-300 text-gray-600 dark:border-slate-600 dark:text-slate-300'}`}>{t(`adm2.cr${id}`)}</button>)}
       </div>
+      {filter === 'REVISIONS' ? <RevisionReviews /> : <>
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
       {!rows ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-digitalcoop-600" /></div> : rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-slate-700">{t('adm2.crNone')}</p>
@@ -169,6 +274,7 @@ const CourseReviews: React.FC = () => {
           })}
         </div>
       )}
+      </>}
     </div>
   );
 };
