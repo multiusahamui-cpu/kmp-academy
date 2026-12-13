@@ -239,10 +239,34 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
     defaultValue: "7", min: 0, max: 60, unit: "hari",
   },
   {
-    key: "studio_ai_quota_per_month", group: "studio", type: "integer", isPublic: false,
-    label: "Kuota AI per Lapak per bulan",
-    description: "Jumlah permintaan ke AI-Aggregator (buat kerangka, tulis bab/sesi, buat soal) per Creator per bulan kalender selama Lapak aktif. 0 = AI dimatikan.",
-    defaultValue: "40", min: 0, max: 10000, unit: "permintaan",
+    key: "studio_ai_budget_rp", group: "studio", type: "integer", isPublic: false,
+    label: "Anggaran AI teks & gambar per Lapak per bulan",
+    description: "Batas biaya AI per Creator per bulan kalender selama Lapak aktif: tulisan dan infografis (Claude Sonnet 5.5 / Haiku 5.5) serta ilustrasi (fal). Biaya tiap permintaan dihitung dari token atau jumlah gambar yang benar-benar dipakai. 0 = AI dimatikan.",
+    defaultValue: "35000", min: 0, max: 10000000, unit: "rupiah",
+  },
+  {
+    key: "studio_video_seconds_per_month", group: "studio", type: "integer", isPublic: false,
+    label: "Kuota klip video AI per Lapak per bulan",
+    description: "Jumlah detik klip video (fal, 720p tanpa suara, 4–12 detik per klip) per Creator per bulan. Video tidak dihitung ke kuota MB Lapak. 0 = video AI dimatikan.",
+    defaultValue: "30", min: 0, max: 3600, unit: "detik",
+  },
+  {
+    key: "studio_usd_idr_rate", group: "studio", type: "integer", isPublic: false,
+    label: "Kurs USD untuk biaya AI",
+    description: "Kurs yang dipakai untuk mengubah tagihan Anthropic dan fal (dalam dolar AS) menjadi rupiah saat menghitung kuota AI.",
+    defaultValue: "16500", min: 1000, max: 100000, unit: "rupiah/USD",
+  },
+  {
+    key: "studio_fal_image_milli_usd", group: "studio", type: "integer", isPublic: false,
+    label: "Harga ilustrasi fal per gambar",
+    description: "Harga satu gambar di fal dalam mili-dolar (1/1000 USD). Seedream 4.5 = 40 (US$0,04).",
+    defaultValue: "40", min: 0, max: 10000, unit: "mili-USD",
+  },
+  {
+    key: "studio_fal_video_milli_usd_per_second", group: "studio", type: "integer", isPublic: false,
+    label: "Harga klip video fal per detik",
+    description: "Harga satu detik klip video di fal dalam mili-dolar (1/1000 USD). Seedance 1.5 Pro 720p tanpa suara ≈ 26 (US$0,026).",
+    defaultValue: "26", min: 0, max: 10000, unit: "mili-USD",
   },
 ];
 

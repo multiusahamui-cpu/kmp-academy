@@ -5,7 +5,7 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { categories, courseExamQuestions, courseModules, courseRewardChanges, courses, enrollments, mentorClasses, ntkCounters, users } from "../schema/schema";
-import { NTK_KIND, formatNtk, validNtk } from "@shared/studio";
+import { NTK_KIND, courseImgKeys, formatNtk, validNtk } from "@shared/studio";
 import { effectivePointPercent, rewardConfigKeys, rewardKindForCourse, validRewardPercent } from "@shared/node-program";
 import { successResponse, errorResponse } from "../utils/response";
 import { notifyUser } from "../lib/cards";
@@ -454,7 +454,18 @@ export const getModuleContent = async (req: any, res: any) => {
     const ctx = await loadModuleForViewer(req, res);
     if (!ctx) return;
     const { course, mod } = ctx;
-    if (mod.type === "TEXT") return successResponse(res, { type: "TEXT", text: mod.textContent ?? "" }, "Isi modul");
+    if (mod.type === "TEXT") {
+      // Gambar dari Content Studio: URL bertanda tangan (R2) atau lewat server (driver local).
+      const prefix = `courses/${course.contentSourceId ?? course.id}/`;
+      const images: Record<string, string> = {};
+      for (const key of courseImgKeys(mod.textContent)) {
+        if (!key.startsWith(prefix) || key.includes("..")) continue;
+        const access = await privateAccess(key, key.endsWith(".png") ? "image/png" : "image/jpeg", 3600);
+        images[key] = access.type === "redirect" ? access.url : `/api/courses/${course.id}/modules/${mod.id}/image?k=${encodeURIComponent(key)}`;
+      }
+      res.setHeader("Cache-Control", "private, no-store");
+      return successResponse(res, { type: "TEXT", text: mod.textContent ?? "", images }, "Isi modul");
+    }
     if (!mod.contentKey || !mod.contentMime) return errorResponse(res, "Modul ini belum memiliki berkas.", 404);
     const access = await privateAccess(mod.contentKey, mod.contentMime, 3600);
     const url = access.type === "redirect" ? access.url : `/api/courses/${course.id}/modules/${mod.id}/file`;
@@ -462,6 +473,24 @@ export const getModuleContent = async (req: any, res: any) => {
     successResponse(res, { type: mod.type, mime: mod.contentMime, url }, "Isi modul");
   } catch (error) {
     errorResponse(res, "Gagal membuka modul", 500, error);
+  }
+};
+
+/** Gambar di modul TEXT untuk driver local. Hanya kunci yang memang disebut di isi modul ini. */
+export const streamModuleImage = async (req: any, res: any) => {
+  try {
+    const ctx = await loadModuleForViewer(req, res);
+    if (!ctx) return;
+    const key = typeof req.query?.k === "string" ? req.query.k : "";
+    if (ctx.mod.type !== "TEXT" || !courseImgKeys(ctx.mod.textContent).includes(key) || key.includes("..")) return errorResponse(res, "Gambar tidak ditemukan", 404);
+    const mime = key.endsWith(".png") ? "image/png" : "image/jpeg";
+    const access = await privateAccess(key, mime, 300);
+    if (access.type === "redirect") return res.redirect(302, access.url);
+    res.setHeader("Content-Type", mime);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.sendFile(access.path, (err: any) => { if (err && !res.headersSent) errorResponse(res, "Gambar tidak tersedia", 404); });
+  } catch (error) {
+    errorResponse(res, "Gagal membuka gambar", 500, error);
   }
 };
 

@@ -7,6 +7,7 @@ import { LearningDetail, LearningModule, findCertificateForCourse, learningApi }
 import { apiMessage } from '../services/payments';
 import CertificateTemplate from './CertificateTemplate';
 import ExamRoom from '../views/student/ExamRoom';
+import { COURSE_IMG_LINE } from '@shared/studio';
 import { useT } from '../i18n';
 
 interface ApiReview {
@@ -23,7 +24,26 @@ interface LearningRoomProps {
   onBack: () => void;
 }
 
-interface ModuleContent { type: 'VIDEO' | 'PDF' | 'TEXT'; text?: string; url?: string }
+interface ModuleContent { type: 'VIDEO' | 'PDF' | 'TEXT'; text?: string; url?: string; images?: Record<string, string> }
+
+/** Isi modul teks: baris `![keterangan](kmpimg:<kunci>)` menjadi gambar (dari Content Studio), sisanya teks biasa. */
+const TextModule: React.FC<{ text: string; images: Record<string, string> }> = ({ text, images }) => {
+  const chunks: ({ img: string; caption: string } | string)[] = [];
+  let buf: string[] = [];
+  for (const line of text.split('\n')) {
+    const m = COURSE_IMG_LINE.exec(line.trim());
+    if (m && images[m[2]]) { if (buf.length) chunks.push(buf.join('\n')); buf = []; chunks.push({ img: images[m[2]], caption: m[1] }); }
+    else buf.push(m ? `[Gambar: ${m[1]}]` : line);
+  }
+  if (buf.length) chunks.push(buf.join('\n'));
+  return (
+    <div className="max-w-3xl space-y-4">
+      {chunks.map((c, i) => (typeof c === 'string'
+        ? <p key={i} className="whitespace-pre-line text-sm leading-relaxed text-gray-200">{c.trim()}</p>
+        : <figure key={i} className="rounded-lg bg-white p-2"><img src={c.img} alt={c.caption} className="mx-auto max-h-[60vh] w-auto" loading="lazy" />{c.caption && <figcaption className="mt-1 text-center text-xs text-gray-600">{c.caption}</figcaption>}</figure>))}
+    </div>
+  );
+};
 
 const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
   const t = useT();
@@ -197,7 +217,7 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
                 </div>
               )}
               {content?.type === 'TEXT' && (
-                <div className="min-h-[40vh] bg-gray-900 p-6 md:p-8"><p className="max-w-3xl whitespace-pre-line text-sm leading-relaxed text-gray-200">{content.text}</p></div>
+                <div className="min-h-[40vh] bg-gray-900 p-6 md:p-8"><TextModule text={content.text ?? ''} images={content.images ?? {}} /></div>
               )}
             </div>
           )}

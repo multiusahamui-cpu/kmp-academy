@@ -516,7 +516,10 @@ export const studioProjects = academySchema.table("studio_projects", {
   check("studio_projects_kind_ck", sql`${t.kind} in ('EBOOK', 'MANDIRI')`),
 ]);
 
-/** Berkas yang diunggah ke Studio (gambar/infografis). Jumlah ukurannya dibatasi kuota Lapak. */
+/**
+ * Berkas Studio: gambar unggahan, infografis (SVG dari Claude → PNG), ilustrasi fal, dan klip video fal.
+ * Ukuran gambar dibatasi kuota Lapak; klip video (mime video/*) tidak dihitung ke kuota MB, dibatasi detik per bulan.
+ */
 export const studioAssets = academySchema.table("studio_assets", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id").references(() => studioProjects.id, { onDelete: "cascade" }).notNull(),
@@ -525,6 +528,8 @@ export const studioAssets = academySchema.table("studio_assets", {
   mime: varchar("mime", { length: 40 }).notNull(),
   bytes: integer("bytes").notNull(),
   caption: varchar("caption", { length: 200 }),
+  /** UPLOAD | INFOGRAPHIC | AI_IMAGE | AI_VIDEO */
+  source: varchar("source", { length: 12 }).default("UPLOAD").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("studio_assets_user_idx").on(t.userId), index("studio_assets_project_idx").on(t.projectId)]);
 
@@ -537,8 +542,40 @@ export const studioAiUsage = academySchema.table("studio_ai_usage", {
   ok: boolean("ok").notNull(),
   promptTokens: integer("prompt_tokens"),
   completionTokens: integer("completion_tokens"),
+  /** Model yang benar-benar dipakai (Claude atau endpoint fal). */
+  model: varchar("model", { length: 80 }),
+  /** Biaya permintaan ini dalam rupiah (dibulatkan ke atas); kuota Lapak dihitung dari jumlahnya per bulan. */
+  costRp: integer("cost_rp").default(0).notNull(),
+  /** VIDEO: jumlah detik klip; IMAGE: jumlah gambar. */
+  units: integer("units"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("studio_ai_usage_user_idx").on(t.userId, t.createdAt)]);
+
+/** Antrean klip video fal (selesai 1–5 menit). Diselesaikan saat Creator memeriksa status atau oleh job berkala. */
+export const studioMediaJobs = academySchema.table("studio_media_jobs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  projectId: uuid("project_id").references(() => studioProjects.id, { onDelete: "cascade" }).notNull(),
+  /** Sesi Kursus Mandiri yang akan memakai klip ini (indeks 0..), null = belum ditempel. */
+  sessionIndex: integer("session_index"),
+  prompt: text("prompt").notNull(),
+  seconds: integer("seconds").notNull(),
+  model: varchar("model", { length: 80 }).notNull(),
+  falRequestId: varchar("fal_request_id", { length: 100 }).notNull(),
+  statusUrl: text("status_url").notNull(),
+  responseUrl: text("response_url").notNull(),
+  status: varchar("status", { length: 10 }).default("PENDING").notNull(), // PENDING | DONE | FAILED
+  assetId: uuid("asset_id").references(() => studioAssets.id, { onDelete: "set null" }),
+  costRp: integer("cost_rp").default(0).notNull(),
+  error: varchar("error", { length: 300 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
+  index("studio_media_jobs_user_idx").on(t.userId, t.createdAt),
+  index("studio_media_jobs_status_idx").on(t.status, t.createdAt),
+  check("studio_media_jobs_status_ck", sql`${t.status} in ('PENDING', 'DONE', 'FAILED')`),
+  check("studio_media_jobs_seconds_ck", sql`${t.seconds} between 4 and 12`),
+]);
 
 /**
  * Sewa Lapak Content Studio: satu baris per pembayaran (periode berurutan, tanpa celah selama masih dalam masa tenggang).
