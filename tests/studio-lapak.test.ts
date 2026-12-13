@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, escrowPerNode, lapakState, nextPeriod, sewaNodes, validMonths } from "@shared/studio-lapak";
+import { addMonths, escrowPerNode, lapakAllowance, lapakState, nextPeriod, sewaNodes, validMonths } from "@shared/studio-lapak";
 import { effectivePointPercent, rewardPoints, validRewardPercent } from "@shared/node-program";
 import { getConfigDefinition } from "@shared/system-config";
 
@@ -23,12 +23,20 @@ describe("Lapak Content Studio", () => {
     expect(lapakState(end, 0, d("2026-12-31T00:00:00Z")).status).toBe("EXPIRED");
   });
 
-  it("perpanjangan melanjutkan periode lama selama aktif atau masa tenggang, selain itu mulai sekarang", () => {
-    const end = d("2026-12-31T00:00:00Z");
-    expect(nextPeriod(null, 7, 1, d("2026-12-12T00:00:00Z"))).toEqual({ start: d("2026-12-12T00:00:00Z"), end: d("2027-01-12T00:00:00Z") });
-    expect(nextPeriod(end, 7, 2, d("2026-12-20T00:00:00Z"))).toEqual({ start: end, end: d("2027-02-28T00:00:00Z") });
-    expect(nextPeriod(end, 7, 1, d("2027-01-04T00:00:00Z")).start).toEqual(end);
-    expect(nextPeriod(end, 7, 1, d("2027-02-01T00:00:00Z")).start).toEqual(d("2027-02-01T00:00:00Z"));
+  it("masa aktif = tanggal sewa terakhir + 1 bulan, tidak pernah memendekkan masa aktif lama", () => {
+    const now = d("2026-12-20T00:00:00Z");
+    expect(nextPeriod(null, d("2026-12-12T00:00:00Z"))).toEqual({ start: d("2026-12-12T00:00:00Z"), end: d("2027-01-12T00:00:00Z") });
+    // Masih aktif sampai 31 Des: sewa baru 20 Des berakhir 20 Jan (bukan 31 Jan + bulan).
+    expect(nextPeriod(d("2026-12-31T00:00:00Z"), now)).toEqual({ start: now, end: d("2027-01-20T00:00:00Z") });
+    // Sudah lama habis: mulai sekarang.
+    expect(nextPeriod(d("2026-01-01T00:00:00Z"), now).end).toEqual(d("2027-01-20T00:00:00Z"));
+    // Sewa lama (bertumpuk bulan) yang berakhir lebih jauh tetap dipertahankan.
+    expect(nextPeriod(d("2027-05-01T00:00:00Z"), now).end).toEqual(d("2027-05-01T00:00:00Z"));
+  });
+
+  it("setiap Lapak menambah saldo AI, detik video, dan MB", () => {
+    expect(lapakAllowance(3, { aiBudgetRp: 35000, videoSeconds: 30, quotaMb: 50 })).toEqual({ aiBudgetRp: 105000, videoSeconds: 90, quotaMb: 150 });
+    expect(lapakAllowance(0, { aiBudgetRp: 35000, videoSeconds: 30, quotaMb: 50 })).toEqual({ aiBudgetRp: 0, videoSeconds: 0, quotaMb: 0 });
   });
 
   it("jumlah bulan 1 sampai 12, bilangan bulat", () => {

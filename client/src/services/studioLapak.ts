@@ -21,6 +21,7 @@ export interface MyLapak {
   graceUntil: string | null;
   usable: boolean;
   quotaMb: number;
+  quotaMbPerLapak: number;
   price: number;
   nodesPerMonth: number;
   graceDays: number;

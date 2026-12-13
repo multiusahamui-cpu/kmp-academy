@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, FileText, Film, GraduationCap, HardDrive, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Trash2, Wand2, XCircle,
+  AlertTriangle, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, ImagePlus, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Trash2, Wand2, XCircle,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
+import StudioGuide from '../../components/StudioGuide';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -92,6 +93,7 @@ const UsageBar: React.FC<{ usage: StudioUsage }> = ({ usage }) => {
   const pct = Math.min(100, Math.round((usage.usedBytes / Math.max(1, usage.quotaBytes)) * 100));
   const aiPct = Math.min(100, Math.round((usage.aiSpentRp / Math.max(1, usage.aiBudgetRp)) * 100));
   const vPct = Math.min(100, Math.round((usage.videoSecondsUsed / Math.max(1, usage.videoSecondsQuota)) * 100));
+  const vLeft = Math.max(0, usage.videoSecondsQuota - usage.videoSecondsUsed);
   const bar = (v: number) => <div className="mt-2 h-2 rounded bg-gray-100 dark:bg-slate-800"><div className={`h-2 rounded ${v > 90 ? 'bg-red-500' : 'bg-digitalcoop-600'}`} style={{ width: `${v}%` }} /></div>;
   return (
     <div className="grid gap-3 sm:grid-cols-3">
@@ -102,15 +104,15 @@ const UsageBar: React.FC<{ usage: StudioUsage }> = ({ usage }) => {
       </div>
       <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Sparkles size={14} /> {t('studio.aiQuota')}</div>
-        <div className="mt-1 text-lg font-bold dark:text-white">{usage.aiReady || usage.imageReady ? `${rp(usage.aiSpentRp)} / ${rp(usage.aiBudgetRp)}` : t('studio.aiOff')}</div>
-        {(usage.aiReady || usage.imageReady) && bar(aiPct)}
-        <p className="mt-1 text-[11px] text-gray-500">{usage.aiReady || usage.imageReady ? t('studio.aiQuotaHint') : t('studio.aiOffHint')}</p>
+        <div className="mt-1 text-lg font-bold dark:text-white">{usage.aiReady || usage.imageReady ? rp(usage.aiLeftRp) : t('studio.aiOff')}</div>
+        {(usage.aiReady || usage.imageReady) && <>{bar(aiPct)}<p className="mt-1 text-[11px] text-gray-500">{t('studio.aiUsedOf', { a: rp(usage.aiSpentRp), b: rp(usage.aiBudgetRp) })}</p></>}
+        <p className="mt-1 text-[11px] text-gray-500">{usage.aiReady || usage.imageReady ? t('studio.aiQuotaHint', { a: rp(usage.perLapak.aiBudgetRp) }) : t('studio.aiOffHint')}</p>
       </div>
       <div className={card}>
         <div className="flex items-center gap-2 text-xs font-semibold text-gray-500"><Film size={14} /> {t('studio.videoQuota')}</div>
-        <div className="mt-1 text-lg font-bold dark:text-white">{usage.videoReady ? `${usage.videoSecondsUsed} / ${usage.videoSecondsQuota} ${t('studio.seconds')}` : t('studio.aiOff')}</div>
-        {usage.videoReady && bar(vPct)}
-        <p className="mt-1 text-[11px] text-gray-500">{t('studio.videoQuotaHint')}</p>
+        <div className="mt-1 text-lg font-bold dark:text-white">{usage.videoReady ? `${vLeft} ${t('studio.seconds')}` : t('studio.aiOff')}</div>
+        {usage.videoReady && <>{bar(vPct)}<p className="mt-1 text-[11px] text-gray-500">{t('studio.videoUsedOf', { a: usage.videoSecondsUsed, b: usage.videoSecondsQuota })}</p></>}
+        <p className="mt-1 text-[11px] text-gray-500">{t('studio.videoQuotaHint', { s: usage.perLapak.videoSeconds })}</p>
       </div>
     </div>
   );
@@ -129,6 +131,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [guide, setGuide] = useState(false);
   const load = useCallback(async () => {
     try {
       const res = await studioApi.list();
@@ -159,10 +162,14 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold dark:text-white">Content Studio</h1>
-        <p className="text-sm text-gray-500 dark:text-slate-400">{t('studio.intro')}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold dark:text-white">Content Studio</h1>
+          <p className="text-sm text-gray-500 dark:text-slate-400">{t('studio.intro')}</p>
+        </div>
+        <button type="button" className={btnPrimary} onClick={() => setGuide(true)}><Calculator size={16} /> {t('studio.gButton')}</button>
       </div>
+      {guide && <StudioGuide usage={usage} onClose={() => setGuide(false)} onOpenLapak={onOpenLapak ? () => { setGuide(false); onOpenLapak(); } : undefined} />}
 
       {!usage.lapak.usable && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">

@@ -40,7 +40,7 @@ const payWith = (kind: "NODE" | "WALLET") => async (req: any, res: any) => {
     const u = await loadCreator(req, res);
     if (!u) return;
     const months = validMonths(req.body?.months);
-    if (!months) return errorResponse(res, `Jumlah bulan sewa harus 1 sampai ${LAPAK_MAX_MONTHS}.`, 400);
+    if (!months) return errorResponse(res, `Jumlah Lapak harus 1 sampai ${LAPAK_MAX_MONTHS}.`, 400);
     const r = await db.transaction((tx) => (kind === "NODE" ? payLapakWithNodes(tx, u.id, months) : payLapakWithWallet(tx, u.id, months)));
     if (!r.ok) return errorResponse(res, r.message, 400);
     successResponse(res, { rental: r.rental }, "Sewa Lapak tercatat", 201);

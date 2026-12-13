@@ -594,6 +594,10 @@ export const studioRentals = academySchema.table("studio_rentals", {
   nodesGranted: integer("nodes_granted").notNull().default(0),
   /** Escrow NODE POOL di balik node yang dipakai, dikembalikan ke Lembaga (escrow_ledger RELEASE). */
   escrowReleased: bigint("escrow_released", { mode: "number" }).notNull().default(0),
+  /** Saldo yang ditambahkan sewa ini (Lapak × Konfigurasi saat sewa): anggaran AI rupiah, detik video, kapasitas MB. */
+  aiBudgetRp: bigint("ai_budget_rp", { mode: "number" }).notNull().default(0),
+  videoSeconds: integer("video_seconds").notNull().default(0),
+  quotaMb: integer("quota_mb").notNull().default(0),
   periodStart: timestamp("period_start").notNull(),
   periodEnd: timestamp("period_end").notNull(),
   paymentOrderId: uuid("payment_order_id").references(() => paymentOrders.id).unique(),
