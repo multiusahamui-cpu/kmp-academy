@@ -6,6 +6,7 @@ import {
   requestVideo, restoreSnapshot, runAi, saveAuthorProfile, saveProject, sendToAcademy, streamAsset, tidyItem, uploadAsset, uploadVideo, videoUploadMiddleware,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
+import { detach, getDetachedJob } from "../lib/detach";
 
 // Sewa Lapak Content Studio (khusus Creator). Sewa Node dengan VA/transfer manual/dompet digitalcoop.id lewat POST /payments/orders kind STUDIO.
 const router = Router();
@@ -23,18 +24,20 @@ router.delete("/projects/:id", deleteProject);
 router.post("/projects/:id/assets", assetUploadMiddleware, uploadAsset);
 router.post("/projects/:id/videos", videoUploadMiddleware, uploadVideo);
 router.get("/projects/:id/pdf", previewPdf);
-router.post("/projects/:id/ai", aiLimiter, runAi);
+// Permintaan AI yang lama dijawab 202 { jobId } lalu diambil lewat /ai-jobs/:jobId (lihat lib/detach.ts).
+router.post("/projects/:id/ai", aiLimiter, detach(runAi));
 router.post("/projects/:id/image", aiLimiter, generateIllustration);
 router.post("/projects/:id/video", aiLimiter, requestVideo);
 router.get("/projects/:id/media-jobs", listMediaJobs);
 router.post("/projects/:id/send", sendToAcademy);
-router.post("/projects/:id/tidy", aiLimiter, tidyItem);
+router.post("/projects/:id/tidy", aiLimiter, detach(tidyItem));
 router.get("/projects/:id/snapshots", listSnapshots);
 router.post("/projects/:id/snapshots/:sid/restore", restoreSnapshot);
 router.post("/projects/:id/archive", archiveProject);
 router.post("/projects/:id/next-edition", startNextEdition);
 router.get("/projects/:id/chat", listChat);
-router.post("/projects/:id/chat", aiLimiter, askStudioAi);
+router.post("/projects/:id/chat", aiLimiter, detach(askStudioAi));
+router.get("/ai-jobs/:jobId", getDetachedJob);
 router.delete("/projects/:id/chat", clearChat);
 router.get("/author-profile", getAuthorProfile);
 router.put("/author-profile", saveAuthorProfile);
