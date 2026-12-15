@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
 import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
 import {
-  archiveProject, askStudioAi, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf,
+  archiveProject, askStudioAi, planStudioImages, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf,
   requestVideo, restoreSnapshot, runAi, saveAuthorProfile, saveProject, sendToAcademy, streamAsset, tidyItem, uploadAsset, uploadVideo, videoUploadMiddleware,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
@@ -37,6 +37,7 @@ router.post("/projects/:id/archive", archiveProject);
 router.post("/projects/:id/next-edition", startNextEdition);
 router.get("/projects/:id/chat", listChat);
 router.post("/projects/:id/chat", aiLimiter, detach(askStudioAi));
+router.post("/projects/:id/image-plan", aiLimiter, detach(planStudioImages));
 router.get("/ai-jobs/:jobId", getDetachedJob);
 router.delete("/projects/:id/chat", clearChat);
 router.get("/author-profile", getAuthorProfile);

@@ -319,7 +319,9 @@ Cara menjawab:
 - Jujur bila tidak tahu: katakan Anda tidak yakin dan sarankan sumber yang perlu dicek. Jangan mengarang peraturan, angka, atau kutipan.
 - Fakta tentang KMP Academy sendiri (aturan poin, harga, kebijakan) hanya dari catatan penulis atau naskah; bila tidak ada, katakan perlu dikonfirmasi ke pengelola.
 - Saat memeriksa naskah: mulai dengan 1–2 kalimat penilaian umum, lalu temuan terpenting dulu, masing-masing dengan lokasi (bab/subbab) dan contoh perbaikan konkret. Akhiri dengan 3 langkah perbaikan paling berdampak. Paling banyak sekitar 700 kata.
-- Untuk pertanyaan bebas: paling banyak sekitar 400 kata kecuali diminta lebih.`;
+- Untuk pertanyaan bebas: paling banyak sekitar 400 kata kecuali diminta lebih.
+- Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Saat menunjuk letak, tulis "${kind === "EBOOK" ? "Bab" : "Sesi"} X › nama subbab › paragraf N" lalu kutip 5–8 kata awal paragraf itu dalam tanda petik. Penanda [¶N] hanya alat bantu, bukan bagian naskah: jangan menyarankan menulisnya.
+- Bila diminta usulan gambar/infografis, sebutkan juga untuk tiap usulan: letaknya (seperti di atas), jenisnya (infografis data/proses atau ilustrasi suasana), isi yang perlu digambarkan, dan alasannya. Sarankan Creator memakai tombol "Usulkan gambar" bila ingin langsung membuat dan menyisipkannya.`;
 
 export interface AskRequest {
   kind: "EBOOK" | "MANDIRI";
@@ -374,4 +376,66 @@ export const askAi = async (r: AskRequest): Promise<AskResult> => {
   const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
   if (!text) throw Object.assign(new AiError("AI tidak mengembalikan jawaban."), done);
   return { text, truncated: msg.stop_reason === "max_tokens", ...done };
+};
+
+// ---------------------------------------------------------------------------- Usulan gambar
+
+export interface ImagePlanRequest {
+  kind: "EBOOK" | "MANDIRI";
+  title: string;
+  topic: string;
+  /** Naskah bab/sesi yang diperiksa, isi sudah diberi penanda [¶N]. */
+  context: string;
+  /** Paling banyak usulan yang diminta. */
+  max: number;
+  quality?: AiQuality;
+}
+
+export interface ImagePlanRaw { intro: string; items: { unit: number; para: number; anchor: string; kind: string; brief: string; caption: string; reason: string }[] }
+
+const PLAN_SYSTEM = (kind: "EBOOK" | "MANDIRI") => `Anda penyunting visual materi KMP Academy (platform belajar koperasi dan UMKM Indonesia). Creator sedang menyusun ${kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"} dan meminta usulan gambar yang benar-benar membantu pembaca memahami isi.
+${STANDARD_RULES}
+
+Aturan usulan:
+- Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Setiap usulan menunjuk SATU paragraf: gambar akan disisipkan tepat SETELAH paragraf itu.
+- Pilih tempat yang paling membutuhkan visual: proses/langkah, perbandingan, struktur organisasi, alur uang atau data, siklus, atau konsep abstrak. Jangan mengusulkan gambar hanya sebagai hiasan.
+- Jangan mengusulkan tempat yang tepat setelahnya sudah ada gambar (baris ![...](asset:...)). Sebar usulan; paling banyak 2 usulan per ${kind === "EBOOK" ? "bab" : "sesi"}.
+- kind "INFOGRAPHIC" untuk diagram, alur, tabel visual, atau angka (dibuat sebagai SVG berlabel). kind "ILLUSTRATION" untuk suasana atau situasi nyata (foto/ilustrasi tanpa tulisan).
+- brief: untuk INFOGRAPHIC, sebutkan judul, bagian-bagian, label, dan angka yang harus tampil, diambil dari isi paragraf (jangan mengarang angka). Untuk ILLUSTRATION, gambarkan adegan, tokoh, latar Indonesia, dan suasana; tanpa teks di dalam gambar. 30–90 kata.
+- caption: keterangan gambar singkat (paling banyak 12 kata). reason: satu kalimat mengapa gambar ini membantu pembaca.
+- anchor: salin persis 5–8 kata pertama paragraf tujuan (tanpa penanda [¶N]).
+
+Balas HANYA dengan JSON valid tanpa teks lain dan tanpa blok kode:
+{"intro":"1–2 kalimat ringkasan","items":[{"unit":<nomor ${kind === "EBOOK" ? "bab" : "sesi"}>,"para":<N>,"anchor":"...","kind":"INFOGRAPHIC|ILLUSTRATION","brief":"...","caption":"...","reason":"..."}]}`;
+
+/** Minta usulan gambar beserta letaknya. Validasi letak dilakukan pemanggil (paragraf harus ada). */
+export const planImages = async (r: ImagePlanRequest): Promise<{ plan: ImagePlanRaw; model: string; usage: AiResult["usage"] }> => {
+  if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
+  const model = modelFor("ASK", r.quality);
+  const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
+  const msg = await streamMessage({
+    model,
+    max_tokens: 8000,
+    system: [{ type: "text", text: PLAN_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: `${head}\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nBerikan paling banyak ${r.max} usulan gambar, urut dari yang paling membantu pembaca.` }],
+    output_config: { effort: "medium" },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, `task=IMAGE_PLAN model=${model}`);
+  const usage = {
+    input_tokens: msg.usage?.input_tokens ?? 0,
+    output_tokens: msg.usage?.output_tokens ?? 0,
+    cache_read_input_tokens: msg.usage?.cache_read_input_tokens ?? 0,
+    cache_creation_input_tokens: msg.usage?.cache_creation_input_tokens ?? 0,
+  };
+  const done = { model: msg.model || model, usage };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak permintaan ini. Coba lagi."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  let v: any;
+  try { v = extractJson(text); } catch { throw Object.assign(new AiError("Balasan AI bukan JSON yang sah. Coba lagi."), done); }
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+  const items = (Array.isArray(v?.items) ? v.items : []).slice(0, r.max).map((it: any) => ({
+    unit: Number(it?.unit), para: Number(it?.para), anchor: str(it?.anchor, 120), kind: str(it?.kind, 20),
+    brief: str(it?.brief, 1500), caption: str(it?.caption, 150), reason: str(it?.reason, 300),
+  }));
+  return { plan: { intro: str(v?.intro, 600), items }, ...done };
 };
