@@ -144,11 +144,11 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     doc.on("pageAdded", () => { if (currentChapter) chapterOfPage.set(pageIndex(), currentChapter); });
     const ensure = (h: number) => { if (doc.y + h > doc.page.height - doc.page.margins.bottom) newPage(); };
 
-    /** Paragraf dengan **tebal**; first = tanpa inden (paragraf pertama setelah judul). */
-    const rich = (text: string, opts: { indent?: boolean; align?: "justify" | "left"; size?: number; x?: number; w?: number } = {}) => {
+    /** Paragraf dengan **tebal**. Semua paragraf rata kiri tanpa inden baris pertama (gaya blok); pemisahnya jarak antarparagraf. */
+    const rich = (text: string, opts: { align?: "justify" | "left"; size?: number; x?: number; w?: number } = {}) => {
       const size = opts.size ?? 11;
       const parts = pdfSafe(text).split(/(\*\*[^*]+\*\*)/g).filter((p) => p.length > 0);
-      const base = { align: opts.align ?? "justify", lineGap: 3, width: opts.w ?? width(), indent: opts.indent ? 7 * MM : 0 } as const;
+      const base = { align: opts.align ?? "justify", lineGap: 3, width: opts.w ?? width() } as const;
       doc.fontSize(size);
       const x = opts.x ?? doc.page.margins.left;
       parts.forEach((p, i) => {
@@ -159,7 +159,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
         else doc.text(s, { ...base, continued: i < parts.length - 1 });
       });
       if (parts.length === 0) doc.text("", x, doc.y);
-      doc.moveDown(0.5);
+      doc.moveDown(0.8);
     };
 
     const sectionTitle = (label: string, tocLabel: string | null, level: 1 | 2 = 1) => {
@@ -170,8 +170,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     };
 
     const paragraphs = (text: string) => {
-      let first = true;
-      for (const b of parseBlocks(text)) { if (b.t === "p") { rich(b.text, { indent: !first }); first = false; } else blockRender(b, 0, { fig: 0 }); }
+      for (const b of parseBlocks(text)) { if (b.t === "p") rich(b.text); else blockRender(b, 0, { fig: 0 }); }
     };
 
     const listRender = (items: string[], ordered: boolean) => {
@@ -217,7 +216,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
         const label = chapterNo ? `${chapterNo}.${counters.sub ?? 0}.${counters.subsub} ${b.text}` : b.text;
         ensure(50);
         doc.font(HEAD).fontSize(12).text(pdfSafe(label), doc.page.margins.left, doc.y, { width: width() }); doc.moveDown(0.3);
-      } else if (b.t === "p") rich(b.text, { indent: true });
+      } else if (b.t === "p") rich(b.text);
       else if (b.t === "ul" || b.t === "ol") listRender(b.items, b.t === "ol");
       else if (b.t === "table") tableRender(b.rows);
       else if (b.t === "img") {
@@ -372,9 +371,8 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       bulletsTitled("Tujuan bab", c.objectives);
       if (c.intro.trim()) paragraphs(c.intro);
       const counters = { fig: 0, sub: 0, subsub: 0 };
-      let first = true;
       for (const b of parseBlocks(c.content)) {
-        if (b.t === "p") { rich(b.text, { indent: !first }); first = false; } else { blockRender(b, n, counters); if (b.t === "h2" || b.t === "h3") first = true; }
+        if (b.t === "p") rich(b.text); else blockRender(b, n, counters);
       }
       box("Contoh / Studi Kasus", c.example, ACCENT);
       box("Perhatian", c.caution, "#9a3412");
