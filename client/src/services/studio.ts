@@ -1,4 +1,5 @@
 import type { StudioStage } from "@shared/studio-edition";
+import type { AxiosResponse } from "axios";
 import api from "./api";
 import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/studio";
 import type { LapakStatus } from "./studioLapak";
@@ -80,6 +81,36 @@ export interface StudioProject {
 
 export type AiTask = "OUTLINE" | "CHAPTER" | "SESSION" | "QUIZ" | "EXAM" | "INFOGRAPHIC";
 
+/**
+ * Permintaan AI yang lama dijawab server 202 { jobId } supaya tidak diputus nginx/Cloudflare (504/524).
+ * Ikuti pekerjaan itu sampai selesai lalu kembalikan jawaban aslinya; jawaban gagal dilempar seperti error axios biasa.
+ */
+const POLL_MS = 3_000;
+const MAX_WAIT_MS = 10 * 60_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const followAiJob = async (first: Promise<AxiosResponse>): Promise<AxiosResponse> => {
+  const res = await first;
+  const jobId = res.status === 202 ? res.data?.data?.jobId : undefined;
+  if (!jobId) return res;
+  const started = Date.now();
+  let netErrors = 0;
+  while (Date.now() - started < MAX_WAIT_MS) {
+    await sleep(POLL_MS);
+    let r: AxiosResponse;
+    try {
+      r = await api.get(`/studio/ai-jobs/${jobId}`, { timeout: 30_000 });
+    } catch (e) {
+      // Gangguan jaringan sesaat: coba lagi; jawaban server (4xx/5xx) adalah hasil akhir pekerjaan.
+      if (!(e as { response?: unknown })?.response && ++netErrors <= 5) continue;
+      throw e;
+    }
+    netErrors = 0;
+    if (r.status === 202) continue;
+    return r;
+  }
+  throw Object.assign(new Error("AI terlalu lama"), { response: { status: 504, data: { message: "AI terlalu lama menjawab. Muat ulang halaman, lalu coba lagi." } } });
+};
+
 export const studioApi = {
   list: () => api.get("/studio/projects"),
   create: (kind: StudioKind, title: string) => api.post("/studio/projects", { kind, title }),
@@ -100,7 +131,7 @@ export const studioApi = {
     return api.post(`/studio/projects/${id}/videos`, fd, { timeout: 900_000, onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0) });
   },
   tidy: (id: string, body: { index: number; title: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
-    api.post(`/studio/projects/${id}/tidy`, body, { timeout: 330_000 }),
+    followAiJob(api.post(`/studio/projects/${id}/tidy`, body, { timeout: 60_000 })),
   snapshots: (id: string) => api.get(`/studio/projects/${id}/snapshots`),
   restore: (id: string, snapshotId: string) => api.post(`/studio/projects/${id}/snapshots/${snapshotId}/restore`),
   archive: (id: string, archived: boolean) => api.post(`/studio/projects/${id}/archive`, { archived }),
@@ -108,14 +139,14 @@ export const studioApi = {
   authorProfile: () => api.get("/studio/author-profile"),
   saveAuthorProfile: (authorBio: string) => api.put("/studio/author-profile", { authorBio }),
   ai: (id: string, body: { task: AiTask; title: string; topic?: string; index?: number; count?: number; brief?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
-    api.post(`/studio/projects/${id}/ai`, body, { timeout: 330_000 }),
+    followAiJob(api.post(`/studio/projects/${id}/ai`, body, { timeout: 60_000 })),
   image: (id: string, body: { prompt: string; shape: ImageShape; caption?: string }) => api.post(`/studio/projects/${id}/image`, body, { timeout: 200_000 }),
   video: (id: string, body: { prompt: string; seconds: number; aspect: '16:9' | '9:16' | '1:1'; sessionIndex?: number }) => api.post(`/studio/projects/${id}/video`, body, { timeout: 70_000 }),
   mediaJobs: (id: string) => api.get(`/studio/projects/${id}/media-jobs`, { timeout: 120_000 }),
   send: (id: string) => api.post(`/studio/projects/${id}/send`),
   chat: (id: string) => api.get(`/studio/projects/${id}/chat`),
   ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
-    api.post(`/studio/projects/${id}/chat`, body, { timeout: 330_000 }),
+    followAiJob(api.post(`/studio/projects/${id}/chat`, body, { timeout: 60_000 })),
   clearChat: (id: string) => api.delete(`/studio/projects/${id}/chat`),
 };
 
