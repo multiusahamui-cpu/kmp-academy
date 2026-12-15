@@ -15,7 +15,8 @@ import { notifyUser } from "../lib/cards";
 import { replaceQuestions, revisionQuestions, revisionSpecs, specsKeys, syncModules, type ModuleSpec, type QuestionSpec } from "../lib/course-edition";
 import { editionLabel, stageEditable, studioStage, type StudioStage } from "@shared/studio-edition";
 import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
-import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
+import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planImages, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
+import { chatPlainText, encodeImagePlan, findParagraph, paragraphsOf, type ImageSuggestion } from "@shared/studio-placement";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   shrinkUpload, FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -198,6 +199,9 @@ export const saveProject = async (req: any, res: any) => {
     if (!(await requireEditable(res, p))) return;
     const data = dataOf(p.kind, req.body?.data ?? p.data);
     if (JSON.stringify(data).length > 900_000) return errorResponse(res, "Naskah terlalu besar untuk satu proyek.", 413);
+    // Perubahan otomatis (mis. sisip gambar oleh AI) menyimpan cadangan naskah lama dulu agar bisa dipulihkan dari Riwayat.
+    const snapshotLabel = typeof req.body?.snapshotLabel === "string" ? req.body.snapshotLabel.trim().slice(0, 120) : "";
+    if (snapshotLabel) await snapshot(p, snapshotLabel, p.title, p.data);
     const [row] = await db.update(studioProjects).set({ title, data, updatedAt: new Date() }).where(eq(studioProjects.id, p.id)).returning();
     successResponse(res, { updatedAt: row.updatedAt, checks: checksOf(row), jp: p.kind === "MANDIRI" ? totalJp(data as MandiriData) : null }, "Tersimpan");
   } catch (error) {
@@ -863,6 +867,82 @@ export const decideRevision = async (req: any, res: any) => {
 
 const chatRow = (r: typeof studioAiChats.$inferSelect) => ({ id: r.id, role: r.role, mode: r.mode, itemIndex: r.itemIndex, content: r.content, costRp: r.costRp, createdAt: r.createdAt });
 
+/**
+ * Usulkan gambar: AI membaca bab/sesi (paragraf bernomor) lalu mengusulkan infografis/ilustrasi beserta letaknya.
+ * Letak divalidasi terhadap naskah; hasilnya disimpan di riwayat Tanya AI sebagai kartu yang bisa langsung dibuat dan disisipkan.
+ */
+export const planStudioImages = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    const scope: "ITEM" | "ALL" = req.body?.scope === "ALL" ? "ALL" : "ITEM";
+    const quality = qualityOf(req.body?.quality);
+    const data = dataOf(p.kind, req.body?.data ?? p.data);
+    const isEbook = p.kind === "EBOOK";
+    const unit = isEbook ? "Bab" : "Sesi";
+    const contents = isEbook ? (data as EbookData).chapters.map((c) => c.content) : (data as MandiriData).sessions.map((x) => x.content);
+    const index = Number.isInteger(req.body?.index) ? Number(req.body.index) : -1;
+    if (scope === "ITEM" && (index < 0 || index >= contents.length)) return errorResponse(res, `Pilih ${unit.toLowerCase()} yang akan diberi usulan gambar.`, 400);
+    const usable = (scope === "ITEM" ? [index] : contents.map((_, i) => i)).filter((i) => paragraphsOf(contents[i]).length > 0);
+    if (!usable.length) return errorResponse(res, `${scope === "ITEM" ? `${unit} ${index + 1}` : "Naskah"} belum punya paragraf isi; tulis isinya dulu.`, 400);
+    const context = usable.map((i) => (isEbook ? chapterText((data as EbookData).chapters[i], i + 1, true) : sessionAskText((data as MandiriData).sessions[i], i + 1, true))).join("\n\n");
+    const max = scope === "ITEM" ? 4 : Math.min(12, usable.length * 2);
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const need = estimateTextTokens(scope === "ALL" ? "ASK_ALL" : "ASK_ITEM", quality, rate, scope === "ALL" ? Math.min(context.length, ASK_CONTEXT_MAX) : 0);
+    if (!(await budgetLeft(res, u.id, need, "usulan gambar"))) return;
+    const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
+    const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
+    const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
+    const log = (ok: boolean, model: string, t?: Parameters<typeof costOf>[1]) =>
+      db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task: "IMAGE_PLAN", ok, model,
+        promptTokens: t ? t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens : null,
+        completionTokens: t?.output_tokens ?? null,
+        costRp: costOf(model, t),
+      });
+    try {
+      const r = await planImages({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, context, max, quality });
+      const items: ImageSuggestion[] = [];
+      for (const it of r.plan.items) {
+        const i = it.unit - 1;
+        if (!usable.includes(i) || it.brief.length < 10) continue;
+        const spot = findParagraph(contents[i], it.para, it.anchor);
+        if (!spot || items.some((x) => x.index === i && x.para === spot.para)) continue;
+        items.push({
+          index: i, para: spot.para, anchor: spot.excerpt, heading: spot.heading, kind: it.kind === "ILLUSTRATION" ? "ILLUSTRATION" : "INFOGRAPHIC",
+          brief: it.brief, caption: it.caption || it.brief.slice(0, 80), reason: it.reason,
+        });
+      }
+      if (!items.length) throw Object.assign(new AiError("AI tidak menemukan tempat yang cocok untuk gambar. Tambah isi naskah atau coba bab lain."), { model: r.model, usage: r.usage });
+      const costRp = costOf(r.model, r.usage);
+      const question = scope === "ITEM" ? `Usulkan gambar untuk ${unit} ${index + 1}` : "Usulkan gambar untuk seluruh naskah";
+      const rows = await db.transaction(async (tx) => {
+        await tx.insert(studioAiUsage).values({
+          userId: u.id, projectId: p.id, task: "IMAGE_PLAN", ok: true, model: r.model,
+          promptTokens: r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens,
+          completionTokens: r.usage.output_tokens, costRp,
+        });
+        const now = Date.now();
+        const itemIndex = scope === "ITEM" ? index : null;
+        return tx.insert(studioAiChats).values([
+          { projectId: p.id, userId: u.id, role: "USER", mode: scope, itemIndex, content: question, costRp: 0, createdAt: new Date(now) },
+          { projectId: p.id, userId: u.id, role: "AI", mode: scope, itemIndex, content: encodeImagePlan(r.plan.intro, items), costRp, createdAt: new Date(now + 1) },
+        ]).returning();
+      });
+      successResponse(res, { messages: rows.map(chatRow), usage: await usage(u.id) });
+    } catch (e: any) {
+      await log(false, e?.model ?? modelFor("ASK", quality), e?.usage);
+      console.warn(`[studio-ai] gagal task=IMAGE_PLAN user=${u.id}: ${e?.message}`);
+      errorResponse(res, e instanceof AiError ? e.message : "AI gagal menyusun usulan gambar. Coba lagi.", 502);
+    }
+  } catch (error) {
+    errorResponse(res, "Gagal menyusun usulan gambar", 500, error);
+  }
+};
+
 /** Riwayat Tanya AI proyek ini (50 pesan terakhir, urut lama ke baru). */
 export const listChat = async (req: any, res: any) => {
   try {
@@ -910,14 +990,15 @@ export const askStudioAi = async (req: any, res: any) => {
     if (mode === "ITEM" && (index < 0 || index >= list.length)) return errorResponse(res, isEbook ? "Pilih bab yang akan diperiksa." : "Pilih sesi yang akan diperiksa.", 400);
     const unit = isEbook ? "Bab" : "Sesi";
     const context = mode === "FREE" ? ""
-      : mode === "ITEM" ? (isEbook ? chapterText((data as EbookData).chapters[index], index + 1) : sessionAskText((data as MandiriData).sessions[index], index + 1))
-        : (isEbook ? ebookText(data as EbookData) : mandiriText(data as MandiriData));
+      : mode === "ITEM" ? (isEbook ? chapterText((data as EbookData).chapters[index], index + 1, true) : sessionAskText((data as MandiriData).sessions[index], index + 1, true))
+        : (isEbook ? ebookText(data as EbookData, true) : mandiriText(data as MandiriData, true));
     if (mode !== "FREE" && context.replace(/\[[^\]]*\]|#.*$/gm, "").trim().length < 30) return errorResponse(res, `${mode === "ITEM" ? `${unit} ${index + 1}` : "Naskah"} masih kosong; tulis isinya dulu.`, 400);
     const rate = await getConfigInt("studio_usd_idr_rate");
     const need = estimateTextTokens(mode === "FREE" ? "ASK_FREE" : mode === "ITEM" ? "ASK_ITEM" : "ASK_ALL", quality, rate, mode === "ALL" ? Math.min(context.length, ASK_CONTEXT_MAX) : 0);
     if (!(await budgetLeft(res, u.id, need, mode === "ALL" ? "memeriksa seluruh naskah" : "pertanyaan ini"))) return;
     const history = (await db.select({ role: studioAiChats.role, content: studioAiChats.content }).from(studioAiChats)
-      .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(8)).reverse() as { role: "USER" | "AI"; content: string }[];
+      .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(8)).reverse()
+      .map((h) => ({ role: h.role, content: chatPlainText(h.content, isEbook ? "Bab" : "Sesi") })) as { role: "USER" | "AI"; content: string }[];
     const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
     const task = mode === "FREE" ? "ASK" : "REVIEW";

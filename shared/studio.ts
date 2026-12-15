@@ -1,6 +1,8 @@
 // Content Studio (di dalam KMP Academy): penyusun E-Book dan Kursus Mandiri sesuai Standar Penulisan KMP Academy.
 // Berkas ini murni (tanpa database) agar struktur, daftar periksa, dan NTK bisa diuji.
 
+import { numberParagraphs } from "./studio-placement";
+
 export const STUDIO_KINDS = ["EBOOK", "MANDIRI"] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
 export const LEVELS = ["DASAR", "MENENGAH", "LANJUT"] as const;
@@ -394,25 +396,26 @@ const lines = (label: string, v: string | string[]): string => {
 };
 const joinParts = (parts: string[]) => parts.filter(Boolean).join("\n\n");
 
-export const chapterText = (c: EbookChapter, n: number): string => joinParts([
-  `# Bab ${n}: ${c.title}`, lines("Tujuan", c.objectives), lines("Pengantar bab", c.intro), lines("Isi", c.content),
+/** numbered = paragraf isi diberi penanda [¶N] agar Tanya AI bisa menunjuk letak dengan tepat. */
+export const chapterText = (c: EbookChapter, n: number, numbered = false): string => joinParts([
+  `# Bab ${n}: ${c.title}`, lines("Tujuan", c.objectives), lines("Pengantar bab", c.intro), lines("Isi", numbered ? numberParagraphs(c.content) : c.content),
   lines("Contoh / studi kasus", c.example), lines("Perhatian", c.caution), lines("Rangkuman", c.summary), lines("Latihan", c.exercises),
 ]);
 
-export const sessionText = (s: MandiriSession, n: number): string => joinParts([
-  `# Sesi ${n}: ${s.title}`, lines("Tujuan", s.objectives), lines("Materi", s.content), lines("Contoh / studi kasus", s.example), lines("Rangkuman", s.summary),
+export const sessionText = (s: MandiriSession, n: number, numbered = false): string => joinParts([
+  `# Sesi ${n}: ${s.title}`, lines("Tujuan", s.objectives), lines("Materi", numbered ? numberParagraphs(s.content) : s.content), lines("Contoh / studi kasus", s.example), lines("Rangkuman", s.summary),
   s.quiz.length ? `[Kuis]\n${s.quiz.map((q, i) => `${i + 1}. ${q.question}\n${q.options.map((o, j) => `   ${"ABCD"[j]}. ${o}${j === q.correctIndex ? " (kunci)" : ""}`).join("\n")}`).join("\n")}` : "",
 ]);
 
-export const ebookText = (d: EbookData): string => joinParts([
+export const ebookText = (d: EbookData, numbered = false): string => joinParts([
   lines("Subjudul", d.subtitle), lines("Sasaran pembaca", d.audience), lines("Kata pengantar", d.preface), lines("Pendahuluan", d.introduction),
-  ...d.chapters.map((c, i) => chapterText(c, i + 1)),
+  ...d.chapters.map((c, i) => chapterText(c, i + 1, numbered)),
   lines("Penutup", d.closing), lines("Daftar pustaka", d.references),
   lines("Glosarium", d.glossary.map((g) => `${g.term}: ${g.definition}`)), lines("Tentang penulis", d.aboutAuthor),
 ]);
 
-export const mandiriText = (d: MandiriData): string => joinParts([
+export const mandiriText = (d: MandiriData, numbered = false): string => joinParts([
   lines("Subjudul", d.subtitle), lines("Deskripsi", d.description), lines("Sasaran peserta", d.audience), lines("Capaian pembelajaran", d.outcomes),
-  ...d.sessions.map((s, i) => sessionText(s, i + 1)),
+  ...d.sessions.map((s, i) => sessionText(s, i + 1, numbered)),
   d.exam.length ? `[Bank soal ujian: ${d.exam.length} soal, tampil ${d.examShown}]` : "",
 ]);

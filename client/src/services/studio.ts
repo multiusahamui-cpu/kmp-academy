@@ -115,7 +115,8 @@ export const studioApi = {
   list: () => api.get("/studio/projects"),
   create: (kind: StudioKind, title: string) => api.post("/studio/projects", { kind, title }),
   get: (id: string) => api.get(`/studio/projects/${id}`),
-  save: (id: string, title: string, data: EbookData | MandiriData) => api.put(`/studio/projects/${id}`, { title, data }),
+  /** snapshotLabel: simpan cadangan naskah lama dulu (untuk perubahan otomatis seperti sisip gambar). */
+  save: (id: string, title: string, data: EbookData | MandiriData, snapshotLabel?: string) => api.put(`/studio/projects/${id}`, { title, data, ...(snapshotLabel ? { snapshotLabel } : {}) }),
   remove: (id: string) => api.delete(`/studio/projects/${id}`),
   upload: (id: string, file: File, caption: string) => {
     const fd = new FormData();
@@ -148,6 +149,8 @@ export const studioApi = {
   ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/chat`, body, { timeout: 60_000 })),
   clearChat: (id: string) => api.delete(`/studio/projects/${id}/chat`),
+  imagePlan: (id: string, body: { scope: 'ITEM' | 'ALL'; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
+    followAiJob(api.post(`/studio/projects/${id}/image-plan`, body, { timeout: 60_000 })),
 };
 
 export type AskMode = 'FREE' | 'ITEM' | 'ALL';

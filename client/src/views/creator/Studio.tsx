@@ -12,6 +12,7 @@ import { StudioImageSlot } from '../../components/StudioImageSlot';
 import { ImageLightbox } from '../../components/ImageLightbox';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
+import { findParagraph, insertAfterParagraph, paragraphsOf, type ImageSuggestion } from '@shared/studio-placement';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -286,6 +287,14 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const [vidSession, setVidSession] = useState(-1);
   const [vidProgress, setVidProgress] = useState<number | null>(null);
   const vidRef = useRef<HTMLInputElement>(null);
+  // Naskah terbaru untuk pekerjaan AI yang selesai belakangan (sisip gambar tidak boleh menimpa suntingan selama AI bekerja).
+  const dataRef = useRef<EbookData | MandiriData | null>(null);
+  const titleRef = useRef('');
+  dataRef.current = data;
+  titleRef.current = title;
+  // "Sisipkan ke" pada formulir infografis/ilustrasi: index -1 = galeri saja.
+  const [infoPlace, setInfoPlace] = useState<{ index: number; para: number }>({ index: -1, para: 0 });
+  const [illusPlace, setIllusPlace] = useState<{ index: number; para: number }>({ index: -1, para: 0 });
 
   const load = useCallback(async () => {
     try {
@@ -543,28 +552,87 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     setP((cur) => (cur ? { ...cur, assets: res.data.data.assets, usage: res.data.data.usage } : cur));
   };
 
-  const makeInfographic = async () => {
-    if (infoBrief.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
+  type Place = { index: number; para: number; anchor?: string };
+  /** Sisipkan gambar setelah paragraf tujuan pada naskah terbaru, lalu langsung simpan dengan cadangan di Riwayat. */
+  const placeImage = async (assetId: string, caption: string | null, place: Place): Promise<boolean> => {
+    const curData = dataRef.current;
+    if (!curData) return false;
+    const ebook = 'chapters' in curData;
+    const items: { content: string }[] = ebook ? (curData as EbookData).chapters : (curData as MandiriData).sessions;
+    const item = items[place.index];
+    const spot = item ? findParagraph(item.content, place.para, place.anchor) : null;
+    const nextContent = item ? insertAfterParagraph(item.content, place.para, imageCodeOf(assetId, caption), place.anchor) : null;
+    if (!spot || nextContent === null) { toast.error(t('studio.placeMissing')); return false; }
+    const nextItems = items.map((x, i) => (i === place.index ? { ...x, content: nextContent } : x));
+    const next = (ebook ? { ...curData, chapters: nextItems } : { ...curData, sessions: nextItems }) as EbookData | MandiriData;
+    const u = ebook ? 'Bab' : 'Sesi';
+    dataRef.current = next;
+    setData(next);
+    try {
+      await studioApi.save(p.id, titleRef.current, next, t('studio.placeBackup', { u, i: place.index + 1 }));
+      setDirty(false);
+      toast.success(t('studio.placed', { u, i: place.index + 1, n: spot.para }));
+      return true;
+    } catch (err) { setDirty(true); toast.error(apiMessage(err, t('studio.saveFail'))); return false; }
+  };
+  const placeOf = (v: { index: number; para: number }): Place | null => (v.index >= 0 && v.para > 0 ? { index: v.index, para: v.para } : null);
+
+  /** Infografis dari formulir, atau dari kartu Usulan gambar (s) yang langsung disisipkan ke paragrafnya. */
+  const makeInfographic = async (s?: ImageSuggestion): Promise<boolean> => {
+    const brief = s ? `${s.caption}. ${s.brief}` : infoBrief;
+    const place = s ? { index: s.index, para: s.para, anchor: s.anchor } : placeOf(infoPlace);
+    if (brief.trim().length < 10) { toast.error(t('studio.topicShort')); return false; }
     setMediaBusy('info');
     try {
-      const res = await studioApi.ai(p.id, { task: 'INFOGRAPHIC', title, brief: infoBrief, data, quality });
+      const res = await studioApi.ai(p.id, { task: 'INFOGRAPHIC', title: titleRef.current, brief, data: dataRef.current ?? data, quality });
       setP((c) => (c ? { ...c, usage: res.data.data.usage } : c));
-      setInfoBrief('');
-      toast.success(res.data.message);
+      if (!s) setInfoBrief('');
       await reloadAssets();
-    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setMediaBusy(''); }
+      const made = res.data.data.result as { asset: { id: string; caption: string | null }; caption?: string };
+      if (place) return await placeImage(made.asset.id, made.caption ?? made.asset.caption, place);
+      toast.success(res.data.message);
+      return true;
+    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); return false; } finally { setMediaBusy(''); }
   };
 
-  const makeIllustration = async () => {
-    if (illusPrompt.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
+  const makeIllustration = async (s?: ImageSuggestion): Promise<boolean> => {
+    const prompt = s ? s.brief : illusPrompt;
+    const place = s ? { index: s.index, para: s.para, anchor: s.anchor } : placeOf(illusPlace);
+    if (prompt.trim().length < 10) { toast.error(t('studio.topicShort')); return false; }
     setMediaBusy('illus');
     try {
-      const res = await studioApi.image(p.id, { prompt: illusPrompt, shape: illusShape });
-      setIllusPrompt('');
-      toast.success(res.data.message);
+      const res = await studioApi.image(p.id, { prompt, shape: s ? 'LANDSCAPE' : illusShape, ...(s ? { caption: s.caption } : {}) });
+      if (!s) setIllusPrompt('');
       await reloadAssets();
-    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); } finally { setMediaBusy(''); }
+      const asset = res.data.data.asset as { id: string; caption: string | null };
+      if (place) return await placeImage(asset.id, asset.caption, place);
+      toast.success(res.data.message);
+      return true;
+    } catch (err) { toast.error(apiMessage(err, t('studio.aiFail'))); return false; } finally { setMediaBusy(''); }
   };
+
+  /** Pilihan "Sisipkan ke": bab/sesi lalu paragraf (setelahnya gambar diletakkan). */
+  const placeSelect = (v: { index: number; para: number }, set: (v: { index: number; para: number }) => void) => {
+    const spotsOf = (i: number) => (i >= 0 ? paragraphsOf(list[i]?.content ?? '') : []);
+    const spots = spotsOf(v.index);
+    return (
+      <div className="space-y-1">
+        <div className="text-xs font-semibold text-gray-600 dark:text-slate-300">{t('studio.placeTo')}</div>
+        <select className={input} value={v.index} onChange={(e) => { const i = Number(e.target.value); set({ index: i, para: spotsOf(i)[0]?.para ?? 0 }); }}>
+          <option value={-1}>{t('studio.placeGallery')}</option>
+          {list.map((x, i) => <option key={i} value={i}>{`${isEbook ? 'Bab' : 'Sesi'} ${i + 1}: ${x.title || '…'}`.slice(0, 70)}</option>)}
+        </select>
+        {v.index >= 0 && (spots.length
+          ? (
+            <select className={input} value={v.para} onChange={(e) => set({ ...v, para: Number(e.target.value) })}>
+              {spots.map((x) => <option key={x.para} value={x.para}>{t('studio.placeAfter', { n: x.para, x: `${x.heading ? `[${x.heading}] ` : ''}${x.excerpt}`.slice(0, 90) })}</option>)}
+            </select>
+          )
+          : <p className="text-[11px] text-red-600">{t('studio.placeNoPara', { u: `${isEbook ? 'Bab' : 'Sesi'} ${v.index + 1}` })}</p>)}
+      </div>
+    );
+  };
+  const placeBad = (v: { index: number; para: number }) => v.index >= 0 && v.para <= 0;
 
   const makeVideo = async () => {
     if (videoPrompt.trim().length < 10) { toast.error(t('studio.topicShort')); return; }
@@ -1016,7 +1084,8 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               <div className="flex items-center gap-2 font-bold dark:text-white"><Sparkles size={16} className="text-digitalcoop-600" /> {t('studio.infoTitle')}</div>
               <p className="text-xs text-gray-500">{t('studio.infoHint')}</p>
               <Area rows={3} value={infoBrief} onChange={setInfoBrief} placeholder={t('studio.infoPh')} />
-              <button type="button" className={btnGhost} title={shortTip(infoNeed)} disabled={mediaOff || !p.usage.aiReady || infoNeed > left} onClick={makeInfographic}>
+              {placeSelect(infoPlace, setInfoPlace)}
+              <button type="button" className={btnGhost} title={shortTip(infoNeed)} disabled={mediaOff || !p.usage.aiReady || infoNeed > left || placeBad(infoPlace)} onClick={() => void makeInfographic()}>
                 {mediaBusy === 'info' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('studio.infoMake')} {need(infoNeed)}
               </button>
               {!p.usage.aiReady && <p className="text-[11px] text-gray-500">{t('studio.imgOff')}</p>}
@@ -1025,11 +1094,12 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               <div className="flex items-center gap-2 font-bold dark:text-white"><Wand2 size={16} className="text-digitalcoop-600" /> {t('studio.illusTitle')}</div>
               <p className="text-xs text-gray-500">{t('studio.illusHint')} {formatTokens(p.usage.imagePriceRp)} {t('studio.tokens')}</p>
               <Area rows={3} value={illusPrompt} onChange={setIllusPrompt} placeholder={t('studio.illusPh')} />
+              {placeSelect(illusPlace, setIllusPlace)}
               <div className="flex flex-wrap items-center gap-2">
                 <select className={`${input} w-auto`} value={illusShape} onChange={(e) => setIllusShape(e.target.value as ImageShape)}>
                   <option value="LANDSCAPE">{t('studio.shapeLandscape')}</option><option value="PORTRAIT">{t('studio.shapePortrait')}</option><option value="SQUARE">{t('studio.shapeSquare')}</option>
                 </select>
-                <button type="button" className={btnGhost} title={shortTip(p.usage.imagePriceRp)} disabled={mediaOff || !p.usage.imageReady || p.usage.imagePriceRp > left} onClick={makeIllustration}>
+                <button type="button" className={btnGhost} title={shortTip(p.usage.imagePriceRp)} disabled={mediaOff || !p.usage.imageReady || p.usage.imagePriceRp > left || placeBad(illusPlace)} onClick={() => void makeIllustration()}>
                   {mediaBusy === 'illus' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} {t('studio.illusMake')} {need(p.usage.imagePriceRp)}
                 </button>
               </div>
@@ -1113,7 +1183,13 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       {tab === 'ask' && (
         <StudioAsk projectId={p.id} isEbook={isEbook} itemTitles={list.map((x) => x.title)} currentIdx={cur} title={title} topic={topic}
           data={data} usage={p.usage} quality={quality} disabled={!canWrite || locked} onUsage={(usage) => setP((c) => (c ? { ...c, usage } : c))}
-          tidy={{ run: tidy, need: tidyNeed, ok: tidyable, busy: tidyBusy, off: tidyOff }} />
+          tidy={{ run: tidy, need: tidyNeed, ok: tidyable, busy: tidyBusy, off: tidyOff }}
+          images={{
+            make: (s) => (s.kind === 'ILLUSTRATION' ? makeIllustration(s) : makeInfographic(s)),
+            cost: (s) => (s.kind === 'ILLUSTRATION' ? p.usage.imagePriceRp : infoNeed),
+            ready: (s) => (s.kind === 'ILLUSTRATION' ? p.usage.imageReady : p.usage.aiReady),
+            busy: !!mediaBusy,
+          }} />
       )}
 
       {tab === 'check' && (

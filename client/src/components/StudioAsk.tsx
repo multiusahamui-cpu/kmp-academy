@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Copy, Loader2, Send, Trash2, User, Wand2 } from 'lucide-react';
+import { BarChart3, Bot, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, Send, Trash2, User, Wand2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
 import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } from '../services/studio';
 import type { EbookData, MandiriData } from '@shared/studio';
 import { formatTokens, type AiQuality } from '@shared/studio-tokens';
+import { chatPlainText, decodeImagePlan, type ImageSuggestion } from '@shared/studio-placement';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 
@@ -15,7 +16,9 @@ const StudioAsk: React.FC<{
   data: EbookData | MandiriData; usage: StudioUsage; quality: AiQuality; disabled: boolean; onUsage: (u: StudioUsage) => void;
   /** Quick win "Rapikan otomatis" untuk bab/sesi yang dipilih (dijalankan oleh editor). */
   tidy?: { run: (index: number) => void; need: (index: number) => number; ok: (index: number) => boolean; busy: number; off: boolean };
-}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage, tidy }) => {
+  /** Kartu Usulan gambar: buat gambar lalu sisipkan ke paragrafnya (dijalankan oleh editor). */
+  images?: { make: (s: ImageSuggestion) => Promise<boolean>; cost: (s: ImageSuggestion) => number; ready: (s: ImageSuggestion) => boolean; busy: boolean };
+}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage, tidy, images }) => {
   const t = useT();
   const unit = isEbook ? t('studio.askUnitChapter') : t('studio.askUnitSession');
   const [msgs, setMsgs] = useState<StudioChatMessage[] | null>(null);
@@ -23,6 +26,10 @@ const StudioAsk: React.FC<{
   const [index, setIndex] = useState(currentIdx);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  // Kartu yang sedang dibuat / sudah disisipkan pada sesi ini (kunci: id pesan + urutan kartu).
+  const [making, setMaking] = useState('');
+  const [made, setMade] = useState<Set<string>>(() => new Set());
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -33,7 +40,7 @@ const StudioAsk: React.FC<{
 
   const presets: string[] = mode === 'FREE'
     ? [t('studio.askPresetFree1'), t('studio.askPresetFree2'), t('studio.askPresetFree3')]
-    : [t('studio.askPresetReview1'), t('studio.askPresetReview2'), t('studio.askPresetReview3')];
+    : [t('studio.askPresetReview1'), t('studio.askPresetReview4'), t('studio.askPresetReview5'), t('studio.askPresetReview2'), t('studio.askPresetReview3')];
 
   // ALL: perkiraan dasar; panjang naskah ditambahkan server (±1 token per 3,5 huruf × harga model).
   const needTok = usage.estimates[mode === 'FREE' ? 'ASK_FREE' : mode === 'ITEM' ? 'ASK_ITEM' : 'ASK_ALL'][quality];
@@ -48,6 +55,20 @@ const StudioAsk: React.FC<{
       setQ('');
     } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setBusy(false); }
   };
+  const plan = async () => {
+    setPlanBusy(true);
+    try {
+      const r = await studioApi.imagePlan(projectId, { scope: mode === 'ALL' ? 'ALL' : 'ITEM', index: mode === 'ALL' ? undefined : index, title, topic, data, quality });
+      setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
+      onUsage(r.data.data.usage);
+    } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setPlanBusy(false); }
+  };
+  const makeCard = async (key: string, s: ImageSuggestion) => {
+    if (!images) return;
+    setMaking(key);
+    try { if (await images.make(s)) setMade((cur) => new Set(cur).add(key)); } finally { setMaking(''); }
+  };
+  const planNeed = usage.estimates[mode === 'ALL' ? 'ASK_ALL' : 'ASK_ITEM'][quality];
   const clear = async () => {
     if (!window.confirm(t('studio.askConfirmClear'))) return;
     try { await studioApi.clearChat(projectId); setMsgs([]); } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); }
@@ -69,11 +90,51 @@ const StudioAsk: React.FC<{
               {m.role === 'AI' && <Bot size={18} className="mt-1 shrink-0 text-digitalcoop-600" />}
               <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === 'USER' ? 'bg-digitalcoop-600 text-white' : 'bg-gray-50 text-gray-800 dark:bg-slate-800 dark:text-slate-100'}`}>
                 <div className={`mb-1 text-[10px] uppercase tracking-wide ${m.role === 'USER' ? 'text-white/80' : 'text-gray-500'}`}>{label(m)}</div>
-                <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                {(() => {
+                  const pl = m.role === 'AI' ? decodeImagePlan(m.content) : null;
+                  if (!pl) return <div className="whitespace-pre-wrap break-words">{m.content}</div>;
+                  return (
+                    <div className="space-y-2">
+                      {pl.intro && <p className="whitespace-pre-wrap">{pl.intro}</p>}
+                      {pl.items.map((s, k) => {
+                        const key = `${m.id}:${k}`;
+                        const cost = images?.cost(s) ?? 0;
+                        const done = made.has(key);
+                        return (
+                          <div key={key} className="rounded-lg border border-gray-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                            <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-digitalcoop-50 px-2 py-0.5 font-semibold text-digitalcoop-800 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300">
+                                {s.kind === 'ILLUSTRATION' ? <ImagePlus size={11} /> : <BarChart3 size={11} />} {s.kind === 'ILLUSTRATION' ? t('studio.planKindIllus') : t('studio.planKindInfo')}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-gray-500"><MapPin size={11} /> {t('studio.planWhere', { u: unit, i: s.index + 1, h: s.heading ? ` › ${s.heading}` : '', n: s.para })}</span>
+                            </div>
+                            <div className="text-xs font-semibold">{s.caption}</div>
+                            <div className="text-[11px] italic text-gray-500">"{s.anchor}"</div>
+                            <div className="mt-1 text-xs">{s.brief}</div>
+                            {s.reason && <div className="mt-1 text-[11px] text-gray-500">{s.reason}</div>}
+                            {images && (
+                              <div className="mt-2 flex justify-end">
+                                {done
+                                  ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700"><CheckCircle2 size={12} /> {t('studio.planDone')}</span>
+                                  : (
+                                    <button type="button" disabled={disabled || images.busy || !!making || !images.ready(s) || cost > usage.aiLeftRp} onClick={() => void makeCard(key, s)}
+                                      title={cost > usage.aiLeftRp ? t('studio.tokNotEnough', { n: formatTokens(cost) }) : undefined}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+                                      {making === key ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} {t('studio.planMake')} · {t('studio.tokNeed', { n: formatTokens(cost) })}
+                                    </button>
+                                  )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
                 {m.role === 'AI' && (
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-gray-500">
                     <span>{t('studio.askCost', { a: `${formatTokens(m.costRp)} ${t('studio.tokens')}` })}</span>
-                    <button type="button" className="flex items-center gap-1 hover:text-digitalcoop-700" onClick={() => { void navigator.clipboard.writeText(m.content); toast.success(t('studio.askCopied')); }}><Copy size={12} /> {t('studio.askCopy')}</button>
+                    <button type="button" className="flex items-center gap-1 hover:text-digitalcoop-700" onClick={() => { void navigator.clipboard.writeText(chatPlainText(m.content, isEbook ? 'Bab' : 'Sesi')); toast.success(t('studio.askCopied')); }}><Copy size={12} /> {t('studio.askCopy')}</button>
                   </div>
                 )}
               </div>
@@ -81,6 +142,7 @@ const StudioAsk: React.FC<{
             </div>
           ))}
           {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {mode === 'FREE' ? t('studio.askThinking') : t('studio.askReading')}</div>}
+          {planBusy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.planReading')}</div>}
           <div ref={endRef} />
         </div>
         <div className="space-y-2 border-t border-gray-100 p-3 dark:border-slate-800">
@@ -131,6 +193,21 @@ const StudioAsk: React.FC<{
             );
           })()}
         </div>
+        {images && (
+          <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-1 flex items-center gap-2 text-sm font-bold dark:text-white"><ImagePlus size={15} className="text-digitalcoop-600" /> {t('studio.planTitle')}</div>
+            <p className="mb-2 text-[11px] text-gray-500">{t('studio.planHint')}</p>
+            {mode === 'FREE' && (
+              <select className={`${input} mb-2`} value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+                {itemTitles.map((x, i) => <option key={i} value={i}>{unit} {i + 1}: {x || '…'}</option>)}
+              </select>
+            )}
+            <button type="button" disabled={disabled || busy || planBusy || !usage.aiReady || !itemTitles.length || planNeed > usage.aiLeftRp} onClick={() => void plan()}
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+              {planBusy ? <Loader2 size={12} className="animate-spin" /> : <ImagePlus size={12} />} {mode === 'ALL' ? t('studio.planAll') : t('studio.planItem', { u: unit, i: index + 1 })} · {t('studio.tokNeed', { n: formatTokens(planNeed) })}
+            </button>
+          </div>
+        )}
         <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askExamples')}</div>
           <div className="space-y-1">
