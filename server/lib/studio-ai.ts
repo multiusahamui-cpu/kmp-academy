@@ -216,30 +216,74 @@ export class AiError extends Error {}
 let client: Anthropic | null = null;
 const anthropic = (): Anthropic => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 300_000, maxRetries: 2 }));
 
+/** Keterangan lengkap kesalahan AI untuk log server (tidak ditampilkan ke Creator). */
+export const describeAiError = (e: unknown): string => {
+  if (e instanceof Anthropic.APIError) {
+    return `${e.constructor.name} status=${e.status ?? "-"} type=${e.type ?? "-"} request=${e.requestID ?? "-"}: ${e.message}`.slice(0, 600);
+  }
+  const err = e as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+  return `${err?.name ?? "Error"}: ${err?.message ?? String(e)}${err?.cause ? ` (cause: ${err.cause.code ?? err.cause.message ?? ""})` : ""}`.slice(0, 600);
+};
+
+/**
+ * Gangguan sementara yang layak dicoba ulang otomatis: koneksi putus atau event error di tengah stream
+ * (APIError tanpa kode HTTP, mis. overloaded_error), atau jaringan terputus saat membaca stream.
+ * Kesalahan sebelum stream dimulai (429/5xx) sudah dicoba ulang oleh SDK (maxRetries), jadi tidak diulang di sini.
+ */
+export const isTransientAiError = (e: unknown): boolean => {
+  if (e instanceof Anthropic.APIUserAbortError) return false;
+  if (e instanceof Anthropic.APIError) return e.status === undefined;
+  const msg = `${(e as { message?: string })?.message ?? ""} ${(e as { cause?: { code?: string } })?.cause?.code ?? ""}`;
+  return /terminated|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|other side closed|UND_ERR/i.test(msg);
+};
+
+/** Ubah kesalahan SDK menjadi pesan yang aman dan jelas untuk Creator. */
+export const toAiError = (e: unknown): Error => {
+  if (e instanceof AiError) return e;
+  if (e instanceof Anthropic.RateLimitError) return new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
+  if (e instanceof Anthropic.AuthenticationError) return new AiError("Kunci API AI di server tidak valid. Hubungi Admin.");
+  if (e instanceof Anthropic.APIError && (e.status === 529 || e.type === "overloaded_error")) return new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
+  if (isTransientAiError(e)) return new AiError("Koneksi ke layanan AI terputus di tengah penulisan. Coba lagi.");
+  if (e instanceof Anthropic.APIError) return new AiError(`Layanan AI menolak permintaan (HTTP ${e.status ?? "-"}).`);
+  return e instanceof Error ? e : new Error(String(e));
+};
+
+const STREAM_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 3_000;
+type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
+
+/**
+ * Minta balasan lewat streaming (keluaran panjang tidak terkena batas waktu HTTP). Kalau stream putus di tengah jalan,
+ * coba sekali lagi otomatis; penyebab aslinya selalu dicatat di log.
+ */
+export const streamMessage = async (params: StreamParams, label: string, getClient: () => Anthropic = anthropic): Promise<Anthropic.Beta.BetaMessage> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await getClient().beta.messages.stream(params).finalMessage();
+    } catch (e) {
+      const retry = attempt < STREAM_ATTEMPTS && isTransientAiError(e);
+      console.warn(`[studio-ai] ${label} percobaan ${attempt}/${STREAM_ATTEMPTS} ${retry ? "putus, dicoba lagi" : "gagal"}: ${describeAiError(e)}`);
+      if (!retry) throw toAiError(e);
+      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    }
+  }
+};
+
 export const callAi = async (r: AiRequest): Promise<AiResult> => {
   if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
   const { system, user } = buildPrompt(r);
   const model = modelFor(r.task, r.quality);
   const writes = r.task === "CHAPTER" || r.task === "SESSION" || r.task === "TIDY";
-  let msg: Anthropic.Beta.BetaMessage;
-  try {
-    // Streaming agar keluaran panjang (bab 3.500 kata) tidak terkena batas waktu HTTP.
-    // Standar Penulisan di system prompt di-cache; fallback server-side hanya untuk Sonnet (Haiku tidak mendukungnya).
-    const stream = anthropic().beta.messages.stream({
-      model,
-      max_tokens: 32000,
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: user }],
-      output_config: { effort: writes ? "medium" : "low" },
-      ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-    });
-    msg = await stream.finalMessage();
-  } catch (e: any) {
-    if (e instanceof Anthropic.RateLimitError) throw new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
-    if (e instanceof Anthropic.AuthenticationError) throw new AiError("Kunci API AI di server tidak valid. Hubungi Admin.");
-    if (e instanceof Anthropic.APIError) throw new AiError(`Layanan AI menolak permintaan (HTTP ${e.status ?? "-"}).`);
-    throw e;
-  }
+  // Streaming agar keluaran panjang (bab 3.500 kata) tidak terkena batas waktu HTTP.
+  // Standar Penulisan di system prompt di-cache; fallback server-side hanya untuk Sonnet (Haiku tidak mendukungnya).
+  const msg = await streamMessage({
+    model,
+    max_tokens: 32000,
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: user }],
+    output_config: { effort: writes ? "medium" : "low" },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, `task=${r.task} model=${model}`);
   const usage = {
     input_tokens: msg.usage?.input_tokens ?? 0,
     output_tokens: msg.usage?.output_tokens ?? 0,
@@ -311,23 +355,14 @@ export const askAi = async (r: AskRequest): Promise<AskResult> => {
   }
   if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
   messages.push({ role: "user", content: `${head}${ctx}\n\nPertanyaan/permintaan Creator:\n${r.question}` });
-  let msg: Anthropic.Beta.BetaMessage;
-  try {
-    const stream = anthropic().beta.messages.stream({
-      model,
-      max_tokens: r.mode === "FREE" ? 6000 : 12000,
-      system: [{ type: "text", text: ASK_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
-      messages,
-      output_config: { effort: r.mode === "FREE" ? "low" : "medium" },
-      ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-    });
-    msg = await stream.finalMessage();
-  } catch (e: any) {
-    if (e instanceof Anthropic.RateLimitError) throw new AiError("Layanan AI sedang sibuk. Coba lagi beberapa menit lagi.");
-    if (e instanceof Anthropic.AuthenticationError) throw new AiError("Kunci API AI di server tidak valid. Hubungi Admin.");
-    if (e instanceof Anthropic.APIError) throw new AiError(`Layanan AI menolak permintaan (HTTP ${e.status ?? "-"}).`);
-    throw e;
-  }
+  const msg = await streamMessage({
+    model,
+    max_tokens: r.mode === "FREE" ? 6000 : 12000,
+    system: [{ type: "text", text: ASK_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
+    messages,
+    output_config: { effort: r.mode === "FREE" ? "low" : "medium" },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, `task=ASK model=${model}`);
   const usage = {
     input_tokens: msg.usage?.input_tokens ?? 0,
     output_tokens: msg.usage?.output_tokens ?? 0,
