@@ -72,6 +72,8 @@ export const users = academySchema.table("users", {
   status: userStatusEnum("status").default("ACTIVE").notNull(),
   avatar: text("avatar"),
   phone: varchar("phone", { length: 20 }).unique(), // format 62xxxxxxxxxx (lihat shared/phone.ts); unik bila ada
+  // Bahasa tampilan terakhir (header X-Lang), untuk email dan notifikasi yang dikirim saat pengguna tidak sedang membuka aplikasi.
+  uiLanguage: varchar("ui_language", { length: 5 }),
   bio: text("bio"),
   /** Teks "Tentang Penulis" Creator untuk E-Book (dipakai ulang di Content Studio; lebih panjang dari bio profil). */
   authorBio: text("author_bio"),

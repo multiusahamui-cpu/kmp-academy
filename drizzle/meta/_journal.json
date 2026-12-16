@@ -372,6 +372,13 @@
       "when": 1797409439067,
       "tag": "0052_pencairan_ditahan",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797414524749,
+      "tag": "0053_bahasa_pengguna",
+      "breakpoints": true
     }
   ]
 }
