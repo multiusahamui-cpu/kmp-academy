@@ -5,6 +5,7 @@ import { paymentOrders, transactions, users } from "../schema/schema";
 import { notifyUser } from "./cards";
 import { fulfillCourse, releaseReservation } from "./enrollment";
 import { fulfillLapakOrder } from "./studio-lapak";
+import { creditBoughtVouchers, refundOrderVouchers, takenForOrder } from "./voucher";
 import { bridge } from "./digitalcoop-bridge";
 import { midtrans, midtransConfigured } from "./midtrans";
 import { CONFIRMING_GIVE_UP_MINUTES, isOpenStatus, mapMidtransStatus, parseGrossAmount } from "@shared/payment";
@@ -28,19 +29,25 @@ export const markPaid = async (tx: Tx, order: OrderRow, extra: Partial<typeof pa
 
   if (order.kind === "COURSE" && order.courseId) {
     const [u] = await tx.select({ role: users.role }).from(users).where(eq(users.id, order.userId)).limit(1);
+    const taken = order.vouchersUsed > 0 ? await takenForOrder(tx, order.id) : null;
     const f = await fulfillCourse(tx, {
       userId: order.userId, role: u?.role ?? "STUDENT", courseId: order.courseId, basePrice: order.basePrice ?? order.amount,
       discountPercent: order.discountPercent ?? 0, discountId: order.discountId, amountPaid: order.amount,
+      ...(taken ? { voucher: { n: taken.n, amount: order.voucherAmount, earned: taken.earned, reference: order.id } } : {}),
     });
     if (f) {
       enrollmentId = f.enrollmentId;
       cardNumber = f.cardNumber;
       await notifyUser(tx, order.userId, "Pembayaran diterima", `Pembayaran Rp ${order.amount.toLocaleString("id-ID")} lewat ${methodLabel(order.method)} diterima. Kursus sudah terbuka.`, "PEMBAYARAN");
     } else {
-      // Sudah terdaftar lewat jalur lain: dana dikembalikan ke dompet Academy, tidak hilang.
+      // Sudah terdaftar lewat jalur lain: dana dikembalikan ke dompet Academy dan voucher ke saldo voucher, tidak hilang.
       await creditWallet(tx, order.userId, order.amount, "Pengembalian pembayaran: sudah terdaftar di kursus ini", order.id);
+      if (order.vouchersUsed > 0) await refundOrderVouchers(tx, order.id);
       await notifyUser(tx, order.userId, "Pembayaran dikembalikan ke dompet", `Anda sudah terdaftar di kursus ini. Rp ${order.amount.toLocaleString("id-ID")} dikreditkan ke dompet Academy.`, "PEMBAYARAN");
     }
+  } else if (order.kind === "VOUCHER") {
+    // Beli Voucher KMP: uang diterima Lembaga (Simpanan Sukarela didebit ke rekening Academy), voucher hasil beli bertambah.
+    await creditBoughtVouchers(tx, order);
   } else if (order.kind === "STUDIO") {
     // Sewa Node: uang untuk NODE POOL, Creator mendapat Node Cadangan, periode Lapak diperpanjang (notifikasi dikirim di sana).
     await fulfillLapakOrder(tx, order);
@@ -61,7 +68,10 @@ const creditWallet = async (tx: Tx, userId: string, amount: number, description:
 /** Menutup order tanpa pembayaran (kedaluwarsa/batal/ditolak) dan mengembalikan reservasi diskon. */
 export const closeOrder = async (tx: Tx, order: OrderRow, status: "EXPIRED" | "CANCELLED" | "REJECTED", extra: Partial<typeof paymentOrders.$inferInsert> = {}): Promise<boolean> => {
   if (!isOpenStatus(order.status)) return false;
-  if (order.kind === "COURSE") await releaseReservation(tx, order.discountId, order.userId);
+  if (order.kind === "COURSE") {
+    await releaseReservation(tx, order.discountId, order.userId);
+    if (order.vouchersUsed > 0) await refundOrderVouchers(tx, order.id);
+  }
   await tx.update(paymentOrders).set({ ...extra, status, updatedAt: new Date() }).where(eq(paymentOrders.id, order.id));
   return true;
 };

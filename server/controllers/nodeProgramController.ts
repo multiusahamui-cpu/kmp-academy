@@ -1,7 +1,7 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, users } from "../schema/schema";
+import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeDailySummaries, nodeLots, nodeRuleVersions, nodeTopupOrders, paymentOrders, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { joinNodes, redeemPoints, rewardBalance, rewardHistory, escrowSummary } from "../lib/node-reward";
 import { getConfigInt } from "../lib/system-config";
@@ -11,6 +11,8 @@ import { claimBonus, eodPurchaseBlock, getPayoutMode } from "../lib/node-claims"
 import { MAX_TREE_DEPTH, isInDownline, loadNetworkToday, loadTodaySummary, loadTree, treeRootId } from "../lib/node-network";
 import { RUPIAH_PER_POINT, dailyPairingCapacity, joinQuote, nodeTier } from "@shared/node-program";
 import { referralLinkOf, bridge, saldoAnggota } from "../lib/digitalcoop-bridge";
+import { OPEN_STATUSES } from "@shared/payment";
+import { VOUCHER_MAX_BUY, voucherValue } from "@shared/voucher";
 
 const claimSchema = z.object({ amount: z.number().int().positive().max(2_000_000_000) });
 
@@ -95,12 +97,12 @@ export const listMyNodeTopups = async (req: any, res: any) => {
 
 /** Pembelian node sudah ditutup: node kini diperoleh dari poin reward pembelian konten (lihat redeemReward dan joinNode). */
 export const createNodeTopup = async (_req: any, res: any) =>
-  res.status(410).json({ success: false, code: "NODE_PURCHASE_CLOSED", message: "Pembelian node sudah ditutup. Node kini diperoleh dari poin reward pembelian konten (E-Book, Kursus Mandiri, Workshop): tukar poin menjadi Node Cadangan lalu Join Node di menu Atur Node." });
+  res.status(410).json({ success: false, code: "NODE_PURCHASE_CLOSED", message: "Pembelian node sudah ditutup. Node kini diperoleh dari poin reward pembelian konten (E-Book, Kursus Mandiri, Workshop): tukar poin atau beli Voucher KMP, lalu Join Node di menu Atur Node." });
 
 const redeemSchema = z.object({ nodes: z.number().int().min(1).max(100_000) });
 const joinSchema = z.object({ nodes: z.number().int().min(1).max(100_000), referralCode: z.string().trim().max(32).optional() });
 
-/** Poin reward, Node Cadangan, aturan penukaran (persen poin per jenis konten), dan riwayatnya. */
+/** Poin reward, Voucher KMP, aturan penukaran (persen poin per jenis konten), dan riwayatnya. */
 export const getMyReward = async (req: any, res: any) => {
   try {
     const userId: string = req.user.id;
@@ -110,25 +112,33 @@ export const getMyReward = async (req: any, res: any) => {
     ]);
     // pointPercents: bawaan konten lama; konten baru memakai persentase yang ditetapkan Creator per konten.
     const pointPercents = { MANDIRI: mandiri, WORKSHOP: workshop, EBOOK: ebook };
-    // Asal-usul Node Cadangan: dari tukar poin, dari Sewa Node (Lapak Studio), dan yang dipakai untuk sewa Lapak.
+    // Asal-usul dan pemakaian Voucher KMP: tukar poin, beli, Sewa Node lama; dipakai Lapak, kursus, Join.
     const srcRes: any = await db.execute(sql`
       select coalesce(sum(nodes_delta) filter (where kind = 'REDEEM'), 0)::int as redeemed,
              coalesce(sum(nodes_delta) filter (where kind = 'SEWA'), 0)::int as sewa,
+             coalesce(sum(nodes_delta) filter (where kind = 'BELI'), 0)::int as bought,
              coalesce(-sum(nodes_delta) filter (where kind = 'STUDIO'), 0)::int as studio,
+             coalesce(-sum(nodes_delta) filter (where kind in ('KURSUS', 'KEMBALI')), 0)::int as courses,
              coalesce(-sum(nodes_delta) filter (where kind = 'JOIN'), 0)::int as joined
       from academy_node.reward_ledger where user_id = ${userId}`);
     const [src] = (Array.isArray(srcRes) ? srcRes : srcRes?.rows ?? []) as any[];
     const lapak = await lapakConfig();
     const [me] = await db.select({ role: users.role, extraRoles: users.extraRoles }).from(users).where(eq(users.id, userId)).limit(1);
+    const [openBuy] = await db.select({ id: paymentOrders.id, status: paymentOrders.status, voucherCount: paymentOrders.voucherCount, amount: paymentOrders.amount })
+      .from(paymentOrders).where(and(eq(paymentOrders.userId, userId), eq(paymentOrders.kind, "VOUCHER"), inArray(paymentOrders.status, [...OPEN_STATUSES]))).limit(1);
     successResponse(res, {
       ...balance, pointsPerNode, pointPercent: ebook, pointPercents, rupiahPerPoint: RUPIAH_PER_POINT, history,
-      nodeSources: { redeemed: Number(src?.redeemed ?? 0), sewa: Number(src?.sewa ?? 0), studio: Number(src?.studio ?? 0), joined: Number(src?.joined ?? 0) },
+      voucherValue: voucherValue(pointsPerNode), voucherMaxBuy: VOUCHER_MAX_BUY, openVoucherOrder: openBuy ?? null,
+      nodeSources: {
+        redeemed: Number(src?.redeemed ?? 0), sewa: Number(src?.sewa ?? 0), bought: Number(src?.bought ?? 0),
+        studio: Number(src?.studio ?? 0), courses: Number(src?.courses ?? 0), joined: Number(src?.joined ?? 0),
+      },
       sewaNode: { price: lapak.price, nodesPerMonth: lapak.nodesPerMonth, quotaMb: lapak.quotaMb, canRent: me ? isCreatorUser(me) : false },
-    }, "Poin reward dan Node Cadangan");
+    }, "Poin reward dan Voucher KMP");
   } catch (error) { errorResponse(res, "Gagal memuat poin reward", 500, error); }
 };
 
-/** Tukar poin reward menjadi Node Cadangan. */
+/** Tukar poin reward menjadi Voucher KMP. */
 export const redeemReward = async (req: any, res: any) => {
   try {
     const parsed = redeemSchema.safeParse(req.body);
@@ -136,12 +146,12 @@ export const redeemReward = async (req: any, res: any) => {
     const pointsPerNode = await getConfigInt("node_points_per_node");
     const r = await db.transaction((tx) => redeemPoints(tx, req.user.id, parsed.data.nodes, pointsPerNode));
     if (!r.ok) return errorResponse(res, r.message, 400);
-    successResponse(res, r, `${r.points} poin ditukar menjadi ${r.nodes} Node Cadangan.`, 201);
+    successResponse(res, r, `${r.points} poin ditukar menjadi ${r.nodes} Voucher KMP.`, 201);
   } catch (error) { errorResponse(res, "Gagal menukar poin", 500, error); }
 };
 
 /**
- * Join Node: pasang Node Cadangan ke jaringan. Join pertama menetapkan sponsor dari kode referral
+ * Join Node: pasang Voucher KMP ke jaringan (1 voucher = 1 node). Join pertama menetapkan sponsor dari kode referral
  * (kosong → root) dan menempatkan anggota otomatis di kaki sponsor. Khusus anggota tertaut digitalcoop.id,
  * karena bonus dicairkan ke dompet digitalcoop.id.
  */

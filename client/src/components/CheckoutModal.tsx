@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle, Landmark, Loader2, Tag, Wallet, X, CreditCard, Building2 } from 'lucide-react';
+import { CheckCircle, Landmark, Loader2, Tag, Ticket, Wallet, X, CreditCard, Building2 } from 'lucide-react';
 import { Course } from '../types';
 import { userApi } from '../services/api';
 import { PaymentMethods, PaymentOrder, apiMessage, paymentApi, rupiah } from '../services/payments';
+import { nodeProgramApi } from '../services/nodeProgram';
 import OrderPanel from './OrderPanel';
 import { useT } from '../i18n';
 
@@ -32,10 +33,19 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
   const [error, setError] = useState('');
   const [order, setOrder] = useState<PaymentOrder | null>(null);
   const [doneCard, setDoneCard] = useState<{ card: string | null } | null>(null);
+  // Voucher KMP: saldo anggota dan nilai per voucher (Rp50.000); bagian voucher tidak memberi poin reward.
+  const [voucherBal, setVoucherBal] = useState(0);
+  const [voucherValue, setVoucherValue] = useState(50_000);
+  const [vouchers, setVouchers] = useState(0);
 
   const price = promoApplied?.finalPrice ?? course.finalPrice ?? course.price;
   const base = course.price;
+  const maxVouchers = Math.max(0, Math.min(voucherBal, Math.floor(price / voucherValue)));
+  const usedVouchers = Math.min(vouchers, maxVouchers);
+  const voucherAmount = usedVouchers * voucherValue;
+  const cash = price - voucherAmount;
   const free = price === 0;
+  const coveredByVoucher = !free && cash === 0;
 
   useEffect(() => {
     void (async () => {
@@ -44,6 +54,11 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
         setMethods(m.data.data as PaymentMethods);
         setBalance(Number(w.data?.data?.balance ?? 0));
         setBalanceAvailable(w.data?.data?.balanceAvailable !== false);
+        try {
+          const r = await nodeProgramApi.reward();
+          setVoucherBal(Number(r.data.data?.reserveNodes ?? 0));
+          if (r.data.data?.voucherValue) setVoucherValue(Number(r.data.data.voucherValue));
+        } catch { setVoucherBal(0); }
         if ((m.data.data as PaymentMethods).dcWallet.enabled) {
           try { const d = await paymentApi.dcWallet(); setDcWallet(d.data.data); } catch { setDcWallet(null); }
         }
@@ -81,9 +96,9 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
 
   const pay = async () => {
     setBusy(true); setError('');
-    const common = { promoCode: promoApplied?.code, expectedPrice: price };
+    const common = { promoCode: promoApplied?.code, expectedPrice: price, ...(usedVouchers > 0 ? { vouchers: usedVouchers } : {}) };
     try {
-      if (free || method === 'WALLET') {
+      if (free || coveredByVoucher || method === 'WALLET') {
         const res = await userApi.enroll(course.id, common);
         finish(res.data?.data?.cardNumber ?? null);
         return;
@@ -151,10 +166,29 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
               {promoApplied && <p className="mt-1 text-xs text-green-600">{t('shop.promoValid', { percent: promoApplied.percent })}</p>}
             </div>
 
-            {!free && (
+            {!free && maxVouchers > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-900/10">
+                <p className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white"><Ticket size={16} className="text-amber-600" /> {t('shop.vcTitle')}</p>
+                <p className="mt-0.5 text-xs text-gray-600 dark:text-slate-300">{t('shop.vcHint', { n: voucherBal, a: rupiah(voucherValue) })}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <input type="number" min={0} max={maxVouchers} value={usedVouchers} onChange={(e) => setVouchers(Math.max(0, Math.min(maxVouchers, Math.floor(Number(e.target.value) || 0))))}
+                    className="w-24 rounded-lg border border-gray-300 p-2 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                  <span className="text-xs text-gray-500 dark:text-slate-400">{t('shop.vcMax', { n: maxVouchers })}</span>
+                </div>
+                {usedVouchers > 0 && (
+                  <div className="mt-2 space-y-0.5 text-xs">
+                    <p className="flex justify-between text-gray-700 dark:text-slate-300"><span>{t('shop.vcPart', { n: usedVouchers })}</span><b>− {rupiah(voucherAmount)}</b></p>
+                    <p className="flex justify-between text-gray-900 dark:text-white"><span>{t('shop.vcCash')}</span><b>{rupiah(cash)}</b></p>
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400">{t('shop.vcNoPoints')}</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!free && !coveredByVoucher && (
               <div className="space-y-2">
                 {available.includes('DC_WALLET') && row('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), dcWallet ? t('shop.mDcHint', { bal: rupiah(dcWallet.saldo) }) : t('shop.mDcHintNoBal'))}
-                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), balanceAvailable ? `${t('shop.balance')} ${rupiah(balance)}${balance < price ? t('shop.insufficient') : ''}` : t('shop.balUnavailable'))}
+                {available.includes('WALLET') && row('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), balanceAvailable ? `${t('shop.balance')} ${rupiah(balance)}${balance < cash ? t('shop.insufficient') : ''}` : t('shop.balUnavailable'))}
                 {available.includes('VA') && row('VA', <CreditCard size={18} />, t('shop.mVaTitle'), t('shop.mVaHint'))}
                 {available.includes('MANUAL') && row('MANUAL', <Building2 size={18} />, t('shop.mManualTitle'), t('shop.mManualHint'))}
 
@@ -176,10 +210,10 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
             )}
 
             {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</p>}
-            <button onClick={() => void pay()} disabled={busy || !methods || (!free && method === 'DC_WALLET' && pin.length < 4)}
+            <button onClick={() => void pay()} disabled={busy || !methods || (!free && !coveredByVoucher && method === 'DC_WALLET' && pin.length < 4)}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-digitalcoop-600 py-3 font-bold text-white shadow-lg hover:bg-digitalcoop-700 disabled:opacity-60">
               {busy && <Loader2 size={16} className="animate-spin" />}
-              {free ? t('shop.registerFree') : method === 'WALLET' ? t('shop.payAmount', { amt: rupiah(price) }) : method === 'DC_WALLET' ? t('shop.payDcAmount', { amt: rupiah(price) }) : t('shop.createOrder')}
+              {free ? t('shop.registerFree') : coveredByVoucher ? t('shop.vcPayAll', { n: usedVouchers }) : method === 'WALLET' ? t('shop.payAmount', { amt: rupiah(cash) }) : method === 'DC_WALLET' ? t('shop.payDcAmount', { amt: rupiah(cash) }) : t('shop.createOrder')}
             </button>
           </div>
         )}

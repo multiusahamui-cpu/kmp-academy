@@ -106,9 +106,9 @@ export interface NodeToday {
   };
 }
 
-export interface RewardHistoryItem { id: string; kind: "EBOOK" | "MANDIRI" | "WORKSHOP" | "REDEEM" | "JOIN" | "STUDIO" | "SEWA"; pointsDelta: number; nodesDelta: number; note: string | null; createdAt: string }
+export interface RewardHistoryItem { id: string; kind: "EBOOK" | "MANDIRI" | "WORKSHOP" | "REDEEM" | "JOIN" | "STUDIO" | "SEWA" | "BELI" | "KURSUS" | "KEMBALI"; pointsDelta: number; nodesDelta: number; note: string | null; createdAt: string }
 
-/** Poin reward E-Book dan Node Cadangan anggota. */
+/** Poin reward E-Book dan Voucher KMP anggota. */
 export interface NodeReward {
   points: number;
   reserveNodes: number;
@@ -117,8 +117,13 @@ export interface NodeReward {
   pointPercent: number;
   /** Persen poin bawaan per jenis konten untuk konten lama; konten baru memakai persentase yang ditetapkan Creator per konten. */
   pointPercents?: { MANDIRI: number; WORKSHOP: number; EBOOK: number };
-  /** Asal-usul Node Cadangan: tukar poin, Sewa Node, dipakai sewa Lapak, dan sudah di-Join. */
-  nodeSources?: { redeemed: number; sewa: number; studio: number; joined: number };
+  /** Asal-usul dan pemakaian Voucher KMP: tukar poin, beli, Sewa Node lama; dipakai Lapak, kursus, Join. */
+  nodeSources?: { redeemed: number; sewa: number; bought?: number; studio: number; courses?: number; joined: number };
+  /** Voucher KMP yang dibeli dan belum terpakai (bagian dari reserveNodes). */
+  boughtVouchers?: number;
+  voucherValue?: number;
+  voucherMaxBuy?: number;
+  openVoucherOrder?: { id: string; status: string; voucherCount: number | null; amount: number } | null;
   /** Sewa Node di Lapak Content Studio: harga per bulan, node per bulan; canRent = anggota ini Creator. */
   sewaNode?: { price: number; nodesPerMonth: number; quotaMb: number; canRent: boolean };
   rupiahPerPoint: number;

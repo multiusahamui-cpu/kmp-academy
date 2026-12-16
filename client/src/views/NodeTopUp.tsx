@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Loader2, Network, Store, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Landmark, Loader2, Network, ShoppingCart, Store, Users, XCircle } from "lucide-react";
 import { nodeProgramApi, type NodeReward, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
 import { toast } from "../services/toast";
+import { apiMessage, paymentApi } from "../services/payments";
 import { useT } from "../i18n";
 
 const rupiah = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
@@ -9,8 +10,8 @@ const num = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 const wholeNodes = (v: string) => Math.max(1, Math.floor(Number(v) || 1));
 
 /**
- * Atur Node: poin reward E-Book → Tukar Poin (Node Cadangan) → Join Node (node aktif di jaringan).
- * Node tidak lagi dibeli; riwayat pembelian lama tetap ditampilkan sebagai arsip.
+ * Atur Node: Voucher KMP (dari tukar poin reward atau dibeli dengan Simpanan Sukarela) → Join Node (1 voucher = 1 node).
+ * Voucher KMP juga dipakai membeli kursus dan menyewa Lapak Studio. Riwayat pembelian node lama tetap tampil sebagai arsip.
  */
 export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) => void }) {
   const t = useT();
@@ -21,7 +22,10 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
   const [busy, setBusy] = useState(true);
   const [redeemCount, setRedeemCount] = useState(1);
   const [joinCount, setJoinCount] = useState(1);
-  const [working, setWorking] = useState<"" | "redeem" | "join">("");
+  const [working, setWorking] = useState<"" | "redeem" | "join" | "buy">("");
+  const [buyCount, setBuyCount] = useState(1);
+  const [buyPin, setBuyPin] = useState("");
+  const [dcWallet, setDcWallet] = useState<{ saldo: number; pinSet: boolean } | null | undefined>(undefined);
   const [referral, setReferral] = useState("");
   const [refTouched, setRefTouched] = useState(false);
   // Hasil cek kode: null = belum/sedang dicek; ok=false → kode tidak dapat dipakai.
@@ -31,6 +35,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
   const reload = async () => {
     const [s, r, o, sp] = await Promise.all([nodeProgramApi.me(), nodeProgramApi.reward(), nodeProgramApi.listTopups(), nodeProgramApi.mySponsor()]);
     setSummary(s.data.data); setReward(r.data.data); setOrders(o.data.data); setSponsor(sp.data.data);
+    try { const d = await paymentApi.dcWallet(); setDcWallet(d.data.data); } catch { setDcWallet(null); }
   };
 
   // Join pertama: kolom kode terisi otomatis dari link referral digitalcoop.id (selama belum diubah anggota).
@@ -66,8 +71,27 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
   const firstJoin = !!sponsor?.firstPurchase;
   const refBlocked = firstJoin && !!referral.trim() && refCheck?.ok !== true;
   const multiplier = summary?.rule?.dailyPointMultiplier ?? 16;
-  const sources = reward?.nodeSources ?? { redeemed: 0, sewa: 0, studio: 0, joined: 0 };
+  const sources = reward?.nodeSources ?? { redeemed: 0, sewa: 0, bought: 0, studio: 0, courses: 0, joined: 0 };
   const sewa = reward?.sewaNode ?? { price: 50_000, nodesPerMonth: 1, quotaMb: 50, canRent: false };
+  const voucherValue = reward?.voucherValue ?? 50_000;
+  const maxBuy = reward?.voucherMaxBuy ?? 100;
+  const openBuy = reward?.openVoucherOrder ?? null;
+  const buyTotal = buyCount * voucherValue;
+
+  const buy = async () => {
+    if (!window.confirm(t('wal.vcBuyConfirm', { n: buyCount, a: rupiah(buyTotal) }))) return;
+    setWorking("buy");
+    try {
+      const r = await paymentApi.createOrder({ kind: "VOUCHER", method: "DC_WALLET", vouchers: buyCount, pin: buyPin });
+      const d = r.data.data as { status?: string };
+      if (d.status === "PAID") toast.success(t('wal.vcBuyOk', { n: buyCount }));
+      else toast.info(r.data.message ?? t('wal.vcBuyPending'));
+      setBuyCount(1);
+      await reload();
+    } catch (e) {
+      toast.error(apiMessage(e, t('wal.vcBuyFail')));
+    } finally { setBuyPin(""); setWorking(""); }
+  };
 
   const redeem = async () => {
     setWorking("redeem");
@@ -148,7 +172,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
       <Tile label={t('wal.nuCap')} value={t('wal.nuPoints', { n: summary?.capacityPoints ?? 0 })} small />
     </div>
 
-    {/* Dua cara memperoleh Node Cadangan */}
+    {/* Dua cara memperoleh Voucher KMP, dan pemakaiannya */}
     <div className="card-surface p-5">
       <div className="mb-4 flex items-center gap-3">
         <div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Coins /></div>
@@ -163,14 +187,42 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
           {onNavigate && <button type="button" onClick={() => onNavigate("catalog")} className="btn-ghost mt-3 self-start text-sm">{t('wal.nuEarnBtn')}</button>}
         </div>
         <div className="flex flex-col rounded-xl border border-gray-200 p-4 dark:border-slate-700">
-          <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Store size={16} className="text-digitalcoop-600" /> {t('wal.nuWay2t')}</p>
-          <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">{t('wal.nuWay2d', { a: rupiah(sewa.price), n: sewa.nodesPerMonth, mb: sewa.quotaMb })}</p>
-          {!sewa.canRent && <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('wal.nuWay2only')}</p>}
-          <p className="mt-3 text-sm font-bold text-digitalcoop-700 dark:text-digitalcoop-300">{t('wal.nuWay2n', { n: num(sources.sewa) })}</p>
-          {onNavigate && sewa.canRent && <button type="button" onClick={() => onNavigate("studio-lapak")} className="btn-ghost mt-3 self-start text-sm">{t('wal.nuWay2btn')}</button>}
+          <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Landmark size={16} className="text-digitalcoop-600" /> {t('wal.vcWayBuyT')}</p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">{t('wal.vcWayBuyD', { a: rupiah(voucherValue) })}</p>
+          <p className="mt-3 text-sm font-bold text-digitalcoop-700 dark:text-digitalcoop-300">{t('wal.vcWayBuyN', { n: num(sources.bought ?? 0) })}</p>
+          {sources.sewa > 0 && <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t('wal.vcWaySewaOld', { n: num(sources.sewa) })}</p>}
         </div>
       </div>
-      <p className="mt-3 flex items-start gap-2 text-xs text-gray-500 dark:text-slate-400"><Info size={14} className="mt-0.5 shrink-0" /> {t('wal.nuWayUsed', { n: num(sources.studio) })}</p>
+      <div className="mt-3 rounded-xl bg-gray-50 p-3 text-xs text-gray-600 dark:bg-slate-800/60 dark:text-slate-300">
+        <p className="font-bold text-gray-700 dark:text-slate-200">{t('wal.vcUsesTitle')}</p>
+        <ul className="mt-1 space-y-1">
+          <li className="flex items-start gap-2"><Network size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseJoin', { n: num(sources.joined) })}</li>
+          <li className="flex items-start gap-2"><BookOpen size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseCourse', { a: rupiah(voucherValue), n: num(sources.courses ?? 0) })}</li>
+          <li className="flex items-start gap-2"><Store size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseStudio', { mb: sewa.quotaMb, n: num(sources.studio) })}
+            {onNavigate && sewa.canRent && <button type="button" onClick={() => onNavigate("studio-lapak")} className="ml-1 font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuWay2btn')}</button>}</li>
+        </ul>
+      </div>
+    </div>
+
+    {/* Beli Voucher KMP dengan Simpanan Sukarela */}
+    <div className="card-surface p-6">
+      <div className="mb-4 flex items-center gap-3"><div className="rounded-xl bg-digitalcoop-100 p-3 text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><ShoppingCart /></div><div><p className="font-bold text-gray-900 dark:text-white">{t('wal.vcBuyTitle')}</p><p className="text-xs text-gray-500 dark:text-slate-400">{t('wal.vcBuySub', { a: rupiah(voucherValue) })}</p></div></div>
+      {openBuy ? (
+        <p className="flex items-start gap-2 rounded-xl bg-gold-50 p-3 text-sm text-gold-800 dark:bg-gold-900/20 dark:text-gold-200"><Loader2 size={16} className="mt-0.5 shrink-0 animate-spin" /> {t('wal.vcBuyOpen', { n: openBuy.voucherCount ?? 0, a: rupiah(openBuy.amount) })}</p>
+      ) : dcWallet === null ? (
+        <p className="flex items-start gap-2 rounded-xl bg-gray-50 p-3 text-sm text-gray-600 dark:bg-slate-800/60 dark:text-slate-300"><Info size={16} className="mt-0.5 shrink-0" /> {t('wal.vcBuyNoWallet')}</p>
+      ) : (
+        <>
+          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">{t('wal.vcBuyCount')}</label>
+          <input type="number" min={1} max={maxBuy} value={buyCount} onChange={(e) => setBuyCount(Math.min(maxBuy, wholeNodes(e.target.value)))} className="mt-1 w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-digitalcoop-50/60 p-4 text-sm dark:bg-slate-800"><span>{t('wal.vcBuyTotal')}</span><strong className="text-lg text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(buyTotal)}</strong></div>
+          {dcWallet && <p className={`mt-2 text-xs ${dcWallet.saldo < buyTotal ? "text-red-600" : "text-gray-500 dark:text-slate-400"}`}>{t('wal.vcBuySaldo', { a: rupiah(dcWallet.saldo) })}{dcWallet.saldo < buyTotal ? ` ${t('wal.vcBuyShort')}` : ""}</p>}
+          <input type="password" inputMode="numeric" autoComplete="off" value={buyPin} onChange={(e) => setBuyPin(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder={t('shop.pinPlaceholder')} className="mt-3 w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
+          {dcWallet && !dcWallet.pinSet && <p className="mt-1 text-xs text-amber-600">{t('shop.pinNotSet')}</p>}
+          <button disabled={working !== "" || buyPin.length < 4 || (!!dcWallet && dcWallet.saldo < buyTotal)} onClick={() => void buy()} className="btn-primary mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50">{working === "buy" ? t('wal.nuProcessing') : t('wal.vcBuyBtn', { a: rupiah(buyTotal) })}</button>
+          <p className="mt-2 text-[11px] text-gray-400">{t('wal.vcBuyNote')}</p>
+        </>
+      )}
     </div>
 
     {/* Tukar Poin */}

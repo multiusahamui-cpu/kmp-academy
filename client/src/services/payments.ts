@@ -5,10 +5,13 @@ export type OrderMethod = 'VA' | 'MANUAL' | 'DC_WALLET';
 
 export interface PaymentOrder {
   id: string;
-  kind: 'COURSE' | 'TOPUP' | 'STUDIO';
+  kind: 'COURSE' | 'TOPUP' | 'STUDIO' | 'VOUCHER';
   courseId: string | null;
   courseTitle: string | null;
   studioMonths?: number | null;
+  voucherCount?: number | null;
+  vouchersUsed?: number;
+  voucherAmount?: number;
   method: OrderMethod;
   status: OrderStatus;
   amount: number;
@@ -32,8 +35,10 @@ export interface PaymentMethods {
 }
 
 export interface CreateOrderInput {
-  kind: 'COURSE' | 'TOPUP' | 'STUDIO';
+  kind: 'COURSE' | 'TOPUP' | 'STUDIO' | 'VOUCHER';
   months?: number;
+  /** VOUCHER: jumlah yang dibeli; COURSE: jumlah Voucher KMP yang dipakai. */
+  vouchers?: number;
   method: OrderMethod;
   courseId?: string;
   promoCode?: string;

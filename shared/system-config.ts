@@ -36,7 +36,7 @@ export const CONFIG_GROUPS: { id: ConfigGroupId; label: string; description: str
   { id: "pembayaran", label: "Pembayaran", description: "Rekening tujuan transfer manual. Tidak ditampilkan ke publik; hanya kepada pemilik order." },
   { id: "bagihasil", label: "Bagi Hasil", description: "Pembagian hasil penjualan kursus antara Creator pemilik kursus, Mentor, dan Lembaga. Berlaku untuk pendaftaran berikutnya." },
   { id: "poin", label: "Poin Reward & Escrow Node", description: "Poin reward ditetapkan Creator per konten dan bisa diubah kapan saja (juga sesudah terbit). Escrow NODE POOL = persentase yang sama dengan poin reward konten saat dibeli (poin 5% → escrow 5% dari uang yang dibayar), diambil lebih dulu; sisanya dibagi seperti biasa. Persentase di sini hanya bawaan untuk konten lama yang belum ditetapkan Creator." },
-  { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dua cara: bayar dengan Node Cadangan (node berkurang; escrow NODE POOL di baliknya kembali ke Lembaga), atau Sewa Node dengan uang (seluruh uang masuk NODE POOL dan Creator mendapat Node Cadangan)." },
+  { id: "studio", label: "Lapak Content Studio", description: "Sewa Lapak di Content Studio untuk Creator menyusun E-Book dan Kursus Mandiri. Dibayar dengan Voucher KMP (voucher berkurang; escrow NODE POOL di balik voucher dari poin kembali ke Lembaga). Sewa dengan uang sudah ditutup; voucher dibeli di menu Atur Node." },
 ];
 
 export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
@@ -208,22 +208,22 @@ export const CONFIG_DEFINITIONS: ConfigDefinition[] = [
   },
   {
     key: "node_points_per_node", group: "poin", type: "integer", isPublic: false,
-    label: "Poin untuk 1 node",
-    description: "Jumlah poin reward yang ditukar menjadi 1 Node Cadangan.",
+    label: "Poin untuk 1 Voucher KMP",
+    description: "Jumlah poin reward yang ditukar menjadi 1 Voucher KMP. Nilai 1 voucher (harga beli voucher dan potongan saat membeli kursus) = angka ini × Rp1.000.",
     defaultValue: "50", min: 1, max: 100000, unit: "poin",
   },
 
   // ── Lapak Content Studio ──
   {
     key: "studio_lapak_price", group: "studio", type: "integer", isPublic: false,
-    label: "Harga Sewa Node per Lapak",
-    description: "Harga Sewa Node: biaya 1 Lapak Content Studio bila dibayar dengan uang (dompet digitalcoop.id, dompet Academy, Virtual Account, atau transfer manual). Seluruh uang masuk NODE POOL (dompet digitalcoop.id langsung ke dompet NODE POOL; cara lain menjadi escrow yang disetor Admin), dan Creator mendapat Node Cadangan.",
+    label: "Harga Sewa Node per Lapak (sistem lama)",
+    description: "Hanya untuk pesanan sewa Lapak dengan uang yang masih terbuka dari sistem lama. Sewa Lapak kini dibayar dengan Voucher KMP.",
     defaultValue: "50000", min: 1000, max: 10000000, unit: "Rp",
   },
   {
     key: "studio_lapak_nodes_per_month", group: "studio", type: "integer", isPublic: false,
-    label: "Node Cadangan per Lapak",
-    description: "Jumlah Node Cadangan per 1 Lapak. Bayar dengan node: sejumlah ini dipakai (hangus, tidak dipasang di jaringan; escrow NODE POOL di baliknya kembali ke Lembaga). Sewa Node dengan uang: sejumlah ini diberikan kepada Creator.",
+    label: "Voucher KMP per Lapak",
+    description: "Jumlah Voucher KMP yang dipakai untuk 1 Lapak (voucher habis terpakai; escrow NODE POOL di balik voucher dari poin kembali ke Lembaga).",
     defaultValue: "1", min: 1, max: 100, unit: "node",
   },
   {

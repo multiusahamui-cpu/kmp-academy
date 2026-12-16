@@ -41,7 +41,7 @@ export default function NodePoolEscrowPanel({ escrow, onDeposit, onWithdraw, onS
   const released = Number(escrow.released ?? 0);
   const withdrawn = Number(escrow.withdrawn ?? 0);
   const lapak = "lapak" in escrow ? escrow.lapak : undefined;
-  const typeLabel = (k: string) => (["EBOOK", "MANDIRI", "WORKSHOP", "SEWA_NODE"].includes(k) ? t(`wal.nuType_${k}`) : k);
+  const typeLabel = (k: string) => (["EBOOK", "MANDIRI", "WORKSHOP", "SEWA_NODE", "VOUCHER_JOIN"].includes(k) ? t(`wal.nuType_${k}`) : k);
   const dateOf = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-");
 
   // Nominal dan uraian setoran diisi otomatis dari data: Admin cukup memeriksa, mentransfer, lalu mengisi referensi transfer.

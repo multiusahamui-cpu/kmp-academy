@@ -439,7 +439,7 @@ const App: React.FC = () => {
       case 'create-course':
         return <CourseCreator isCreateMode />;
       case 'studio-lapak':
-        return <StudioLapak onOpenStudio={() => setCurrentView('studio')} />;
+        return <StudioLapak onOpenStudio={() => setCurrentView('studio')} onBuyVoucher={() => setCurrentView('node-topup')} />;
       case 'studio':
         return <Studio onOpenLapak={() => setCurrentView('studio-lapak')} onOpenCourses={() => setCurrentView('my-courses')} />;
       

@@ -88,7 +88,7 @@ export const userApi = {
   toggleWishlist: (courseId: string) => api.post(`/users/wishlist/${courseId}`),
   
   // Cart/Enrollment
-  enroll: (courseId: string, body?: { promoCode?: string; expectedPrice?: number }) => api.post(`/users/enroll/${courseId}`, body ?? {}),
+  enroll: (courseId: string, body?: { promoCode?: string; expectedPrice?: number; vouchers?: number }) => api.post(`/users/enroll/${courseId}`, body ?? {}),
   getMyCourses: () => api.get('/users/enrolled'),
 
   // Wallet Features (New)

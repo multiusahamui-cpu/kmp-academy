@@ -188,6 +188,10 @@ export const enrollments = academySchema.table("enrollments", {
   discountPercent: integer("discount_percent"),
   discountId: uuid("discount_id"),
   amountPaid: integer("amount_paid"),
+  // Bagian harga yang dibayar dengan Voucher KMP (rupiah). amount_paid tetap uang tunai saja (dasar poin reward dan escrow);
+  // bagi hasil Creator/Lembaga dihitung dari amount_paid + voucher_amount.
+  voucherAmount: integer("voucher_amount").notNull().default(0),
+  vouchersUsed: integer("vouchers_used").notNull().default(0),
   // Pembagian hasil dibekukan saat mendaftar (null = sebelum fitur bagi hasil / gratis tanpa nilai).
   creatorSharePercent: integer("creator_share_percent"),
   creatorShare: integer("creator_share"),
@@ -454,10 +458,15 @@ export const discountRedemptions = academySchema.table("discount_redemptions", {
 export const paymentOrders = academySchema.table("payment_orders", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").references(() => users.id).notNull(),
-  kind: varchar("kind", { length: 10 }).notNull(), // COURSE | TOPUP | STUDIO (sewa Lapak Content Studio)
+  kind: varchar("kind", { length: 10 }).notNull(), // COURSE | TOPUP | STUDIO (sewa Lapak Content Studio) | VOUCHER (beli Voucher KMP)
   courseId: uuid("course_id").references(() => courses.id),
   /** Khusus STUDIO: jumlah bulan sewa Lapak yang dibayar. */
   studioMonths: integer("studio_months"),
+  /** Khusus VOUCHER: jumlah Voucher KMP yang dibeli. */
+  voucherCount: integer("voucher_count"),
+  /** COURSE: Voucher KMP yang dipesan untuk order ini dan nilainya (rupiah); amount = sisa yang dibayar dengan uang. */
+  vouchersUsed: integer("vouchers_used").notNull().default(0),
+  voucherAmount: integer("voucher_amount").notNull().default(0),
   method: varchar("method", { length: 12 }).notNull(), // VA | MANUAL | DC_WALLET
   status: varchar("status", { length: 12 }).notNull().default("PENDING"),
   amount: integer("amount").notNull(), // jumlah yang harus dibayar (rupiah)
@@ -490,7 +499,11 @@ export const paymentOrders = academySchema.table("payment_orders", {
   index("payment_orders_user_idx").on(t.userId, t.createdAt),
   uniqueIndex("payment_orders_open_studio_unique").on(t.userId)
     .where(sql`${t.kind} = 'STUDIO' and ${t.status} in ('PENDING','VERIFYING','CONFIRMING')`),
+  uniqueIndex("payment_orders_open_voucher_unique").on(t.userId)
+    .where(sql`${t.kind} = 'VOUCHER' and ${t.status} in ('PENDING','VERIFYING','CONFIRMING')`),
   check("payment_orders_studio_months_ck", sql`(${t.kind} = 'STUDIO') = (${t.studioMonths} is not null)`),
+  check("payment_orders_voucher_count_ck", sql`(${t.kind} = 'VOUCHER') = (${t.voucherCount} is not null and ${t.voucherCount} > 0)`),
+  check("payment_orders_vouchers_used_ck", sql`${t.vouchersUsed} >= 0 and ${t.voucherAmount} >= 0 and (${t.kind} = 'COURSE' or ${t.vouchersUsed} = 0)`),
 ]);
 
 /** Penghitung Nomor Terbitan KMP per jenis (EB/KM) per tahun. */
@@ -1141,6 +1154,12 @@ export const nodeLots = nodeProgramSchema.table("node_lots", {
  * - REDEEM : tukar poin menjadi Node Cadangan (points_delta < 0, nodes_delta > 0).
  * - JOIN   : Node Cadangan dipasang di jaringan (nodes_delta < 0), source_id = node_lots.id.
  * - STUDIO : Node Cadangan dipakai membayar sewa Lapak Content Studio (nodes_delta < 0), source_id = studio_rentals.id.
+ * Sejak Voucher KMP (Desember 2026) kolom nodes_delta adalah saldo Voucher KMP (1 voucher = 1 node = 50 poin = Rp50.000):
+ * - BELI   : Voucher KMP dibeli dari Simpanan Sukarela (nodes_delta > 0, bought_delta = nodes_delta), source_id = payment_orders.id.
+ * - KURSUS : voucher dipakai membeli kursus (nodes_delta < 0), source_id = payment_orders.id atau enrollments.id.
+ * - KEMBALI: voucher dari order kursus yang batal/kedaluwarsa dikembalikan (nodes_delta > 0), source_id = payment_orders.id.
+ * bought_delta = bagian nodes_delta yang berasal dari voucher hasil beli (uangnya di Lembaga, tanpa escrow NODE POOL);
+ * sisanya voucher dari poin/Sewa Node yang escrow-nya sudah di NODE POOL.
  */
 export const nodeRewardLedger = nodeProgramSchema.table("reward_ledger", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -1148,16 +1167,22 @@ export const nodeRewardLedger = nodeProgramSchema.table("reward_ledger", {
   kind: varchar("kind", { length: 8 }).notNull(),
   pointsDelta: integer("points_delta").notNull().default(0),
   nodesDelta: integer("nodes_delta").notNull().default(0),
+  boughtDelta: integer("bought_delta").notNull().default(0),
   sourceId: uuid("source_id"),
   idempotencyKey: varchar("idempotency_key", { length: 150 }).notNull().unique(),
   note: text("note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [
   index("node_reward_user_created_idx").on(t.userId, t.createdAt),
+  index("node_reward_source_idx").on(t.sourceId),
   check("node_reward_kind_ck", sql`(${t.kind} in ('MANDIRI', 'WORKSHOP', 'EBOOK') and ${t.pointsDelta} > 0 and ${t.nodesDelta} = 0)
     or (${t.kind} = 'REDEEM' and ${t.pointsDelta} < 0 and ${t.nodesDelta} > 0)
-    or (${t.kind} in ('JOIN', 'STUDIO') and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)
-    or (${t.kind} = 'SEWA' and ${t.pointsDelta} = 0 and ${t.nodesDelta} > 0)`),
+    or (${t.kind} in ('JOIN', 'STUDIO', 'KURSUS') and ${t.pointsDelta} = 0 and ${t.nodesDelta} < 0)
+    or (${t.kind} in ('SEWA', 'BELI', 'KEMBALI') and ${t.pointsDelta} = 0 and ${t.nodesDelta} > 0)`),
+  check("node_reward_bought_ck", sql`(${t.kind} = 'BELI' and ${t.boughtDelta} = ${t.nodesDelta})
+    or (${t.kind} in ('JOIN', 'STUDIO', 'KURSUS') and ${t.boughtDelta} between ${t.nodesDelta} and 0)
+    or (${t.kind} = 'KEMBALI' and ${t.boughtDelta} between 0 and ${t.nodesDelta})
+    or (${t.kind} not in ('BELI', 'JOIN', 'STUDIO', 'KURSUS', 'KEMBALI') and ${t.boughtDelta} = 0)`),
 ]);
 
 /**

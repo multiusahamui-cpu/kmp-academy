@@ -9,6 +9,9 @@ import { PAYMENTS_ENABLED, PAYMENTS_CLOSED_MESSAGE } from "../lib/payments";
 import { normalizeCode } from "@shared/pricing";
 import { PROMO_INVALID_MESSAGE } from "./pricingController";
 import { saldoAnggota } from "../lib/digitalcoop-bridge";
+import { randomUUID } from "node:crypto";
+import { takeVouchers, voucherBalance, voucherRupiah } from "../lib/voucher";
+import { voucherCourseQuote } from "@shared/voucher";
 
 // --- ENROLLMENT ---
 export const enrollCourse = async (req: any, res: any) => {
@@ -17,6 +20,8 @@ export const enrollCourse = async (req: any, res: any) => {
     const userId = req.user.id;
     const promoCode = normalizeCode(req.body?.promoCode);
     const expectedPrice = Number.isInteger(req.body?.expectedPrice) ? (req.body.expectedPrice as number) : null;
+    const vouchers = req.body?.vouchers === undefined ? 0 : req.body.vouchers;
+    if (!Number.isInteger(vouchers) || vouchers < 0) return errorResponse(res, "Jumlah voucher tidak valid.", 400);
 
     const course = await db.query.courses.findFirst({
         where: (courses, { eq }) => eq(courses.id, courseId)
@@ -32,17 +37,31 @@ export const enrollCourse = async (req: any, res: any) => {
 
         const quote = await reservePrice(tx, course, userId, promoCode, expectedPrice);
 
-        if (quote.finalPrice > 0) {
+        // Voucher KMP menutup sebagian harga (tanpa kembalian); sisanya dipotong dari dompet Academy.
+        const vq = voucherCourseQuote(quote.finalPrice, vouchers, await voucherRupiah(), (await voucherBalance(tx, userId)).total);
+        if (!vq.ok) throw new Error(`VOUCHER:${vq.message}`);
+        const purchaseId = randomUUID();
+        let voucher: { n: number; amount: number; earned: number; reference: string } | undefined;
+        if (vq.vouchers > 0) {
+            const t = await takeVouchers(tx, {
+                userId, n: vq.vouchers, use: "SPEND", kind: "KURSUS", sourceId: purchaseId,
+                idempotencyKey: `REWARD-KURSUS:${purchaseId}`, note: `${vq.vouchers} Voucher KMP untuk ${course.title}`,
+            });
+            if (!t.ok) throw new Error(`VOUCHER:${t.message}`);
+            voucher = { n: vq.vouchers, amount: vq.voucherAmount, earned: t.earned, reference: purchaseId };
+        }
+
+        if (vq.cash > 0) {
             // Saldo dipotong secara atomik dan tidak boleh minus.
             const debited = await tx.update(users)
-                .set({ walletBalance: sql`${users.walletBalance} - ${quote.finalPrice}` })
-                .where(and(eq(users.id, userId), gte(users.walletBalance, quote.finalPrice)))
+                .set({ walletBalance: sql`${users.walletBalance} - ${vq.cash}` })
+                .where(and(eq(users.id, userId), gte(users.walletBalance, vq.cash)))
                 .returning({ id: users.id });
             if (debited.length === 0) throw new Error("INSUFFICIENT_BALANCE");
 
             await tx.insert(transactions).values({
                 userId,
-                amount: quote.finalPrice,
+                amount: vq.cash,
                 type: "DEBIT",
                 status: "SUCCESS",
                 description: quote.percent > 0 ? `Pembelian Kursus: ${course.title} (diskon ${quote.percent}%)` : `Pembelian Kursus: ${course.title}`,
@@ -52,16 +71,18 @@ export const enrollCourse = async (req: any, res: any) => {
 
         const done = await fulfillCourse(tx, {
             userId, role: req.user.role, courseId, basePrice: quote.basePrice, discountPercent: quote.percent,
-            discountId: quote.discountId, amountPaid: quote.finalPrice,
+            discountId: quote.discountId, amountPaid: vq.cash, voucher,
         });
-        if (!done) return { already: true as const };
-        return { already: false as const, card: done.cardNumber ? { cardNumber: done.cardNumber } : null, paid: quote.finalPrice };
+        if (!done) throw new Error("ALREADY_ENROLLED");
+        return { already: false as const, card: done.cardNumber ? { cardNumber: done.cardNumber } : null, paid: vq.cash, vouchersUsed: vq.vouchers };
     });
 
     if (result.already) return errorResponse(res, "Anda sudah mengikuti kursus ini", 409);
 
-    successResponse(res, { cardNumber: result.card?.cardNumber ?? null, amountPaid: result.paid }, "Berhasil mengikuti kursus", 201);
+    successResponse(res, { cardNumber: result.card?.cardNumber ?? null, amountPaid: result.paid, vouchersUsed: result.vouchersUsed }, "Berhasil mengikuti kursus", 201);
   } catch (error: any) {
+    if (error?.message === "ALREADY_ENROLLED") return errorResponse(res, "Anda sudah mengikuti kursus ini", 409);
+    if (String(error?.message ?? "").startsWith("VOUCHER:")) return errorResponse(res, String(error.message).slice(8), 400);
     if (error?.message === "INSUFFICIENT_BALANCE") return errorResponse(res, "Saldo tidak mencukupi.", 400);
     if (error?.message === PROMO_INVALID) return errorResponse(res, PROMO_INVALID_MESSAGE, 400);
     if (error?.message === PRICE_CHANGED) return errorResponse(res, "Harga kursus berubah. Muat ulang halaman lalu coba lagi.", 409);
