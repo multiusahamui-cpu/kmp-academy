@@ -542,7 +542,7 @@ export const studioProjects = academySchema.table("studio_projects", {
 }, (t) => [
   index("studio_projects_user_idx").on(t.userId, t.updatedAt),
   check("studio_projects_kind_ck", sql`${t.kind} in ('EBOOK', 'MANDIRI')`),
-  check("studio_projects_language_ck", sql`${t.language} in ('id', 'en', 'ms', 'es', 'ar', 'zh', 'ja', 'ko')`),
+  check("studio_projects_language_ck", sql`${t.language} in ('id', 'en', 'ms', 'es', 'ar', 'zh', 'ja', 'ko', 'th', 'vi')`),
   // Satu edisi per bahasa untuk tiap naskah asli.
   uniqueIndex("studio_projects_source_lang_unique").on(t.sourceProjectId, t.language).where(sql`${t.sourceProjectId} is not null`),
 ]);

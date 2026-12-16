@@ -351,6 +351,13 @@
       "when": 1797393791292,
       "tag": "0049_studio_terjemahan",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797398560211,
+      "tag": "0050_studio_bahasa_thai_vietnam",
+      "breakpoints": true
     }
   ]
 }

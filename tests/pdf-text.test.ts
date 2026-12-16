@@ -46,20 +46,33 @@ describe("tata letak kanan-ke-kiri", () => {
     const lines = breakLines(toks("أ ب ج د"), 25, 5);
     expect(lines.map((l) => l.map((t) => t.s).join(" "))).toEqual(["أ ب", "ج د"]);
   });
+  it("Thai dipecah per kata agar bisa pindah baris; kata Latin tetap utuh", () => {
+    const t = tokenize("สหกรณ์เป็นองค์กร KMP", /[\u0e00-\u0e7f]/, false, false, "th");
+    expect(t.map((x) => [x.s, x.brk, x.dir])).toEqual([["สหกรณ์", false, "L"], ["เป็น", true, "L"], ["องค์กร", true, "L"], ["KMP", true, "L"]]);
+    const lines = breakLines(t.map((x) => ({ ...x, w: 10 })), 25, 5);
+    expect(lines.map((l) => l.map((x) => x.s).join(""))).toEqual(["สหกรณ์เป็น", "องค์กรKMP"]);
+  });
   it("teks kiri-ke-kanan tetap seperti biasa", () => {
     const line = tokenize("a b", AR, false, false).map((t) => ({ ...t, w: 10 }));
     expect(placeLine(line, 0, 100, 5, false, "left", true)).toEqual([0, 15]);
   });
 });
 
+const SAMPLE: Record<string, [string, string]> = {
+  ar: ["مبادئ التعاونية", "التعاونية (koperasi) هي **منظمة** عام 2020."],
+  zh: ["合作社", "合作社（koperasi）是**经济组织**。"], ja: ["協同組合", "協同組合（koperasi）は**経済組織**です。"],
+  ko: ["협동조합", "협동조합(koperasi)은 **경제 조직**입니다."], th: ["สหกรณ์", "สหกรณ์ (koperasi) เป็น**องค์กรทางเศรษฐกิจ** ปี 2020"],
+  vi: ["Hợp tác xã", "Hợp tác xã (koperasi) là một **tổ chức kinh tế** năm 2020."],
+};
+
 describe("huruf PDF per bahasa", () => {
   it("bahasa berhuruf Latin memakai huruf standar", () => {
     expect(langFonts("id")).toEqual({ mode: "std", rtl: false, justify: true });
     expect(pdfFontsReady("en")).toBe(true);
   });
-  for (const lang of ["ar", "zh", "ja", "ko"]) {
+  for (const lang of ["ar", "zh", "ja", "ko", "th", "vi"]) {
     it.skipIf(!pdfFontsReady(lang))(`PDF ${lang} terbentuk dengan huruf tertanam`, async () => {
-      const data = { ...emptyEbook(), chapters: [{ ...emptyChapter(), title: lang === "ar" ? "مبادئ التعاونية" : "合作社 협동조합", content: lang === "ar" ? "التعاونية (koperasi) هي **منظمة** عام 2020." : "合作社（koperasi）是**经济组织**。협동조합은 경제 조직입니다。" }] };
+      const data = { ...emptyEbook(), chapters: [{ ...emptyChapter(), title: SAMPLE[lang][0], content: SAMPLE[lang][1] }] };
       const pdf = await buildEbookPdf({ title: "T", author: "P", ntk: null, year: 2026, data, images: new Map(), lang });
       expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
       expect(pdf.includes("FontFile2") || pdf.includes("FontFile3")).toBe(true);
