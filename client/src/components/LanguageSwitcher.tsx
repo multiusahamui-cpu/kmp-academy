@@ -83,7 +83,7 @@ const Flag: React.FC<{ code: Lang; className?: string }> = ({ code, className })
 };
 
 // Bahasa tampilan yang sudah siap dipilih; bahasa lain ditambahkan setelah terjemahannya lengkap.
-const READY: Lang[] = ["en", "id", "ms", "th", "vi"];
+const READY: Lang[] = ["en", "id", "ms", "th", "vi", "zh"];
 const OPTIONS: { code: Lang; label: string }[] = READY.map((code) => ({ code, label: UI_LANG_NAME[code] }));
 
 /** Pemilih bahasa berbentuk dropdown bendera, ditaruh di navbar dekat lonceng. */
