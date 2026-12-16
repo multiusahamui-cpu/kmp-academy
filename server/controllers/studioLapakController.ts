@@ -3,7 +3,7 @@ import { db } from "../db";
 import { paymentOrders, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { rewardBalance } from "../lib/node-reward";
-import { isCreatorUser, lapakConfig, lapakHistory, lapakStatus, payLapakWithNodes, payLapakWithWallet, userEscrowPerNode } from "../lib/studio-lapak";
+import { LAPAK_MONEY_CLOSED, isCreatorUser, lapakConfig, lapakHistory, lapakStatus, payLapakWithNodes, userEscrowPerNode } from "../lib/studio-lapak";
 import { OPEN_STATUSES } from "@shared/payment";
 import { LAPAK_MAX_MONTHS, validMonths } from "@shared/studio-lapak";
 
@@ -14,7 +14,7 @@ const loadCreator = async (req: any, res: any) => {
   return u;
 };
 
-/** Lapak saya: status, harga, Node Cadangan, saldo dompet, order yang belum selesai, dan riwayat sewa. */
+/** Lapak saya: status, harga, saldo Voucher KMP, order lama yang belum selesai, dan riwayat sewa. */
 export const getMyLapak = async (req: any, res: any) => {
   try {
     const u = await loadCreator(req, res);
@@ -28,26 +28,25 @@ export const getMyLapak = async (req: any, res: any) => {
     successResponse(res, {
       ...status,
       price: cfg.price, nodesPerMonth: cfg.nodesPerMonth, graceDays: cfg.graceDays, maxMonths: LAPAK_MAX_MONTHS,
-      reserveNodes: bal.reserveNodes, walletBalance: Number(u.walletBalance ?? 0),
+      reserveNodes: bal.reserveNodes, boughtVouchers: bal.boughtVouchers, walletBalance: Number(u.walletBalance ?? 0),
       escrowPerNode: await userEscrowPerNode(db, u.id, cfg.pointsPerNode),
       openOrder: open[0] ?? null, history,
     }, "Lapak Content Studio");
   } catch (error) { errorResponse(res, "Gagal memuat Lapak", 500, error); }
 };
 
-const payWith = (kind: "NODE" | "WALLET") => async (req: any, res: any) => {
+/** Bayar sewa dengan Voucher KMP (1 voucher = 1 Lapak; voucher hasil beli dipakai lebih dulu). */
+export const payLapakNodes = async (req: any, res: any) => {
   try {
     const u = await loadCreator(req, res);
     if (!u) return;
     const months = validMonths(req.body?.months);
     if (!months) return errorResponse(res, `Jumlah Lapak harus 1 sampai ${LAPAK_MAX_MONTHS}.`, 400);
-    const r = await db.transaction((tx) => (kind === "NODE" ? payLapakWithNodes(tx, u.id, months) : payLapakWithWallet(tx, u.id, months)));
+    const r = await db.transaction((tx) => payLapakWithNodes(tx, u.id, months));
     if (!r.ok) return errorResponse(res, r.message, 400);
     successResponse(res, { rental: r.rental }, "Sewa Lapak tercatat", 201);
   } catch (error) { errorResponse(res, "Gagal membayar sewa Lapak", 500, error); }
 };
 
-/** Bayar sewa dengan Node Cadangan (node hangus, escrow-nya kembali ke Lembaga). */
-export const payLapakNodes = payWith("NODE");
-/** Bayar sewa dari saldo dompet Academy. */
-export const payLapakWallet = payWith("WALLET");
+/** Sewa dengan uang sudah ditutup: Lapak disewa dengan Voucher KMP. */
+export const payLapakWallet = (_req: any, res: any) => errorResponse(res, LAPAK_MONEY_CLOSED, 410);

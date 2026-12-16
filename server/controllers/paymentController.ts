@@ -11,8 +11,9 @@ import { deletePrivate, putPrivate } from "../lib/storage";
 import { BridgeError, bridge, bridgeConfigured } from "../lib/digitalcoop-bridge";
 import { MidtransError, midtrans, midtransConfigured, verifyNotificationSignature } from "../lib/midtrans";
 import { PRICE_CHANGED, PROMO_INVALID, fulfillCourse, reservePrice } from "../lib/enrollment";
-import { isCreatorUser, lapakConfig } from "../lib/studio-lapak";
-import { validMonths } from "@shared/studio-lapak";
+import { LAPAK_MONEY_CLOSED } from "../lib/studio-lapak";
+import { takeVouchers, voucherBalance, voucherRupiah } from "../lib/voucher";
+import { validVoucherCount, voucherCourseQuote, VOUCHER_MAX_BUY } from "@shared/voucher";
 import { applyGatewayStatus, closeOrder, expireStaleOrders, lockOrder, markPaid, type OrderRow } from "../lib/order-service";
 import { PROOF_MAX_BYTES, detectProofType } from "@shared/account-deletion";
 import { normalizeCode } from "@shared/pricing";
@@ -29,7 +30,8 @@ const manualBank = async () => {
 
 /** Bentuk order untuk pemilik: tanpa kunci berkas bukti dan data internal. */
 const publicOrder = async (o: OrderRow, courseTitle: string | null = null) => ({
-  id: o.id, kind: o.kind, courseId: o.courseId, courseTitle, studioMonths: o.studioMonths, method: o.method, status: o.status, amount: o.amount,
+  id: o.id, kind: o.kind, courseId: o.courseId, courseTitle, studioMonths: o.studioMonths, voucherCount: o.voucherCount, vouchersUsed: o.vouchersUsed, voucherAmount: o.voucherAmount,
+  method: o.method, status: o.status, amount: o.amount,
   basePrice: o.basePrice, discountPercent: o.discountPercent, bank: o.bank, vaNumber: o.vaNumber, expiresAt: o.expiresAt,
   hasProof: !!o.proofKey, decisionNote: o.status === "REJECTED" || o.status === "CANCELLED" ? o.decisionNote : null,
   paidAt: o.paidAt, createdAt: o.createdAt,
@@ -73,6 +75,8 @@ const createSchema = z.object({
   bank: z.string().max(10).optional(),
   pin: z.string().max(20).optional(),
   months: z.unknown().optional(),
+  /** COURSE: jumlah Voucher KMP yang dipakai. VOUCHER: jumlah Voucher KMP yang dibeli. */
+  vouchers: z.number().int().min(0).max(100_000).optional(),
 });
 
 export const createOrder = async (req: any, res: any) => {
@@ -86,6 +90,9 @@ export const createOrder = async (req: any, res: any) => {
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) return errorResponse(res, "Akun tidak ditemukan.", 404);
 
+    if (b.kind === "STUDIO") return errorResponse(res, LAPAK_MONEY_CLOSED, 410);
+    if (b.kind === "VOUCHER" && b.method !== "DC_WALLET") return errorResponse(res, "Voucher KMP dibeli dari Simpanan Sukarela (dompet digitalcoop.id).", 400);
+
     // Pemeriksaan metode sebelum menyentuh data.
     let bank: VaBank | null = null;
     let pin = "";
@@ -96,7 +103,7 @@ export const createOrder = async (req: any, res: any) => {
     } else if (b.method === "MANUAL") {
       if (!(await manualBank())) return errorResponse(res, "Transfer manual belum tersedia.", 503);
     } else {
-      if (b.kind === "TOPUP") return errorResponse(res, "Dompet digitalcoop.id hanya untuk pembelian kursus dan sewa Lapak Studio.", 400);
+      if (b.kind === "TOPUP") return errorResponse(res, "Dompet digitalcoop.id hanya untuk pembelian kursus dan Voucher KMP.", 400);
       if (!bridgeConfigured()) return errorResponse(res, "Dompet digitalcoop.id belum tersedia.", 503);
       if (!user.digitalcoopUserId) return errorResponse(res, "Akun Anda tidak tertaut ke digitalcoop.id.", 400);
       const v = validatePin(b.pin);
@@ -119,17 +126,16 @@ export const createOrder = async (req: any, res: any) => {
           const [o] = await tx.insert(paymentOrders).values({ userId, kind: "TOPUP", method: b.method, amount: a.value, bank, expiresAt }).returning();
           return { order: o, free: null as null | { cardNumber: string | null } };
         }
-        if (b.kind === "STUDIO") {
-          // Sewa Lapak Content Studio: nominal dihitung server (bulan × harga), satu order terbuka per anggota.
-          if (!isCreatorUser(user)) throw new Error("BAD:Lapak Content Studio khusus Creator.");
-          const months = validMonths(b.months);
-          if (!months) throw new Error("BAD:Jumlah Lapak harus 1 sampai 12.");
-          const cfg = await lapakConfig();
+        if (b.kind === "VOUCHER") {
+          // Beli Voucher KMP: nominal dihitung server (jumlah × nilai voucher), satu order terbuka per anggota. Uang ke Lembaga.
+          const n = validVoucherCount(b.vouchers);
+          if (!n) throw new Error(`BAD:Jumlah voucher harus 1 sampai ${VOUCHER_MAX_BUY}.`);
+          const value = await voucherRupiah();
           const [o] = await tx.insert(paymentOrders).values({
-            userId, kind: "STUDIO", studioMonths: months, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",
-            amount: months * cfg.price, basePrice: months * cfg.price, bank, expiresAt,
+            userId, kind: "VOUCHER", voucherCount: n, method: b.method, status: "CONFIRMING",
+            amount: n * value, basePrice: n * value, bank, expiresAt,
           }).returning();
-          courseTitle = `Sewa Node: Lapak Content Studio ${months} bulan`;
+          courseTitle = `Beli ${n} Voucher KMP`;
           return { order: o, free: null };
         }
         if (!b.courseId) throw new Error("BAD:Kursus wajib dipilih.");
@@ -139,19 +145,35 @@ export const createOrder = async (req: any, res: any) => {
         const [already] = await tx.select({ id: enrollments.id }).from(enrollments).where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, course.id))).limit(1);
         if (already) throw new Error("ALREADY");
         const quote = await reservePrice(tx, course, userId, normalizeCode(b.promoCode), b.expectedPrice ?? null, now);
-        if (quote.finalPrice === 0) {
-          // Gratis (harga 0 atau promo 100%): langsung terdaftar, tanpa order pembayaran.
-          const f = await fulfillCourse(tx, { userId, role: user.role, courseId: course.id, basePrice: quote.basePrice, discountPercent: quote.percent, discountId: quote.discountId, amountPaid: 0 });
+        // Voucher KMP menutup sebagian harga (kelipatan nilai voucher, tanpa kembalian); sisanya dibayar dengan metode ini.
+        const value = await voucherRupiah();
+        const vq = voucherCourseQuote(quote.finalPrice, b.vouchers ?? 0, value, (await voucherBalance(tx, userId)).total);
+        if (!vq.ok) throw new Error(`BAD:${vq.message}`);
+        const purchaseId = crypto.randomUUID();
+        let voucher: { n: number; amount: number; earned: number; reference: string } | undefined;
+        if (vq.vouchers > 0) {
+          const t = await takeVouchers(tx, {
+            userId, n: vq.vouchers, use: "SPEND", kind: "KURSUS", sourceId: purchaseId,
+            idempotencyKey: `REWARD-KURSUS:${purchaseId}`, note: `${vq.vouchers} Voucher KMP untuk ${course.title}`,
+          });
+          if (!t.ok) throw new Error(`BAD:${t.message}`);
+          voucher = { n: vq.vouchers, amount: vq.voucherAmount, earned: t.earned, reference: purchaseId };
+        }
+        if (vq.cash === 0) {
+          // Gratis (harga 0 atau promo 100%) atau lunas dengan voucher: langsung terdaftar, tanpa order pembayaran.
+          const f = await fulfillCourse(tx, { userId, role: user.role, courseId: course.id, basePrice: quote.basePrice, discountPercent: quote.percent, discountId: quote.discountId, amountPaid: 0, voucher });
           if (!f) throw new Error("ALREADY");
           return { order: null as unknown as OrderRow, free: { cardNumber: f.cardNumber } };
         }
+        // Order dengan voucher: id order = id pembelian, agar voucher yang dipesan bisa dikembalikan bila order batal.
         const [o] = await tx.insert(paymentOrders).values({
-          userId, kind: "COURSE", courseId: course.id, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",
-          amount: quote.finalPrice, basePrice: quote.basePrice, discountPercent: quote.percent, discountId: quote.discountId, bank, expiresAt,
+          id: purchaseId, userId, kind: "COURSE", courseId: course.id, method: b.method, status: b.method === "DC_WALLET" ? "CONFIRMING" : "PENDING",
+          amount: vq.cash, basePrice: quote.basePrice, discountPercent: quote.percent, discountId: quote.discountId, bank, expiresAt,
+          vouchersUsed: vq.vouchers, voucherAmount: vq.voucherAmount,
         }).returning();
         return { order: o, free: null };
       });
-      if (made.free) return successResponse(res, { enrolled: true, cardNumber: made.free.cardNumber, amountPaid: 0 }, "Berhasil mengikuti kursus", 201);
+      if (made.free) return successResponse(res, { enrolled: true, cardNumber: made.free.cardNumber, amountPaid: 0, vouchersUsed: b.vouchers ?? 0 }, "Berhasil mengikuti kursus", 201);
       order = made.order;
     } catch (e: any) {
       const m = String(e?.message ?? "");
@@ -161,7 +183,7 @@ export const createOrder = async (req: any, res: any) => {
       if (m === PROMO_INVALID) return errorResponse(res, "Kode promo tidak valid atau sudah tidak berlaku.", 400);
       if (m === PRICE_CHANGED) return errorResponse(res, "Harga kursus berubah. Muat ulang halaman lalu coba lagi.", 409);
       if (isUniqueViolation(e)) {
-        return errorResponse(res, b.kind === "STUDIO" ? "Anda masih memiliki pembayaran sewa Lapak yang belum selesai. Selesaikan atau batalkan dulu." : "Anda masih memiliki pesanan terbuka untuk kursus ini. Selesaikan atau batalkan dulu.", 409);
+        return errorResponse(res, b.kind === "VOUCHER" ? "Pembelian Voucher KMP sebelumnya masih dikonfirmasi. Tunggu sebentar lalu muat ulang." : "Anda masih memiliki pesanan terbuka untuk kursus ini. Selesaikan atau batalkan dulu.", 409);
       }
       throw e;
     }
@@ -180,17 +202,16 @@ export const createOrder = async (req: any, res: any) => {
 
     if (b.method === "DC_WALLET" && user.digitalcoopUserId) {
       try {
-        // Sewa Node: debit Simpanan Sukarela anggota, kredit langsung dompet NODE POOL. Pembelian kursus: ke dompet institusi Academy.
+        // Pembelian kursus dan Voucher KMP: debit Simpanan Sukarela anggota ke dompet institusi Academy (Lembaga).
         const r = await bridge.debit({
           digitalcoopUserId: user.digitalcoopUserId, amount: order.amount, pin, idempotencyKey: order.id,
-          description: (order.kind === "STUDIO" ? courseTitle ?? "Sewa Node Lapak Content Studio" : `Pembelian kursus: ${courseTitle ?? ""}`).slice(0, 120),
-          ...(order.kind === "STUDIO" ? { tujuan: "NODE_POOL" as const } : {}),
+          description: (order.kind === "VOUCHER" ? courseTitle ?? "Beli Voucher KMP" : `Pembelian kursus: ${courseTitle ?? ""}`).slice(0, 120),
         });
         const done = await db.transaction(async (tx) => {
           const l = await lockOrder(tx, order.id);
           return l ? markPaid(tx, l, { debitTxId: String(r.txId ?? "").slice(0, 100) || null }) : { done: false, cardNumber: null };
         });
-        return successResponse(res, { status: "PAID", enrolled: order.kind === "COURSE", cardNumber: done.cardNumber, amountPaid: order.amount }, "Pembayaran berhasil", 201);
+        return successResponse(res, { status: "PAID", enrolled: order.kind === "COURSE", cardNumber: done.cardNumber, amountPaid: order.amount, voucherCount: order.voucherCount }, "Pembayaran berhasil", 201);
       } catch (err: any) {
         if (err instanceof BridgeError && DEFINITE_BRIDGE_FAILURES.has(err.status)) {
           await db.transaction(async (tx) => { const l = await lockOrder(tx, order.id); if (l) await closeOrder(tx, l, "CANCELLED", { decisionNote: err.message.slice(0, 200) }); });

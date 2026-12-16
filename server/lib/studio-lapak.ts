@@ -1,14 +1,15 @@
 // Sewa Lapak Content Studio. Lapak = ruang kerja Creator di Content Studio (E-Book & Kursus Mandiri), disewa per Lapak (tiap Lapak menambah saldo AI, video, dan MB; aktif 1 bulan setelah sewa terakhir). Dua cara:
-// - Bayar dengan Node Cadangan: node berkurang (hangus, tidak dipasang di jaringan); escrow NODE POOL di baliknya kembali ke Lembaga.
+// - Bayar dengan Voucher KMP (satu-satunya cara sejak Voucher KMP): voucher berkurang; escrow NODE POOL di balik voucher dari poin kembali ke Lembaga.
+// - Sistem lama (hanya untuk pesanan uang yang masih terbuka):
 // - Sewa Node (bayar uang): seluruh uang masuk NODE POOL dan Creator MENDAPAT Node Cadangan. Dompet digitalcoop.id langsung
 //   mendebit Simpanan Sukarela dan mengkredit dompet NODE POOL; cara lain (dompet Academy, VA, transfer manual) dicatat sebagai
 //   escrow NODE POOL yang disetor Admin.
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { nodeEscrowLedger, nodeRewardLedger, studioRentals, transactions, users } from "../schema/schema";
-import { escrowPerNode, lapakAllowance, lapakState, nextPeriod, sewaNodes, type LapakMethod } from "@shared/studio-lapak";
+import { lapakAllowance, lapakState, nextPeriod, sewaNodes, type LapakMethod } from "@shared/studio-lapak";
 import { getConfigInt } from "./system-config";
-import { lockMember, rewardBalance } from "./node-reward";
+import { releaseEarnedEscrow, takeVouchers, userEscrowPerNode } from "./voucher";
 import { notifyUser } from "./cards";
 
 type Tx = any;
@@ -43,18 +44,7 @@ export const lapakStatus = async (tx: Tx, userId: string, now: Date = new Date()
   return { ...lapakState(await activeUntilOf(tx, userId), cfg.graceDays, now), quotaMb: Number(t?.mb ?? 0), quotaMbPerLapak: cfg.quotaMb };
 };
 
-/** Escrow NODE POOL di balik 1 Node Cadangan anggota (rata-rata dari pembelian konten dan Sewa Node yang memberinya node). */
-export const userEscrowPerNode = async (tx: Tx, userId: string, pointsPerNode: number): Promise<number> => {
-  const [r] = rowsOf(await tx.execute(sql`
-    select coalesce(sum(r.points_delta), 0)::bigint as points, coalesce(sum(e.amount), 0)::bigint as escrow
-    from academy_node.reward_ledger r
-    left join academy_node.escrow_ledger e on e.kind = 'ACCRUE' and e.enrollment_id = r.source_id
-    where r.user_id = ${userId} and r.kind in ('MANDIRI', 'WORKSHOP', 'EBOOK')`));
-  const [s] = rowsOf(await tx.execute(sql`
-    select coalesce(sum(nodes_granted), 0)::bigint as nodes, coalesce(sum(amount), 0)::bigint as amount
-    from academy.studio_rentals where user_id = ${userId} and nodes_granted > 0`));
-  return escrowPerNode(Number(r?.escrow ?? 0), Number(r?.points ?? 0), pointsPerNode, Number(s?.amount ?? 0), Number(s?.nodes ?? 0));
-};
+export { userEscrowPerNode };
 
 const fmt = (d: Date) => d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
 
@@ -81,28 +71,21 @@ const insertRental = async (tx: Tx, input: {
 export type LapakPayResult = { ok: true; rental: typeof studioRentals.$inferSelect } | { ok: false; message: string };
 
 /**
- * Bayar sewa dengan Node Cadangan. Node yang dipakai hangus (tidak dipasang di jaringan, tidak akan menghasilkan bonus),
- * jadi escrow NODE POOL di baliknya dikembalikan ke Lembaga (escrow_ledger RELEASE).
+ * Bayar sewa dengan Voucher KMP (satu-satunya cara sejak Desember 2026; 1 voucher = 1 Lapak). Voucher hasil beli dipakai
+ * lebih dulu (uangnya sudah di Lembaga); voucher dari poin tidak akan pernah menjadi node, jadi escrow NODE POOL di
+ * baliknya dikembalikan ke Lembaga (escrow_ledger RELEASE).
  */
 export const payLapakWithNodes = async (tx: Tx, userId: string, months: number): Promise<LapakPayResult> => {
-  await lockMember(tx, userId);
   const cfg = await lapakConfig();
   const nodes = months * cfg.nodesPerMonth;
-  const bal = await rewardBalance(tx, userId);
-  if (bal.reserveNodes < nodes) return { ok: false, message: `Node Cadangan tidak cukup: perlu ${nodes}, tersedia ${bal.reserveNodes}.` };
-  const release = (await userEscrowPerNode(tx, userId, cfg.pointsPerNode)) * nodes;
   const id = randomUUID();
-  const rental = await insertRental(tx, { id, userId, method: "NODE", months, amount: 0, nodesSpent: nodes, escrowReleased: release, paymentOrderId: null });
-  await tx.insert(nodeRewardLedger).values({
-    userId, kind: "STUDIO", pointsDelta: 0, nodesDelta: -nodes, sourceId: id,
-    idempotencyKey: `REWARD-STUDIO:${id}`, note: `${nodes} Node Cadangan untuk sewa ${months} Lapak Content Studio`,
+  const taken = await takeVouchers(tx, {
+    userId, n: nodes, use: "SPEND", kind: "STUDIO", sourceId: id,
+    idempotencyKey: `REWARD-STUDIO:${id}`, note: `${nodes} Voucher KMP untuk sewa ${months} Lapak Content Studio`,
   });
-  if (release > 0) {
-    await tx.insert(nodeEscrowLedger).values({
-      kind: "RELEASE", amount: release, userId, reference: id,
-      idempotencyKey: `ESCROW-RELEASE:${id}`, note: `Escrow ${nodes} Node Cadangan dipakai sewa Lapak Studio, kembali ke Lembaga`,
-    });
-  }
+  if (!taken.ok) return { ok: false, message: taken.message };
+  const release = await releaseEarnedEscrow(tx, { userId, earned: taken.earned, reference: id, note: `Escrow ${taken.earned} Voucher KMP (dari poin) dipakai sewa Lapak Studio, kembali ke Lembaga` });
+  const rental = await insertRental(tx, { id, userId, method: "NODE", months, amount: 0, nodesSpent: nodes, escrowReleased: release, paymentOrderId: null });
   return { ok: true, rental };
 };
 
@@ -126,7 +109,10 @@ const recordSewaNode = async (tx: Tx, rental: typeof studioRentals.$inferSelect)
   }
 };
 
-/** Sewa Node dibayar dari saldo dompet Academy (potong atomik, tidak boleh minus). */
+/** Sewa Lapak dengan uang sudah ditutup: Lapak disewa dengan Voucher KMP (beli voucher di menu Atur Node). */
+export const LAPAK_MONEY_CLOSED = "Sewa Lapak kini memakai Voucher KMP (1 voucher = 1 Lapak). Belum punya voucher? Beli Voucher KMP di menu Atur Node.";
+
+/** Sewa Node dibayar dari saldo dompet Academy. Tidak dipakai lagi (lihat LAPAK_MONEY_CLOSED); dipertahankan untuk riwayat. */
 export const payLapakWithWallet = async (tx: Tx, userId: string, months: number): Promise<LapakPayResult> => {
   const cfg = await lapakConfig();
   const amount = months * cfg.price;

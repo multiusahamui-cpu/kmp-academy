@@ -7,6 +7,7 @@ import { getConfigInt } from "./system-config";
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { classMembers, courseDiscounts, courses, discountRedemptions, enrollments, mentorClasses } from "../schema/schema";
 import { creditContentPurchase } from "./node-reward";
+import { releaseEarnedEscrow } from "./voucher";
 import { issueCard, notifyUser } from "./cards";
 import { bestAutoDiscount, isDiscountActive, quotePrice, type PriceQuote } from "@shared/pricing";
 
@@ -66,7 +67,13 @@ export interface FulfillInput {
   basePrice: number;
   discountPercent: number;
   discountId: string | null;
+  /** Uang tunai yang dibayar (dasar poin reward dan escrow NODE POOL). */
   amountPaid: number;
+  /**
+   * Bagian harga yang dibayar dengan Voucher KMP (sudah dipotong dari saldo pemanggil). earned = voucher dari poin
+   * yang escrow-nya dikembalikan ke Lembaga; reference = id pembelian (order atau pembelian langsung).
+   */
+  voucher?: { n: number; amount: number; earned: number; reference: string };
 }
 
 /** Membuat enrollment dengan salinan harga, dan menerbitkan kartu student pada kursus pertama. Null bila sudah terdaftar. */
@@ -83,7 +90,12 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   const keys = kind ? rewardConfigKeys(kind) : null;
   const pointPercent = keys ? effectivePointPercent(course!.rewardPointPercent, await getConfigInt(keys.point)) : 0;
   const escrowPercent = keys ? (course!.rewardPointPercent ?? await getConfigInt(keys.escrow)) : 0;
-  const { escrow, rest } = takeEscrow(f.amountPaid, escrowPercent);
+  // Bagian voucher tidak menghasilkan poin/escrow baru, tetapi tetap dibagi ke Creator/Lembaga seperti uang (Lembaga
+  // sudah menerima uang voucher hasil beli, atau menerima kembali escrow voucher dari poin).
+  const voucherAmount = Math.max(0, f.voucher?.amount ?? 0);
+  const taken = takeEscrow(f.amountPaid, escrowPercent);
+  const escrow = taken.escrow;
+  const rest = taken.rest + voucherAmount;
   let shares: { creatorSharePercent: number; creatorShare: number; platformShare: number; escrowShare: number | null; mentorId?: string; mentorSharePercent?: number; mentorShare?: number };
   if (wsClass) {
     // Workshop punya kelas Mentor: sisa sesudah escrow dibagi pemilik materi / Mentor / Lembaga.
@@ -95,10 +107,19 @@ export const fulfillCourse = async (tx: Tx, f: FulfillInput): Promise<{ enrollme
   }
   const [enr] = await tx
     .insert(enrollments)
-    .values({ userId: f.userId, courseId: f.courseId, basePrice: f.basePrice, discountPercent: f.discountPercent, discountId: f.discountId, amountPaid: f.amountPaid, ...shares })
+    .values({
+      userId: f.userId, courseId: f.courseId, basePrice: f.basePrice, discountPercent: f.discountPercent, discountId: f.discountId, amountPaid: f.amountPaid,
+      voucherAmount, vouchersUsed: f.voucher?.n ?? 0, ...shares,
+    })
     .onConflictDoNothing()
     .returning({ id: enrollments.id });
   if (!enr) return null;
+  if (f.voucher && f.voucher.earned > 0) {
+    await releaseEarnedEscrow(tx, {
+      userId: f.userId, earned: f.voucher.earned, reference: f.voucher.reference,
+      note: `Escrow ${f.voucher.earned} Voucher KMP (dari poin) dipakai membeli ${course?.title ?? "kursus"}, kembali ke Lembaga`,
+    });
+  }
   if (kind && keys) {
     await creditContentPurchase(tx, {
       kind, enrollmentId: enr.id, userId: f.userId, courseTitle: course!.title, amountPaid: f.amountPaid, escrow,

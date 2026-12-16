@@ -8,21 +8,21 @@ import { joinQuote, redeemQuote, rewardPoints, type RewardSourceKind } from "@sh
 import { notifyUser } from "./cards";
 import { placeMemberInTree } from "./node-tree";
 import { creditUserPendingLots } from "./node-bonus";
+import { accrueBoughtJoin, lockMember, takeVouchers } from "./voucher";
+export { lockMember };
 
 type Tx = any;
 const rowsOf = (result: any): any[] => (Array.isArray(result) ? result : result?.rows ?? []);
 
-/** Kunci per anggota agar tukar poin dan Join Node yang bersamaan tidak memakai saldo yang sama dua kali. */
-export const lockMember = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`academy_node.reward:${userId}`}))`);
+/** reserveNodes = saldo Voucher KMP (nama lama dipertahankan di API); boughtVouchers = bagian hasil beli. */
+export interface RewardBalance { points: number; reserveNodes: number; boughtVouchers: number }
 
-export interface RewardBalance { points: number; reserveNodes: number }
-
-/** Saldo poin reward dan Node Cadangan, dihitung dari buku reward. */
+/** Saldo poin reward dan Voucher KMP, dihitung dari buku reward. */
 export const rewardBalance = async (tx: Tx, userId: string): Promise<RewardBalance> => {
   const [r] = rowsOf(await tx.execute(sql`
-    select coalesce(sum(points_delta), 0)::int as points, coalesce(sum(nodes_delta), 0)::int as nodes
+    select coalesce(sum(points_delta), 0)::int as points, coalesce(sum(nodes_delta), 0)::int as nodes, coalesce(sum(bought_delta), 0)::int as bought
     from academy_node.reward_ledger where user_id = ${userId}`));
-  return { points: Number(r?.points ?? 0), reserveNodes: Number(r?.nodes ?? 0) };
+  return { points: Number(r?.points ?? 0), reserveNodes: Number(r?.nodes ?? 0), boughtVouchers: Number(r?.bought ?? 0) };
 };
 
 const KIND_LABEL: Record<RewardSourceKind, string> = { MANDIRI: "Kursus Mandiri", WORKSHOP: "Workshop", EBOOK: "E-Book" };
@@ -53,13 +53,13 @@ export const creditContentPurchase = async (tx: Tx, input: {
     }).onConflictDoNothing({ target: nodeRewardLedger.idempotencyKey }).returning({ id: nodeRewardLedger.id });
     if (inserted.length > 0) {
       await notifyUser(tx, input.userId, `Poin reward ${label}`,
-        `Anda mendapat ${points} poin dari pembelian ${input.courseTitle}. Tukarkan poin menjadi Node Cadangan di menu Atur Node.`, "PEMBAYARAN");
+        `Anda mendapat ${points} poin dari pembelian ${input.courseTitle}. Tukarkan poin menjadi Voucher KMP di menu Atur Node.`, "PEMBAYARAN");
     }
   }
   return { points, escrow };
 };
 
-/** Tukar poin reward menjadi Node Cadangan (belum ditempatkan di jaringan). */
+/** Tukar poin reward menjadi Voucher KMP (belum ditempatkan di jaringan). */
 export const redeemPoints = async (tx: Tx, userId: string, nodes: number, pointsPerNode: number):
   Promise<{ ok: true; nodes: number; points: number; balance: RewardBalance } | { ok: false; message: string }> => {
   await lockMember(tx, userId);
@@ -68,13 +68,14 @@ export const redeemPoints = async (tx: Tx, userId: string, nodes: number, points
   if (!q.ok) return q;
   await tx.insert(nodeRewardLedger).values({
     userId, kind: "REDEEM", pointsDelta: -q.points, nodesDelta: q.nodes,
-    idempotencyKey: `REWARD-REDEEM:${randomUUID()}`, note: `Tukar ${q.points} poin menjadi ${q.nodes} Node Cadangan`,
+    idempotencyKey: `REWARD-REDEEM:${randomUUID()}`, note: `Tukar ${q.points} poin menjadi ${q.nodes} Voucher KMP`,
   });
-  return { ok: true, nodes: q.nodes, points: q.points, balance: { points: bal.points - q.points, reserveNodes: bal.reserveNodes + q.nodes } };
+  return { ok: true, nodes: q.nodes, points: q.points, balance: { ...bal, points: bal.points - q.points, reserveNodes: bal.reserveNodes + q.nodes } };
 };
 
 /**
- * Join Node: pasang Node Cadangan sebagai node aktif. Join pertama menempatkan anggota di matriks binary di bawah
+ * Join Node: pasang Voucher KMP sebagai node aktif (1 voucher = 1 node). Voucher dari poin dipakai lebih dulu; voucher
+ * hasil beli mencatat escrow terutang ke NODE POOL senilai voucher (uangnya diterima Lembaga saat voucher dibeli). Join pertama menempatkan anggota di matriks binary di bawah
  * sponsornya (sponsor sudah ditetapkan pemanggil lewat resolveSponsor), lalu Bonus Sponsor/Pangkat dikreditkan
  * seperti lot node biasa. Pairing ikut dihitung pada penutupan hari.
  */
@@ -89,14 +90,16 @@ export const joinNodes = async (tx: Tx, userId: string, nodes: number, ruleVersi
     userId, source: "JOIN", topupOrderId: null, ruleVersionId,
     issuedNodes: q.nodes, activeNodes: q.nodes, status: "ACTIVE", activatedAt: now,
   }).returning({ id: nodeLots.id });
-  await tx.insert(nodeRewardLedger).values({
-    userId, kind: "JOIN", pointsDelta: 0, nodesDelta: -q.nodes, sourceId: lot.id,
-    idempotencyKey: `REWARD-JOIN:${lot.id}`, note: `Join ${q.nodes} node ke jaringan`,
+  const taken = await takeVouchers(tx, {
+    userId, n: q.nodes, use: "JOIN", kind: "JOIN", sourceId: lot.id,
+    idempotencyKey: `REWARD-JOIN:${lot.id}`, note: `Join ${q.nodes} Voucher KMP menjadi node di jaringan`,
   });
+  if (!taken.ok) throw new Error(taken.message);
+  await accrueBoughtJoin(tx, { userId, bought: taken.bought, lotId: lot.id });
   await tx.update(nodeAccounts).set({ status: "ACTIVE" }).where(eq(nodeAccounts.userId, userId));
   const placement = await placeMemberInTree(tx, userId, null);
   await creditUserPendingLots(tx, userId);
-  return { ok: true, nodes: q.nodes, lotId: lot.id, placed: Boolean(placement), balance: { points: bal.points, reserveNodes: bal.reserveNodes - q.nodes } };
+  return { ok: true, nodes: q.nodes, lotId: lot.id, placed: Boolean(placement), balance: { ...bal, reserveNodes: bal.reserveNodes - q.nodes, boughtVouchers: bal.boughtVouchers - taken.bought } };
 };
 
 /** Riwayat poin dan node anggota (terbaru dulu). */
@@ -146,7 +149,7 @@ export const escrowPending = async (tx: Tx) => {
   const [last] = rowsOf(await tx.execute(sql`select max(created_at) as at from academy_node.escrow_ledger where kind = 'DEPOSIT'`));
   const since: Date | null = last?.at ? new Date(last.at) : null;
   const rows = rowsOf(await tx.execute(sql`
-    select coalesce(c.type::text, case when l.enrollment_id is null then 'SEWA_NODE' end, 'LAINNYA') as type, count(*)::int as n, coalesce(sum(l.amount), 0)::bigint as amount,
+    select coalesce(c.type::text, case when l.idempotency_key like 'ESCROW-JOIN:%' then 'VOUCHER_JOIN' when l.enrollment_id is null then 'SEWA_NODE' end, 'LAINNYA') as type, count(*)::int as n, coalesce(sum(l.amount), 0)::bigint as amount,
            min(l.created_at) as first_at, max(l.created_at) as last_at
     from academy_node.escrow_ledger l
     left join academy.enrollments e on e.id = l.enrollment_id

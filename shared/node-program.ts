@@ -188,6 +188,6 @@ export const redeemQuote = (nodes: number, pointBalance: number, pointsPerNode: 
 export const joinQuote = (nodes: number, reserveBalance: number):
   { ok: true; nodes: number } | { ok: false; message: string } => {
   if (!Number.isInteger(nodes) || nodes < 1 || nodes > 100_000) return { ok: false, message: "Jumlah node harus 1 sampai 100.000." };
-  if (nodes > reserveBalance) return { ok: false, message: `Node Cadangan tidak cukup. Tersedia ${Math.max(0, reserveBalance)} node.` };
+  if (nodes > reserveBalance) return { ok: false, message: `Voucher KMP tidak cukup. Tersedia ${Math.max(0, reserveBalance)} voucher.` };
   return { ok: true, nodes };
 };

@@ -1,13 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, Coins, CreditCard, HardDrive, Info, Landmark, Loader2, PenTool, Store, Wallet } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { HardDrive, Info, Loader2, PenTool, ShoppingCart, Store, Ticket } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import { lapakApi, type MyLapak } from '../../services/studioLapak';
-import { PaymentMethods, PaymentOrder, apiMessage, paymentApi, rupiah } from '../../services/payments';
+import { apiMessage, rupiah } from '../../services/payments';
 import OrderPanel from '../../components/OrderPanel';
 import { toast } from '../../services/toast';
-
-const BANKS = [{ id: 'bca', label: 'BCA' }, { id: 'bni', label: 'BNI' }, { id: 'bri', label: 'BRI' }, { id: 'permata', label: 'Permata' }];
-type MoneyMethod = 'WALLET' | 'DC_WALLET' | 'VA' | 'MANUAL';
 
 const badge: Record<MyLapak['status'], string> = {
   ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
@@ -16,20 +13,17 @@ const badge: Record<MyLapak['status'], string> = {
   NONE: 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-300',
 };
 
-/** Sewa Lapak Content Studio (Creator): bayar dengan Node Cadangan atau uang. */
-const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) => {
+/** Sewa Lapak Content Studio (Creator): bayar dengan Voucher KMP (1 voucher = 1 Lapak). Voucher dibeli di menu Atur Node. */
+const StudioLapak: React.FC<{ onOpenStudio?: () => void; onBuyVoucher?: () => void }> = ({ onOpenStudio, onBuyVoucher }) => {
   const t = useT();
   const { lang } = useI18n();
   const [data, setData] = useState<MyLapak | null>(null);
   const [loadError, setLoadError] = useState('');
   const [months, setMonths] = useState(1);
-  const [methods, setMethods] = useState<PaymentMethods | null>(null);
-  const [method, setMethod] = useState<MoneyMethod>('WALLET');
-  const [bank, setBank] = useState('bca');
-  const [pin, setPin] = useState('');
-  const [busy, setBusy] = useState<'' | 'NODE' | 'MONEY'>('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [order, setOrder] = useState<PaymentOrder | null>(null);
+  // Pesanan sewa dengan uang dari sistem lama yang masih terbuka tetap bisa diselesaikan di sini.
+  const [legacyClosed, setLegacyClosed] = useState(false);
 
   const date = useCallback((v: string | null) => (v ? new Date(v).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'), [lang]);
 
@@ -41,32 +35,14 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
     } catch (err) { setLoadError(apiMessage(err, t('lapak.loadFail'))); }
   }, [t]);
 
-  useEffect(() => {
-    void load();
-    void (async () => { try { setMethods((await paymentApi.methods()).data.data as PaymentMethods); } catch { setMethods(null); } })();
-  }, [load]);
-
-  // Sewa Node: dompet digitalcoop.id diutamakan (Simpanan Sukarela langsung ke dompet NODE POOL).
-  const available = useMemo(() => {
-    const list: MoneyMethod[] = [];
-    if (methods?.dcWallet.enabled) list.push('DC_WALLET');
-    list.push('WALLET');
-    if (methods?.va.enabled) list.push('VA');
-    if (methods?.manual.enabled) list.push('MANUAL');
-    return list;
-  }, [methods]);
-  const [methodTouched, setMethodTouched] = useState(false);
-  useEffect(() => { if (!methodTouched && available[0] && available[0] !== method) setMethod(available[0]); }, [available, methodTouched, method]);
+  useEffect(() => { void load(); }, [load]);
 
   if (loadError) return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{loadError}</div>;
   if (!data) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-digitalcoop-600" /></div>;
 
   const nodesNeeded = months * data.nodesPerMonth;
-  const total = months * data.price;
-  const nodesGranted = months * data.nodesPerMonth;
   const enoughNodes = data.reserveNodes >= nodesNeeded;
-  const enoughWallet = data.walletBalance >= total;
-  const openOrderId = order?.id ?? data.openOrder?.id ?? null;
+  const openOrderId = legacyClosed ? null : data.openOrder?.id ?? null;
 
   const statusText = (): string => {
     if (data.status === 'ACTIVE') return t('lapak.stActive', { d: date(data.activeUntil) });
@@ -78,41 +54,13 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
   const payNodes = async () => {
     const release = data.escrowPerNode * nodesNeeded;
     if (!window.confirm(t('lapak.nodeConfirm', { n: nodesNeeded, m: months }) + (release > 0 ? `\n\n${t('lapak.nodeConfirmEscrow', { a: rupiah(release) })}` : ''))) return;
-    setBusy('NODE'); setError('');
+    setBusy(true); setError('');
     try {
       await lapakApi.payNodes(months);
       toast.success(t('lapak.paid'));
       await load();
-    } catch (err) { setError(apiMessage(err, t('lapak.payFail'))); } finally { setBusy(''); }
+    } catch (err) { setError(apiMessage(err, t('lapak.payFail'))); } finally { setBusy(false); }
   };
-
-  const payMoney = async () => {
-    setBusy('MONEY'); setError('');
-    try {
-      if (method === 'WALLET') {
-        if (!window.confirm(t('lapak.walletConfirm', { a: rupiah(total), m: months, n: nodesGranted }))) return;
-        await lapakApi.payWallet(months);
-        toast.success(t('lapak.paid'));
-        await load();
-        return;
-      }
-      const res = await paymentApi.createOrder({ kind: 'STUDIO', months, method, ...(method === 'VA' ? { bank } : {}), ...(method === 'DC_WALLET' ? { pin } : {}) });
-      const d = res.data.data as Partial<PaymentOrder> & { status?: string };
-      setPin('');
-      if (d.status === 'PAID') { toast.success(t('lapak.paid')); await load(); } else { setOrder(d as PaymentOrder); }
-    } catch (err) {
-      setPin('');
-      setError(apiMessage(err, t('lapak.payFail')));
-    } finally { setBusy(''); }
-  };
-
-  const methodRow = (key: MoneyMethod, icon: React.ReactNode, title: string, hint: string) => (
-    <label key={key} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${method === key ? 'border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 dark:border-slate-700'}`}>
-      <input type="radio" name="lapak-method" className="mt-1" checked={method === key} onChange={() => { setMethod(key); setMethodTouched(true); }} />
-      <span className="mt-0.5 text-digitalcoop-600">{icon}</span>
-      <span className="flex-1"><span className="block text-sm font-bold text-gray-900 dark:text-white">{title}</span><span className="block text-xs text-gray-500 dark:text-slate-400">{hint}</span></span>
-    </label>
-  );
 
   const methodLabel = (m: string) => t(`lapak.m_${m}`);
 
@@ -142,7 +90,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
       {openOrderId ? (
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <p className="mb-3 font-bold text-gray-900 dark:text-white">{t('lapak.openOrder')}</p>
-          <OrderPanel orderId={openOrderId} initial={order} onPaid={() => { setOrder(null); toast.success(t('lapak.paid')); void load(); }} onClosed={() => { setOrder(null); void load(); }} />
+          <OrderPanel orderId={openOrderId} initial={null} onPaid={() => { setLegacyClosed(true); toast.success(t('lapak.paid')); void load(); }} onClosed={() => { setLegacyClosed(true); void load(); }} />
         </div>
       ) : (
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -154,49 +102,20 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void }> = ({ onOpenStudio }) 
           </div>
           {data.status !== 'NONE' && data.status !== 'EXPIRED' && <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{t('lapak.extendNote')}</p>}
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {/* Node Cadangan */}
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-slate-700">
-              <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Coins size={18} className="text-amber-500" /> {t('lapak.byNode')}</p>
-              <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{t('lapak.nodeCost', { n: nodesNeeded })}</p>
-              <p className="text-xs text-gray-500 dark:text-slate-400">{t('lapak.nodeHave', { n: data.reserveNodes })}</p>
-              <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('lapak.nodeNote')}</p>
-              {!enoughNodes && (
-                <p className="mt-2 flex items-start gap-1 rounded-lg bg-gray-50 p-2 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300">
-                  <Info size={14} className="mt-0.5 shrink-0" /> <span><b>{t('lapak.reqTitle')}</b> {t('lapak.reqNodes', { n: nodesNeeded })}</span>
-                </p>
-              )}
-              <button type="button" onClick={() => void payNodes()} disabled={!enoughNodes || busy !== ''} className="btn-primary mt-3 w-full text-sm disabled:opacity-50">
-                {busy === 'NODE' ? <Loader2 size={16} className="mx-auto animate-spin" /> : t('lapak.payNode', { n: nodesNeeded })}
-              </button>
-            </div>
-
-            {/* Uang */}
-            <div className="rounded-xl border border-gray-200 p-4 dark:border-slate-700">
-              <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Wallet size={18} className="text-digitalcoop-600" /> {t('lapak.byMoney')}</p>
-              <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{rupiah(total)}</p>
-              <p className="text-xs text-gray-500 dark:text-slate-400">{t('lapak.pricePer', { a: rupiah(data.price) })}</p>
-              <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-digitalcoop-50 px-2.5 py-1 text-xs font-bold text-digitalcoop-700 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300"><Coins size={14} /> {t('lapak.sewaGet', { n: nodesGranted })}</p>
-              <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('lapak.sewaNote', { n: nodesGranted })}</p>
-              <div className="mt-3 space-y-2">
-                {available.includes('DC_WALLET') && methodRow('DC_WALLET', <Landmark size={18} />, t('shop.mDcTitle'), `${t('shop.mDcHintNoBal')} · ${t('lapak.sewaDcNote')}`)}
-                {methodRow('WALLET', <Wallet size={18} />, t('shop.mWalletTitle'), `${t('shop.balance')} ${rupiah(data.walletBalance)}${enoughWallet ? '' : t('shop.insufficient')}`)}
-                {available.includes('VA') && methodRow('VA', <CreditCard size={18} />, t('shop.mVaTitle'), t('shop.mVaHint'))}
-                {available.includes('MANUAL') && methodRow('MANUAL', <Building2 size={18} />, t('shop.mManualTitle'), t('shop.mManualHint'))}
-                {method === 'VA' && (
-                  <div className="grid grid-cols-4 gap-2">
-                    {BANKS.map((b) => <button key={b.id} type="button" onClick={() => setBank(b.id)} className={`rounded-lg border py-2 text-xs font-bold ${bank === b.id ? 'border-digitalcoop-500 bg-digitalcoop-50 text-digitalcoop-700 dark:bg-digitalcoop-900/20' : 'border-gray-200 text-gray-600 dark:border-slate-700 dark:text-slate-300'}`}>{b.label}</button>)}
-                  </div>
-                )}
-                {method === 'DC_WALLET' && (
-                  <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder={t('shop.pinPlaceholder')}
-                    className="w-full rounded-lg border border-gray-300 p-2 text-sm tracking-widest dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-                )}
+          <div className="mt-4 rounded-xl border border-gray-200 p-4 dark:border-slate-700">
+            <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white"><Ticket size={18} className="text-amber-500" /> {t('lapak.byNode')}</p>
+            <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">{t('lapak.nodeCost', { n: nodesNeeded })}</p>
+            <p className="text-xs text-gray-500 dark:text-slate-400">{t('lapak.nodeHave', { n: data.reserveNodes })}</p>
+            <p className="mt-2 text-xs text-gray-600 dark:text-slate-300">{t('lapak.nodeNote')}</p>
+            {!enoughNodes && (
+              <div className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300">
+                <p className="flex items-start gap-1"><Info size={14} className="mt-0.5 shrink-0" /> <span><b>{t('lapak.reqTitle')}</b> {t('lapak.reqNodes', { n: nodesNeeded })}</span></p>
+                {onBuyVoucher && <button type="button" onClick={onBuyVoucher} className="btn-ghost mt-2 inline-flex items-center gap-1 text-xs"><ShoppingCart size={14} /> {t('lapak.buyVoucher')}</button>}
               </div>
-              <button type="button" onClick={() => void payMoney()} disabled={busy !== '' || (method === 'WALLET' && !enoughWallet) || (method === 'DC_WALLET' && pin.length < 4)} className="btn-primary mt-3 w-full text-sm disabled:opacity-50">
-                {busy === 'MONEY' ? <Loader2 size={16} className="mx-auto animate-spin" /> : method === 'WALLET' || method === 'DC_WALLET' ? t('lapak.payMoney', { a: rupiah(total) }) : t('shop.createOrder')}
-              </button>
-            </div>
+            )}
+            <button type="button" onClick={() => void payNodes()} disabled={!enoughNodes || busy} className="btn-primary mt-3 w-full text-sm disabled:opacity-50">
+              {busy ? <Loader2 size={16} className="mx-auto animate-spin" /> : t('lapak.payNode', { n: nodesNeeded })}
+            </button>
           </div>
           {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</p>}
         </div>
