@@ -52,16 +52,26 @@ describe("AI Studio: stream yang putus di tengah jalan", () => {
     vi.useRealTimers();
   });
 
-  it("berhenti setelah dua percobaan dan memberi pesan yang jelas", async () => {
+  it("putus dua kali berturut-turut masih berhasil pada percobaan ketiga", async () => {
     vi.useFakeTimers();
-    const c = fakeClient([midStream("api_error"), midStream("api_error"), okMessage]);
+    const c = fakeClient([new Anthropic.APIConnectionError({ message: "Connection error." }), new Anthropic.APIConnectionError({ message: "Connection error." }), okMessage]);
+    const p = streamMessage({} as any, "uji", c.get);
+    await vi.runAllTimersAsync();
+    await expect(p).resolves.toBe(okMessage);
+    expect(c.calls.n).toBe(3);
+    vi.useRealTimers();
+  });
+
+  it("berhenti setelah tiga percobaan dan memberi pesan yang jelas", async () => {
+    vi.useFakeTimers();
+    const c = fakeClient([midStream("api_error"), midStream("api_error"), midStream("api_error"), okMessage]);
     const p = streamMessage({} as any, "uji", c.get);
     const caught = p.catch((e) => e);
     await vi.runAllTimersAsync();
     const e = await caught;
     expect(e).toBeInstanceOf(AiError);
     expect(e.message).toMatch(/terputus/);
-    expect(c.calls.n).toBe(2);
+    expect(c.calls.n).toBe(3);
     vi.useRealTimers();
   });
 

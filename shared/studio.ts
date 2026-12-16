@@ -419,3 +419,30 @@ export const mandiriText = (d: MandiriData, numbered = false): string => joinPar
   ...d.sessions.map((s, i) => sessionText(s, i + 1, numbered)),
   d.exam.length ? `[Bank soal ujian: ${d.exam.length} soal, tampil ${d.examShown}]` : "",
 ]);
+
+/** Satu bagian naskah untuk pemeriksaan seluruh naskah per bagian (lalu dirangkum). */
+export interface ReviewPart { label: string; text: string }
+
+/** Gabungkan bagian berurutan yang pendek sampai sekitar maxChars agar jumlah panggilan AI tidak berlebihan. */
+export const groupParts = (parts: ReviewPart[], maxChars = 40_000): ReviewPart[] => {
+  const out: ReviewPart[] = [];
+  for (const p of parts.filter((x) => x.text.trim())) {
+    const last = out[out.length - 1];
+    if (last && last.text.length + p.text.length <= maxChars) out[out.length - 1] = { label: `${last.label}, ${p.label}`, text: `${last.text}\n\n${p.text}` };
+    else out.push({ ...p });
+  }
+  return out;
+};
+
+/** Seluruh E-Book sebagai bagian-bagian: bagian depan & belakang, lalu tiap bab. */
+export const ebookParts = (d: EbookData, numbered = false): ReviewPart[] => groupParts([
+  { label: "Bagian depan & belakang", text: joinParts([lines("Subjudul", d.subtitle), lines("Sasaran pembaca", d.audience), lines("Kata pengantar", d.preface), lines("Pendahuluan", d.introduction),
+    lines("Penutup", d.closing), lines("Daftar pustaka", d.references), lines("Glosarium", d.glossary.map((g) => `${g.term}: ${g.definition}`)), lines("Tentang penulis", d.aboutAuthor)]) },
+  ...d.chapters.map((c, i) => ({ label: `Bab ${i + 1}`, text: chapterText(c, i + 1, numbered) })),
+]);
+
+/** Seluruh Kursus Mandiri sebagai bagian-bagian: deskripsi, lalu tiap sesi. */
+export const mandiriParts = (d: MandiriData, numbered = false): ReviewPart[] => groupParts([
+  { label: "Deskripsi kursus", text: joinParts([lines("Subjudul", d.subtitle), lines("Deskripsi", d.description), lines("Sasaran peserta", d.audience), lines("Capaian pembelajaran", d.outcomes)]) },
+  ...d.sessions.map((x, i) => ({ label: `Sesi ${i + 1}`, text: sessionText(x, i + 1, numbered) })),
+]);

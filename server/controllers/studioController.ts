@@ -16,7 +16,7 @@ import { replaceQuestions, revisionQuestions, revisionSpecs, specsKeys, syncModu
 import { editionLabel, stageEditable, studioStage, type StudioStage } from "@shared/studio-edition";
 import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
 import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planImages, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
-import { chatPlainText, encodeImagePlan, findParagraph, paragraphsOf, type ImageSuggestion } from "@shared/studio-placement";
+import { chatPlainText, decodeAskFailure, encodeAskFailure, encodeImagePlan, findParagraph, paragraphsOf, type ImageSuggestion } from "@shared/studio-placement";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   shrinkUpload, FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -24,7 +24,7 @@ import {
 import { detectImageType } from "@shared/profile";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookText, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
+  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -996,8 +996,10 @@ export const askStudioAi = async (req: any, res: any) => {
     const rate = await getConfigInt("studio_usd_idr_rate");
     const need = estimateTextTokens(mode === "FREE" ? "ASK_FREE" : mode === "ITEM" ? "ASK_ITEM" : "ASK_ALL", quality, rate, mode === "ALL" ? Math.min(context.length, ASK_CONTEXT_MAX) : 0);
     if (!(await budgetLeft(res, u.id, need, mode === "ALL" ? "memeriksa seluruh naskah" : "pertanyaan ini"))) return;
-    const history = (await db.select({ role: studioAiChats.role, content: studioAiChats.content }).from(studioAiChats)
-      .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(8)).reverse()
+    const recent = (await db.select({ role: studioAiChats.role, content: studioAiChats.content }).from(studioAiChats)
+      .where(eq(studioAiChats.projectId, p.id)).orderBy(desc(studioAiChats.createdAt), desc(studioAiChats.role)).limit(10)).reverse();
+    // Pertanyaan yang gagal dijawab tidak ikut menjadi konteks percakapan (beserta pesan gagalnya).
+    const history = recent.filter((h, i) => !decodeAskFailure(h.content) && !(h.role === "USER" && recent[i + 1] && decodeAskFailure(recent[i + 1].content)))
       .map((h) => ({ role: h.role, content: chatPlainText(h.content, isEbook ? "Bab" : "Sesi") })) as { role: "USER" | "AI"; content: string }[];
     const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
@@ -1011,7 +1013,8 @@ export const askStudioAi = async (req: any, res: any) => {
         costRp: costOf(model, t),
       });
     try {
-      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", history, quality });
+      const parts = mode === "ALL" ? (isEbook ? ebookParts(data as EbookData, true) : mandiriParts(data as MandiriData, true)) : undefined;
+      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", parts, history, quality });
       const costRp = costOf(r.model, r.usage);
       const answer = r.truncated ? `${r.text}\n\n(Jawaban terpotong karena terlalu panjang. Persempit pertanyaan bila perlu.)` : r.text;
       const itemIndex = mode === "ITEM" ? index : null;
@@ -1031,7 +1034,15 @@ export const askStudioAi = async (req: any, res: any) => {
     } catch (e: any) {
       await log(false, e?.model ?? modelFor("ASK", quality), e?.usage);
       console.warn(`[studio-ask] gagal mode=${mode} user=${u.id}: ${e?.message}`);
-      errorResponse(res, e instanceof AiError ? e.message : "AI gagal menjawab. Coba lagi.", 502);
+      // Simpan pertanyaan dan pesan gagalnya di ruang chat agar Creator melihatnya dan bisa menekan "Coba lagi".
+      const message = e instanceof AiError ? e.message : "AI gagal menjawab. Coba lagi.";
+      const now = Date.now();
+      const itemIndex = mode === "ITEM" ? index : null;
+      const rows = await db.insert(studioAiChats).values([
+        { projectId: p.id, userId: u.id, role: "USER", mode, itemIndex, content: question, costRp: 0, createdAt: new Date(now) },
+        { projectId: p.id, userId: u.id, role: "AI", mode, itemIndex, content: encodeAskFailure(message, question), costRp: 0, createdAt: new Date(now + 1) },
+      ]).returning();
+      successResponse(res, { failed: true, error: message, messages: rows.map(chatRow), usage: await usage(u.id) }, message);
     }
   } catch (error) {
     errorResponse(res, "Gagal menjalankan Tanya AI", 500, error);

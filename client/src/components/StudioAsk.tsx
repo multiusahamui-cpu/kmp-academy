@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Bot, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, Send, Trash2, User, Wand2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bot, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, RotateCcw, Send, Trash2, User, Wand2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
 import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } from '../services/studio';
 import type { EbookData, MandiriData } from '@shared/studio';
 import { formatTokens, type AiQuality } from '@shared/studio-tokens';
-import { chatPlainText, decodeImagePlan, type ImageSuggestion } from '@shared/studio-placement';
+import { chatPlainText, decodeAskFailure, decodeImagePlan, type ImageSuggestion } from '@shared/studio-placement';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 
@@ -26,6 +26,9 @@ const StudioAsk: React.FC<{
   const [index, setIndex] = useState(currentIdx);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  // Periksa seluruh naskah memakai Terbaik (Sonnet) sebagai bawaan: naskah panjang butuh ketelitian lebih.
+  const [allQuality, setAllQuality] = useState<AiQuality>('BEST');
+  const [busyMode, setBusyMode] = useState<AskMode>('FREE');
   const [planBusy, setPlanBusy] = useState(false);
   // Kartu yang sedang dibuat / sudah disisipkan pada sesi ini (kunci: id pesan + urutan kartu).
   const [making, setMaking] = useState('');
@@ -43,16 +46,21 @@ const StudioAsk: React.FC<{
     : [t('studio.askPresetReview1'), t('studio.askPresetReview4'), t('studio.askPresetReview5'), t('studio.askPresetReview2'), t('studio.askPresetReview3')];
 
   // ALL: perkiraan dasar; panjang naskah ditambahkan server (±1 token per 3,5 huruf × harga model).
-  const needTok = usage.estimates[mode === 'FREE' ? 'ASK_FREE' : mode === 'ITEM' ? 'ASK_ITEM' : 'ASK_ALL'][quality];
-  const send = async () => {
-    const question = q.trim() || (mode !== 'FREE' ? t('studio.askPresetReview1') : '');
+  const qualityOf = (m: AskMode): AiQuality => (m === 'ALL' ? allQuality : quality);
+  const needTok = usage.estimates[mode === 'FREE' ? 'ASK_FREE' : mode === 'ITEM' ? 'ASK_ITEM' : 'ASK_ALL'][qualityOf(mode)];
+  /** Kirim pertanyaan; retry = ulangi pertanyaan yang gagal dengan jenis dan bab/sesi yang sama. */
+  const send = async (retry?: { mode: AskMode; index: number | null; question: string }) => {
+    const m = retry?.mode ?? mode;
+    const question = retry?.question ?? (q.trim() || (mode !== 'FREE' ? t('studio.askPresetReview1') : ''));
     if (question.length < 3) { toast.error(t('studio.askEmpty')); return; }
-    setBusy(true);
+    const idx = retry ? retry.index ?? 0 : index;
+    setBusy(true); setBusyMode(m);
     try {
-      const r = await studioApi.ask(projectId, { mode, question, index: mode === 'ITEM' ? index : undefined, title, topic, data, quality });
+      const r = await studioApi.ask(projectId, { mode: m, question, index: m === 'ITEM' ? idx : undefined, title, topic, data, quality: qualityOf(m) });
       setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
       onUsage(r.data.data.usage);
-      setQ('');
+      if (r.data.data.failed) toast.error(r.data.data.error ?? t('studio.askFail'));
+      else if (!retry) setQ('');
     } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setBusy(false); }
   };
   const plan = async () => {
@@ -91,6 +99,19 @@ const StudioAsk: React.FC<{
               <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === 'USER' ? 'bg-digitalcoop-600 text-white' : 'bg-gray-50 text-gray-800 dark:bg-slate-800 dark:text-slate-100'}`}>
                 <div className={`mb-1 text-[10px] uppercase tracking-wide ${m.role === 'USER' ? 'text-white/80' : 'text-gray-500'}`}>{label(m)}</div>
                 {(() => {
+                  const fail = m.role === 'AI' ? decodeAskFailure(m.content) : null;
+                  if (fail) return (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-800 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-200">
+                      <p className="flex items-start gap-1.5 text-xs"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> <span><b>{t('studio.askFailedTitle')}</b> {fail.message || t('studio.askFail')}</span></p>
+                      <p className="mt-1 text-[11px] text-red-700/80 dark:text-red-300/80">{t('studio.askFailedNote')}</p>
+                      {fail.question && (
+                        <button type="button" disabled={busy || disabled || !usage.aiReady} onClick={() => void send({ mode: m.mode as AskMode, index: m.itemIndex ?? null, question: fail.question })}
+                          className="mt-2 inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50">
+                          <RotateCcw size={12} /> {t('studio.askRetry')}
+                        </button>
+                      )}
+                    </div>
+                  );
                   const pl = m.role === 'AI' ? decodeImagePlan(m.content) : null;
                   if (!pl) return <div className="whitespace-pre-wrap break-words">{m.content}</div>;
                   return (
@@ -131,7 +152,7 @@ const StudioAsk: React.FC<{
                     </div>
                   );
                 })()}
-                {m.role === 'AI' && (
+                {m.role === 'AI' && !decodeAskFailure(m.content) && (
                   <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-gray-500">
                     <span>{t('studio.askCost', { a: `${formatTokens(m.costRp)} ${t('studio.tokens')}` })}</span>
                     <button type="button" className="flex items-center gap-1 hover:text-digitalcoop-700" onClick={() => { void navigator.clipboard.writeText(chatPlainText(m.content, isEbook ? 'Bab' : 'Sesi')); toast.success(t('studio.askCopied')); }}><Copy size={12} /> {t('studio.askCopy')}</button>
@@ -141,17 +162,17 @@ const StudioAsk: React.FC<{
               {m.role === 'USER' && <User size={18} className="mt-1 shrink-0 text-gray-400" />}
             </div>
           ))}
-          {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {mode === 'FREE' ? t('studio.askThinking') : t('studio.askReading')}</div>}
+          {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {busyMode === 'FREE' ? t('studio.askThinking') : busyMode === 'ALL' ? t('studio.askReadingAll') : t('studio.askReading')}</div>}
           {planBusy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.planReading')}</div>}
           <div ref={endRef} />
         </div>
         <div className="space-y-2 border-t border-gray-100 p-3 dark:border-slate-800">
           <textarea className={input} rows={3} value={q} onChange={(e) => setQ(e.target.value)} maxLength={4000} disabled={busy || disabled}
             placeholder={mode === 'FREE' ? t('studio.askPhFree') : t('studio.askPhReview')}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!busy) void send(); } }} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`text-[11px] ${needTok > usage.aiLeftRp ? 'font-semibold text-red-600' : 'text-gray-500'}`}>{t('studio.askBalance', { a: formatTokens(usage.aiLeftRp) })} · {t('studio.tokNeed', { n: formatTokens(needTok) })} · Ctrl+Enter</span>
-            <button type="button" disabled={busy || disabled || !usage.aiReady || needTok > usage.aiLeftRp} onClick={send}
+            <button type="button" disabled={busy || disabled || !usage.aiReady || needTok > usage.aiLeftRp} onClick={() => void send()}
               className="flex items-center gap-2 rounded-lg bg-digitalcoop-600 px-4 py-2 text-sm font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
               {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {t('studio.askSend')}
             </button>
@@ -172,6 +193,18 @@ const StudioAsk: React.FC<{
               </span>
             </label>
           ))}
+          {mode === 'ALL' && (
+            <div className="mt-1 rounded-lg border border-gray-200 p-2 text-xs dark:border-slate-700">
+              <div className="mb-1 font-semibold dark:text-white">{t('studio.askAllQuality')}</div>
+              {(['BEST', 'SAVER'] as AiQuality[]).map((v) => (
+                <label key={v} className="flex cursor-pointer items-center gap-2 py-0.5 dark:text-slate-300">
+                  <input type="radio" name="ask-all-quality" checked={allQuality === v} onChange={() => setAllQuality(v)} />
+                  {v === 'BEST' ? t('studio.askAllBest') : t('studio.askAllSaver')}
+                </label>
+              ))}
+              <p className="mt-1 text-[11px] text-gray-500">{t('studio.askAllHow')}</p>
+            </div>
+          )}
           {mode === 'ITEM' && (
             <select className={`${input} mt-1`} value={index} onChange={(e) => setIndex(Number(e.target.value))}>
               {itemTitles.map((x, i) => <option key={i} value={i}>{unit} {i + 1}: {x || '…'}</option>)}

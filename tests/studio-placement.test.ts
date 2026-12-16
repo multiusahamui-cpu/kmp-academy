@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatPlainText, decodeImagePlan, encodeImagePlan, findParagraph, insertAfterParagraph, numberParagraphs, paragraphsOf } from "../shared/studio-placement";
+import { chatPlainText, decodeAskFailure, decodeImagePlan, encodeAskFailure, encodeImagePlan, findParagraph, insertAfterParagraph, numberParagraphs, paragraphsOf } from "../shared/studio-placement";
 
 const content = [
   "Paragraf pembuka tentang **koperasi** yang",
@@ -60,5 +60,15 @@ describe("letak paragraf di isi bab", () => {
     expect(decodeImagePlan("jawaban biasa")).toBeNull();
     expect(chatPlainText(enc)).toContain("Infografis di Bab 2 › Prinsip, setelah paragraf 3");
     expect(chatPlainText("jawaban biasa")).toBe("jawaban biasa");
+  });
+});
+
+describe("Tanya AI: pesan gagal di ruang chat", () => {
+  it("menyimpan pesan dan pertanyaan agar bisa dicoba lagi", () => {
+    const c = encodeAskFailure("Koneksi terputus.", "Periksa seluruh naskah");
+    expect(decodeAskFailure(c)).toEqual({ message: "Koneksi terputus.", question: "Periksa seluruh naskah" });
+    expect(decodeImagePlan(c)).toBeNull();
+    expect(chatPlainText(c)).toBe("(Gagal: Koneksi terputus.)");
+    expect(decodeAskFailure("jawaban biasa")).toBeNull();
   });
 });
