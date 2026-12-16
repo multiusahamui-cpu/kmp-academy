@@ -248,13 +248,14 @@ export const toAiError = (e: unknown): Error => {
   return e instanceof Error ? e : new Error(String(e));
 };
 
-const STREAM_ATTEMPTS = 2;
-const RETRY_DELAY_MS = 3_000;
+const STREAM_ATTEMPTS = 3;
+/** Jeda sebelum percobaan ke-2 dan ke-3 (makin lama, memberi waktu gangguan jaringan pulih). */
+const RETRY_DELAYS_MS = [3_000, 10_000];
 type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 
 /**
  * Minta balasan lewat streaming (keluaran panjang tidak terkena batas waktu HTTP). Kalau stream putus di tengah jalan,
- * coba sekali lagi otomatis; penyebab aslinya selalu dicatat di log.
+ * coba lagi otomatis (paling banyak 3 percobaan, dengan jeda makin lama); penyebab aslinya selalu dicatat di log.
  */
 export const streamMessage = async (params: StreamParams, label: string, getClient: () => Anthropic = anthropic): Promise<Anthropic.Beta.BetaMessage> => {
   for (let attempt = 1; ; attempt++) {
@@ -264,7 +265,7 @@ export const streamMessage = async (params: StreamParams, label: string, getClie
       const retry = attempt < STREAM_ATTEMPTS && isTransientAiError(e);
       console.warn(`[studio-ai] ${label} percobaan ${attempt}/${STREAM_ATTEMPTS} ${retry ? "putus, dicoba lagi" : "gagal"}: ${describeAiError(e)}`);
       if (!retry) throw toAiError(e);
-      await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)]));
     }
   }
 };
@@ -332,6 +333,8 @@ export interface AskRequest {
   /** Naskah yang menjadi konteks (bab/sesi terpilih atau seluruh naskah); kosong untuk pertanyaan bebas. */
   context: string;
   contextLabel: string;
+  /** ALL: naskah per bagian; tiap bagian diperiksa sendiri lalu temuannya dirangkum (lebih tahan putus dan tidak terpotong). */
+  parts?: { label: string; text: string }[];
   history: { role: "USER" | "AI"; content: string }[];
   quality?: AiQuality;
 }
@@ -341,13 +344,52 @@ export interface AskResult { text: string; model: string; truncated: boolean; us
 /** Panjang konteks naskah yang dikirim (karakter). Seluruh E-Book 40.000 kata ≈ 280 rb karakter. */
 export const ASK_CONTEXT_MAX = 300_000;
 
+type Usage = AiResult["usage"];
+const usageOf = (msg: Anthropic.Beta.BetaMessage): Usage => ({
+  input_tokens: msg.usage?.input_tokens ?? 0,
+  output_tokens: msg.usage?.output_tokens ?? 0,
+  cache_read_input_tokens: msg.usage?.cache_read_input_tokens ?? 0,
+  cache_creation_input_tokens: msg.usage?.cache_creation_input_tokens ?? 0,
+});
+const addUsage = (a: Usage, b: Usage): Usage => ({
+  input_tokens: a.input_tokens + b.input_tokens, output_tokens: a.output_tokens + b.output_tokens,
+  cache_read_input_tokens: a.cache_read_input_tokens + b.cache_read_input_tokens, cache_creation_input_tokens: a.cache_creation_input_tokens + b.cache_creation_input_tokens,
+});
+const ZERO_USAGE: Usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+
+/** Satu panggilan Tanya AI; usage ikut dilempar bila gagal agar biaya yang terlanjur terpakai tetap tercatat. */
+const askCall = async (model: string, kind: "EBOOK" | "MANDIRI", messages: Anthropic.Beta.BetaMessageParam[], maxTokens: number, effort: "low" | "medium", label: string) => {
+  const msg = await streamMessage({
+    model,
+    max_tokens: maxTokens,
+    system: [{ type: "text", text: ASK_SYSTEM(kind), cache_control: { type: "ephemeral" } }],
+    messages,
+    output_config: { effort },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, label);
+  const usage = usageOf(msg);
+  const done = { model: msg.model || model, usage };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak pertanyaan ini. Ubah kalimatnya lalu coba lagi."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  if (!text) throw Object.assign(new AiError("AI tidak mengembalikan jawaban."), done);
+  return { text, truncated: msg.stop_reason === "max_tokens", ...done };
+};
+
+/** Jalankan fungsi untuk setiap item dengan paling banyak `limit` sekaligus. */
+const mapLimit = async <T, R>(items: T[], limit: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> => {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+};
+
+const REVIEW_PART_CONCURRENCY = 4;
+
 export const askAi = async (r: AskRequest): Promise<AskResult> => {
   if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
   const model = modelFor("ASK", r.quality);
   const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
-  const ctx = r.context.trim()
-    ? `\n\n<naskah bagian="${r.contextLabel}">\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>`
-    : "";
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const h of r.history.slice(-8)) {
     const role = h.role === "USER" ? "user" : "assistant";
@@ -356,26 +398,58 @@ export const askAi = async (r: AskRequest): Promise<AskResult> => {
     messages.push({ role, content: h.content.slice(0, 8000) });
   }
   if (messages.length && messages[messages.length - 1].role === "user") messages.pop();
+
+  if (r.mode === "ALL" && r.parts && r.parts.length > 1) return reviewByParts(r, model, head, messages);
+
+  const ctx = r.context.trim()
+    ? `\n\n<naskah bagian="${r.contextLabel}">\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>`
+    : "";
   messages.push({ role: "user", content: `${head}${ctx}\n\nPertanyaan/permintaan Creator:\n${r.question}` });
-  const msg = await streamMessage({
-    model,
-    max_tokens: r.mode === "FREE" ? 6000 : 12000,
-    system: [{ type: "text", text: ASK_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
-    messages,
-    output_config: { effort: r.mode === "FREE" ? "low" : "medium" },
-    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-  }, `task=ASK model=${model}`);
-  const usage = {
-    input_tokens: msg.usage?.input_tokens ?? 0,
-    output_tokens: msg.usage?.output_tokens ?? 0,
-    cache_read_input_tokens: msg.usage?.cache_read_input_tokens ?? 0,
-    cache_creation_input_tokens: msg.usage?.cache_creation_input_tokens ?? 0,
-  };
-  const done = { model: msg.model || model, usage };
-  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak pertanyaan ini. Ubah kalimatnya lalu coba lagi."), done);
-  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
-  if (!text) throw Object.assign(new AiError("AI tidak mengembalikan jawaban."), done);
-  return { text, truncated: msg.stop_reason === "max_tokens", ...done };
+  return askCall(model, r.kind, messages, r.mode === "FREE" ? 6000 : r.mode === "ALL" ? 24000 : 12000, r.mode === "FREE" ? "low" : "medium", `task=ASK mode=${r.mode} model=${model}`);
+};
+
+/**
+ * Periksa seluruh naskah per bagian: tiap bagian (bab/sesi) diperiksa sendiri (paralel, masing-masing dengan coba ulang),
+ * lalu temuan semua bagian dirangkum menjadi satu jawaban. Panggilan pendek lebih tahan putus koneksi dan tidak terpotong.
+ * Bagian yang tetap gagal disebutkan di jawaban; bila semua gagal, kesalahannya dilempar.
+ */
+const reviewByParts = async (r: AskRequest, model: string, head: string, history: Anthropic.Beta.BetaMessageParam[]): Promise<AskResult> => {
+  const parts = r.parts ?? [];
+  let usage = ZERO_USAGE;
+  let usedModel = model;
+  const unit = r.kind === "EBOOK" ? "Bab" : "Sesi";
+  const findings = await mapLimit(parts, REVIEW_PART_CONCURRENCY, async (p) => {
+    try {
+      const res = await askCall(model, r.kind, [{
+        role: "user",
+        content: `${head}\n\n<naskah bagian="${p.label}">\n${p.text.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nIni salah satu bagian dari seluruh naskah. Permintaan Creator untuk seluruh naskah:\n${r.question}\n\nTuliskan HANYA temuan untuk bagian ini (tanpa pembukaan dan penutup), paling banyak sekitar 300 kata: temuan terpenting dulu, masing-masing dengan lokasi (${unit} X › subbab › paragraf N, kutip 5–8 kata awal paragraf) dan contoh perbaikan konkret. Bila tidak ada masalah berarti, tulis satu kalimat penilaian.`,
+      }], 8000, "medium", `task=ASK mode=ALL bagian="${p.label}" model=${model}`);
+      usage = addUsage(usage, res.usage);
+      usedModel = res.model;
+      return { label: p.label, text: res.text, ok: true as const };
+    } catch (e: any) {
+      if (e?.usage) usage = addUsage(usage, e.usage);
+      return { label: p.label, text: "", ok: false as const, error: e };
+    }
+  });
+  const ok = findings.filter((f) => f.ok);
+  const failed = findings.filter((f) => !f.ok);
+  if (!ok.length) throw Object.assign(toAiError(failed[0]?.error ?? new AiError("AI gagal memeriksa naskah.")), { model: usedModel, usage });
+
+  const notes = ok.map((f) => `### ${f.label}\n${f.text}`).join("\n\n");
+  const missing = failed.length ? `\n\nBagian yang tidak sempat diperiksa karena gangguan koneksi: ${failed.map((f) => f.label).join(", ")}.` : "";
+  try {
+    const sum = await askCall(model, r.kind, [...history, {
+      role: "user",
+      content: `${head}\n\nAnda sudah memeriksa seluruh naskah per bagian. Berikut temuan per bagian:\n<temuan>\n${notes}\n</temuan>${missing}\n\nPermintaan Creator:\n${r.question}\n\nSusun satu jawaban utuh untuk Creator dari temuan di atas, mengikuti cara menjawab saat memeriksa naskah (penilaian umum, temuan terpenting dengan lokasinya, 3 langkah perbaikan paling berdampak). Paling banyak sekitar 900 kata.${failed.length ? " Sebutkan di akhir bagian yang belum terperiksa dan sarankan memeriksanya per bab/sesi." : ""}`,
+    }], 16000, "medium", `task=ASK mode=ALL rangkuman model=${model}`);
+    return { text: sum.text, truncated: sum.truncated, model: sum.model, usage: addUsage(usage, sum.usage) };
+  } catch (e: any) {
+    // Rangkuman gagal: temuan per bagian tetap berguna, jadi kirimkan apa adanya.
+    console.warn(`[studio-ai] rangkuman periksa seluruh naskah gagal, temuan per bagian dikirim: ${describeAiError(e)}`);
+    if (e?.usage) usage = addUsage(usage, e.usage);
+    return { text: `Temuan per bagian:\n\n${notes}${missing}`, truncated: false, model: usedModel, usage };
+  }
 };
 
 // ---------------------------------------------------------------------------- Usulan gambar

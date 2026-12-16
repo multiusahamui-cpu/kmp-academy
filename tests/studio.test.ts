@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NEED_SOURCE, blocking, checkEbook, checkMandiri, emptyEbook, emptyMandiri, emptyQuestion, formatNtk, luhnDigit, normEbook, normMandiri,
+  NEED_SOURCE, blocking, checkEbook, checkMandiri, ebookParts, emptyEbook, groupParts, emptyMandiri, emptyQuestion, formatNtk, luhnDigit, normEbook, normMandiri,
   plainText, questionProblems, sessionMinutes, totalJp, validNtk,
 } from "../shared/studio";
 import { extractJson, buildPrompt } from "../server/lib/studio-ai";
@@ -103,5 +103,25 @@ describe("Validasi gambar untuk PDF", () => {
     expect(imageUsable(bad)).toBe(false);
     expect(imageUsable(Buffer.from("bukan gambar"))).toBe(false);
     expect(imageUsable(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+  });
+});
+
+
+describe("Periksa seluruh naskah per bagian", () => {
+  it("menggabungkan bagian pendek berurutan dan melewati yang kosong", () => {
+    const g = groupParts([{ label: "A", text: "x".repeat(10) }, { label: "B", text: "" }, { label: "C", text: "y".repeat(10) }, { label: "D", text: "z".repeat(50) }], 30);
+    expect(g.map((p) => p.label)).toEqual(["A, C", "D"]);
+  });
+
+  it("E-Book: bagian depan/belakang lalu tiap bab; bab panjang berdiri sendiri", () => {
+    const d = emptyEbook();
+    d.preface = "Kata pengantar.";
+    d.chapters = [
+      { ...d.chapters[0], title: "Satu", content: "a ".repeat(25_000) },
+      { ...d.chapters[0], title: "Dua", content: "b ".repeat(25_000) },
+    ];
+    const parts = ebookParts(d, true);
+    expect(parts.map((p) => p.label)).toEqual(["Bagian depan & belakang", "Bab 1", "Bab 2"]);
+    expect(parts[1].text).toContain("[¶1]");
   });
 });

@@ -126,8 +126,23 @@ export const decodeImagePlan = (content: string): { intro: string; items: ImageS
   } catch { return null; }
 };
 
+export const ASK_FAILED_MARK = "::gagal::";
+
+/** Pesan AI yang gagal disimpan di ruang chat agar Creator melihatnya dan bisa mencoba lagi. */
+export const encodeAskFailure = (message: string, question: string): string => `${ASK_FAILED_MARK}${JSON.stringify({ message, question })}`;
+
+export const decodeAskFailure = (content: string): { message: string; question: string } | null => {
+  if (!content.startsWith(ASK_FAILED_MARK)) return null;
+  try {
+    const v = JSON.parse(content.slice(ASK_FAILED_MARK.length));
+    return { message: typeof v?.message === "string" ? v.message : "", question: typeof v?.question === "string" ? v.question : "" };
+  } catch { return { message: "", question: "" }; }
+};
+
 /** Teks biasa dari pesan riwayat (untuk disalin dan untuk konteks percakapan berikutnya). */
 export const chatPlainText = (content: string, unit = "Bab"): string => {
+  const failed = decodeAskFailure(content);
+  if (failed) return `(Gagal: ${failed.message})`;
   const plan = decodeImagePlan(content);
   if (!plan) return content;
   return [plan.intro, ...plan.items.map((s, i) =>

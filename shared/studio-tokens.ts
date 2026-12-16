@@ -32,7 +32,9 @@ export const estimateTextTokens = (task: TokenTask, quality: AiQuality, usdIdr: 
   const p = PRICE[qualityFor(task, quality)];
   const t = TYPICAL[task];
   const input = t.input + Math.ceil(Math.max(0, extraChars) / 3.5);
-  return Math.max(1, Math.ceil(((input * p.input + t.output * p.output) / 1_000_000) * Math.max(1, usdIdr)));
+  // Periksa seluruh naskah: tiap ±40 rb huruf diperiksa sebagai satu bagian (±1.500 token temuan), lalu dirangkum.
+  const output = t.output + (task === "ASK_ALL" ? Math.ceil(Math.max(0, extraChars) / 40_000) * 1500 : 0);
+  return Math.max(1, Math.ceil(((input * p.input + output * p.output) / 1_000_000) * Math.max(1, usdIdr)));
 };
 
 /**
