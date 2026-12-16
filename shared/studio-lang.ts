@@ -56,6 +56,8 @@ export interface PdfLabels {
   figure: string; audience: string; level: string; levels: Record<string, string>; copyright: string; rightsReserved: string;
   publishedBy: string; defaultEdition: string; ntk: (n: string | null) => string; ntkNote: string; prohibited: string;
   translatedFrom: (title: string, ntk: string | null) => string; translatedNote: string;
+  /** Keterangan di bawah blok kode: nama berkas lampiran PDF. */
+  codeFile: (name: string) => string;
 }
 
 const ID: PdfLabels = {
@@ -67,6 +69,7 @@ const ID: PdfLabels = {
   ntk: (n) => `Nomor Terbitan KMP (NTK): ${n ?? "diberikan saat terbit"}`, ntkNote: "NTK adalah nomor katalog internal KMP Academy, bukan ISBN.",
   prohibited: "Dilarang memperbanyak, mengedarkan, atau menjual sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan KMP Academy.",
   translatedFrom: (t, n) => `Terjemahan dari: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Diterjemahkan dengan bantuan AI dan diperiksa oleh penulis.",
+  codeFile: (n) => `Berkas: ${n} (lampiran PDF)`,
 };
 
 const EN: PdfLabels = {
@@ -78,6 +81,7 @@ const EN: PdfLabels = {
   ntk: (n) => `KMP Publication Number (NTK): ${n ?? "assigned on publication"}`, ntkNote: "The NTK is KMP Academy's internal catalogue number, not an ISBN.",
   prohibited: "No part of this book may be reproduced, distributed, or sold in any form without written permission from the author and KMP Academy.",
   translatedFrom: (t, n) => `Translated from: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Translated with AI assistance and reviewed by the author.",
+  codeFile: (n) => `File: ${n} (PDF attachment)`,
 };
 
 const MS: PdfLabels = {
@@ -89,6 +93,7 @@ const MS: PdfLabels = {
   ntk: (n) => `Nombor Terbitan KMP (NTK): ${n ?? "diberikan semasa diterbitkan"}`, ntkNote: "NTK ialah nombor katalog dalaman KMP Academy, bukan ISBN.",
   prohibited: "Tidak dibenarkan mengeluar ulang, mengedar, atau menjual mana-mana bahagian buku ini dalam apa jua bentuk tanpa izin bertulis daripada penulis dan KMP Academy.",
   translatedFrom: (t, n) => `Terjemahan daripada: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Diterjemahkan dengan bantuan AI dan disemak oleh penulis.",
+  codeFile: (n) => `Fail: ${n} (lampiran PDF)`,
 };
 
 const ES: PdfLabels = {
@@ -100,6 +105,7 @@ const ES: PdfLabels = {
   ntk: (n) => `Número de Publicación KMP (NTK): ${n ?? "se asigna al publicar"}`, ntkNote: "El NTK es el número de catálogo interno de KMP Academy, no un ISBN.",
   prohibited: "Queda prohibida la reproducción, distribución o venta total o parcial de este libro en cualquier forma sin permiso escrito del autor y de KMP Academy.",
   translatedFrom: (t, n) => `Traducido de: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Traducido con ayuda de IA y revisado por el autor.",
+  codeFile: (n) => `Archivo: ${n} (adjunto del PDF)`,
 };
 
 const AR: PdfLabels = {
@@ -111,6 +117,7 @@ const AR: PdfLabels = {
   ntk: (n) => `رقم النشر KMP (NTK): ${n ?? "يُمنح عند النشر"}`, ntkNote: "رقم NTK هو رقم الفهرسة الداخلي لـ KMP Academy، وليس رقم ISBN.",
   prohibited: "يُحظر نسخ أو توزيع أو بيع أي جزء من هذا الكتاب بأي شكل من الأشكال دون إذن كتابي من المؤلف و KMP Academy.",
   translatedFrom: (t, n) => `مترجم عن: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "تُرجم بمساعدة الذكاء الاصطناعي وراجعه المؤلف.",
+  codeFile: (n) => `الملف: ${n} (مرفق في PDF)`,
 };
 
 const ZH: PdfLabels = {
@@ -122,6 +129,7 @@ const ZH: PdfLabels = {
   ntk: (n) => `KMP 出版编号（NTK）：${n ?? "出版时分配"}`, ntkNote: "NTK 是 KMP Academy 的内部目录编号，不是 ISBN。",
   prohibited: "未经作者和 KMP Academy 书面许可，不得以任何形式复制、传播或出售本书的部分或全部内容。",
   translatedFrom: (t, n) => `译自：${t}${n ? `（NTK ${n}）` : ""}`, translatedNote: "本书借助人工智能翻译，并经作者审阅。",
+  codeFile: (n) => `文件：${n}（PDF 附件）`,
 };
 
 const JA: PdfLabels = {
@@ -133,6 +141,7 @@ const JA: PdfLabels = {
   ntk: (n) => `KMP 発行番号（NTK）：${n ?? "発行時に付与"}`, ntkNote: "NTK は KMP Academy の内部目録番号であり、ISBN ではありません。",
   prohibited: "本書の一部または全部を、著者および KMP Academy の書面による許可なく、いかなる形式でも複製・配布・販売することを禁じます。",
   translatedFrom: (t, n) => `原書：${t}${n ? `（NTK ${n}）` : ""}`, translatedNote: "AI の支援により翻訳し、著者が確認しました。",
+  codeFile: (n) => `ファイル：${n}（PDF 添付ファイル）`,
 };
 
 const KO: PdfLabels = {
@@ -144,6 +153,7 @@ const KO: PdfLabels = {
   ntk: (n) => `KMP 발행 번호(NTK): ${n ?? "발행 시 부여"}`, ntkNote: "NTK는 KMP Academy의 내부 목록 번호이며 ISBN이 아닙니다.",
   prohibited: "저자와 KMP Academy의 서면 허가 없이 이 책의 일부 또는 전부를 어떠한 형태로든 복제, 배포 또는 판매할 수 없습니다.",
   translatedFrom: (t, n) => `원서: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "AI의 도움으로 번역하고 저자가 검토했습니다.",
+  codeFile: (n) => `파일: ${n} (PDF 첨부 파일)`,
 };
 
 const TH: PdfLabels = {
@@ -155,6 +165,7 @@ const TH: PdfLabels = {
   ntk: (n) => `หมายเลขสิ่งพิมพ์ KMP (NTK): ${n ?? "กำหนดเมื่อจัดพิมพ์"}`, ntkNote: "NTK เป็นหมายเลขแค็ตตาล็อกภายในของ KMP Academy ไม่ใช่ ISBN",
   prohibited: "ห้ามทำซ้ำ เผยแพร่ หรือจำหน่ายส่วนใดส่วนหนึ่งหรือทั้งหมดของหนังสือเล่มนี้ในรูปแบบใด ๆ โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากผู้เขียนและ KMP Academy",
   translatedFrom: (t, n) => `แปลจาก: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "แปลโดยใช้ AI ช่วยและตรวจทานโดยผู้เขียน",
+  codeFile: (n) => `ไฟล์: ${n} (ไฟล์แนบใน PDF)`,
 };
 
 const VI: PdfLabels = {
@@ -166,6 +177,7 @@ const VI: PdfLabels = {
   ntk: (n) => `Số xuất bản KMP (NTK): ${n ?? "được cấp khi xuất bản"}`, ntkNote: "NTK là số danh mục nội bộ của KMP Academy, không phải ISBN.",
   prohibited: "Nghiêm cấm sao chép, phát hành hoặc bán một phần hay toàn bộ nội dung cuốn sách này dưới bất kỳ hình thức nào khi chưa có sự đồng ý bằng văn bản của tác giả và KMP Academy.",
   translatedFrom: (t, n) => `Dịch từ: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Được dịch với sự hỗ trợ của AI và đã được tác giả kiểm duyệt.",
+  codeFile: (n) => `Tệp: ${n} (tệp đính kèm PDF)`,
 };
 
 const LABELS: Partial<Record<string, PdfLabels>> = { id: ID, en: EN, ms: MS, es: ES, ar: AR, zh: ZH, ja: JA, ko: KO, th: TH, vi: VI };

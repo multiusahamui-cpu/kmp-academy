@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Review, Certificate } from '../types';
-import { ArrowLeft, PlayCircle, CheckCircle, FileText, Star, Send, Loader2, Award, AlignLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft, PlayCircle, CheckCircle, FileText, Star, Send, Loader2, Award, AlignLeft, ExternalLink, Copy, Check } from 'lucide-react';
 import { reviewApi } from '../services/api';
 import { courseAuthoringApi } from '../services/courses';
 import { LearningDetail, LearningModule, findCertificateForCourse, learningApi } from '../services/learning';
@@ -8,6 +8,7 @@ import { apiMessage } from '../services/payments';
 import CertificateTemplate from './CertificateTemplate';
 import ExamRoom from '../views/student/ExamRoom';
 import { COURSE_IMG_LINE } from '@shared/studio';
+import { codeLang, splitCode } from '@shared/studio-code';
 import { useT } from '../i18n';
 
 interface ApiReview {
@@ -27,19 +28,53 @@ interface LearningRoomProps {
 interface ModuleContent { type: 'VIDEO' | 'PDF' | 'TEXT'; text?: string; url?: string; images?: Record<string, string> }
 
 /** Isi modul teks: baris `![keterangan](kmpimg:<kunci>)` menjadi gambar (dari Content Studio), sisanya teks biasa. */
+/** Blok kode di materi teks: monospace, label bahasa, dan tombol Salin. */
+const CodeBlock: React.FC<{ lang: string; body: string }> = ({ lang, body }) => {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(body);
+    } catch {
+      // Cadangan untuk peramban yang menolak clipboard API (mis. bukan HTTPS).
+      const ta = document.createElement('textarea');
+      ta.value = body; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div dir="ltr" className="overflow-hidden rounded-lg border border-gray-700 bg-gray-950">
+      <div className="flex items-center justify-between border-b border-gray-800 px-3 py-1.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{codeLang(lang).label}</span>
+        <button type="button" onClick={() => void copy()} className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-gray-300 hover:bg-gray-800">
+          {copied ? <><Check size={12} className="text-green-400" /> {t('learn.copied')}</> : <><Copy size={12} /> {t('learn.copy')}</>}
+        </button>
+      </div>
+      <pre className="overflow-x-auto p-3 text-[13px] leading-relaxed text-gray-100"><code>{body}</code></pre>
+    </div>
+  );
+};
+
+type TextChunk = string | { img: string; caption: string } | { lang: string; body: string };
+
 const TextModule: React.FC<{ text: string; images: Record<string, string> }> = ({ text, images }) => {
-  const chunks: ({ img: string; caption: string } | string)[] = [];
-  let buf: string[] = [];
-  for (const line of text.split('\n')) {
-    const m = COURSE_IMG_LINE.exec(line.trim());
-    if (m && images[m[2]]) { if (buf.length) chunks.push(buf.join('\n')); buf = []; chunks.push({ img: images[m[2]], caption: m[1] }); }
-    else buf.push(m ? `[Gambar: ${m[1]}]` : line);
+  const chunks: TextChunk[] = [];
+  for (const seg of splitCode(text)) {
+    if (seg.code) { chunks.push({ lang: seg.lang, body: seg.body }); continue; }
+    let buf: string[] = [];
+    for (const line of seg.text.split('\n')) {
+      const m = COURSE_IMG_LINE.exec(line.trim());
+      if (m && images[m[2]]) { if (buf.length) chunks.push(buf.join('\n')); buf = []; chunks.push({ img: images[m[2]], caption: m[1] }); }
+      else buf.push(m ? `[Gambar: ${m[1]}]` : line);
+    }
+    if (buf.join('').trim()) chunks.push(buf.join('\n'));
   }
-  if (buf.length) chunks.push(buf.join('\n'));
   return (
     <div className="max-w-3xl space-y-4">
       {chunks.map((c, i) => (typeof c === 'string'
-        ? <p key={i} className="whitespace-pre-line text-sm leading-relaxed text-gray-200">{c.trim()}</p>
+        ? <p key={i} dir="auto" className="whitespace-pre-line text-sm leading-relaxed text-gray-200">{c.trim()}</p>
+        : 'body' in c ? <CodeBlock key={i} lang={c.lang} body={c.body} />
         : <figure key={i} className="rounded-lg bg-white p-2"><img src={c.img} alt={c.caption} className="mx-auto max-h-[60vh] w-auto" loading="lazy" />{c.caption && <figcaption className="mt-1 text-center text-xs text-gray-600">{c.caption}</figcaption>}</figure>))}
     </div>
   );

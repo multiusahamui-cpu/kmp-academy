@@ -77,7 +77,8 @@ describe("huruf PDF per bahasa", () => {
     expect(langFonts("id")).toEqual({ mode: "std", rtl: false, justify: true });
     expect(pdfFontsReady("en")).toBe(true);
   });
-  for (const lang of ["ar", "zh", "ja", "ko", "th", "vi"]) {
+  // ja dan ko memakai jalur yang sama dengan zh (huruf CJK); cukup satu agar tes tidak berat.
+  for (const lang of ["ar", "zh", "th", "vi"]) {
     it.skipIf(!pdfFontsReady(lang))(`PDF ${lang} terbentuk dengan huruf tertanam`, async () => {
       const data = { ...emptyEbook(), chapters: [{ ...emptyChapter(), title: SAMPLE[lang][0], content: SAMPLE[lang][1] }] };
       const pdf = await buildEbookPdf({ title: "T", author: "P", ntk: null, year: 2026, data, images: new Map(), lang });

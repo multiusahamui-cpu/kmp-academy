@@ -26,6 +26,7 @@ import { detectImageType } from "@shared/profile";
 import { LANGS, TRANSLATE_TARGETS, isStudioLang, type TranslationState } from "@shared/studio-lang";
 import { estimateTranslation, startTranslation, unitCount } from "../lib/studio-translate";
 import { pdfFontsReady } from "../lib/pdf-fonts";
+import { codeBlockCount } from "@shared/studio-code";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
   STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
@@ -1249,6 +1250,12 @@ export const tidyItem = async (req: any, res: any) => {
     if (newContent.trim().length < input.content.trim().length * 0.6) {
       await log(false, r.model, r.usage);
       return errorResponse(res, `Hasil AI untuk ${what} jauh lebih pendek dari aslinya, jadi tidak dipakai. Naskah tidak diubah. Coba lagi atau pilih Terbaik.`, 502);
+    }
+    // Pengaman: blok kode tidak boleh hilang saat dirapikan.
+    const codeIn = (x: ReturnType<typeof tidyInput>) => codeBlockCount(`${x.content}\n${x.example}\n${"intro" in x ? x.intro : ""}`);
+    if (codeIn(tidyInput(kind, next, index)) < codeIn(input)) {
+      await log(false, r.model, r.usage);
+      return errorResponse(res, `Hasil AI untuk ${what} menghilangkan blok kode, jadi tidak dipakai. Naskah tidak diubah. Coba lagi.`, 502);
     }
     if (JSON.stringify(next).length > 900_000) { await log(false, r.model, r.usage); return errorResponse(res, "Naskah terlalu besar untuk satu proyek.", 413); }
     const saved = await snapshot(p, `Sebelum Rapikan ${what}`, title, data);

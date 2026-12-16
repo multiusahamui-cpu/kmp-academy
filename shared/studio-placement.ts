@@ -1,6 +1,8 @@
 // Letak paragraf di isi bab/sesi Content Studio: dipakai Tanya AI (paragraf bernomor), kartu "Usulan gambar",
 // dan "Sisipkan ke" saat membuat infografis/ilustrasi. Aturan pemisahan blok sama dengan parseBlocks di PDF E-Book:
-// paragraf = baris berurutan tanpa baris kosong yang bukan judul (##/###), butir (-, 1.), tabel (|), atau gambar.
+// paragraf = baris berurutan tanpa baris kosong yang bukan judul (##/###), butir (-, 1.), tabel (|), gambar, atau blok kode.
+// Blok kode tidak bernomor, jadi tidak bisa diganti "Terapkan usulan" dan gambar tidak disisipkan di dalamnya.
+import { codeLineMask } from "./studio-code";
 
 export interface ParagraphSpot {
   /** Nomor paragraf di isi bab/sesi, mulai 1. */
@@ -25,6 +27,7 @@ export const plainExcerpt = (s: string, max = 80): string => {
 /** Semua paragraf di isi bab/sesi, berurutan. */
 export const paragraphsOf = (content: string): ParagraphSpot[] => {
   const lines = content.replace(/\r/g, "").split("\n");
+  const code = codeLineMask(lines);
   const out: ParagraphSpot[] = [];
   let heading = "";
   let start = -1;
@@ -37,10 +40,10 @@ export const paragraphsOf = (content: string): ParagraphSpot[] => {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l) { flush(i - 1); continue; }
-    if (isSpecial(l)) {
+    if (code[i] || isSpecial(l)) {
       flush(i - 1);
       const h = /^#{2,3}\s+(.+)/.exec(l);
-      if (h && l.startsWith("## ")) heading = h[1].trim();
+      if (h && !code[i] && l.startsWith("## ")) heading = h[1].trim();
       continue;
     }
     if (start < 0) start = i;
@@ -52,13 +55,14 @@ export const paragraphsOf = (content: string): ParagraphSpot[] => {
 /** Isi bab/sesi dengan penanda [¶N] di awal setiap paragraf, untuk konteks Tanya AI. */
 export const numberParagraphs = (content: string): string => {
   const lines = content.replace(/\r/g, "").split("\n");
+  const code = codeLineMask(lines);
   const starts = new Map<number, number>();
   let prevBlank = true;
   let n = 0;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i].trim();
     if (!l) { prevBlank = true; continue; }
-    if (isSpecial(l)) { prevBlank = true; continue; }
+    if (code[i] || isSpecial(l)) { prevBlank = true; continue; }
     if (prevBlank) starts.set(i, ++n);
     prevBlank = false;
   }

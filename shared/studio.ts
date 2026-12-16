@@ -2,6 +2,7 @@
 // Berkas ini murni (tanpa database) agar struktur, daftar periksa, dan NTK bisa diuji.
 
 import { numberParagraphs } from "./studio-placement";
+import { mapOutsideCode, withoutCode } from "./studio-code";
 
 export const STUDIO_KINDS = ["EBOOK", "MANDIRI"] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
@@ -171,7 +172,8 @@ export const normMandiri = (v: any): MandiriData => ({
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 // ------------------------------------------------------------------ hitungan
-export const wordCount = (s: string): number => (s.trim() ? s.trim().split(/\s+/).length : 0);
+/** Jumlah kata; isi blok kode tidak dihitung. */
+export const wordCount = (s0: string): number => { const s = s0.includes("```") ? withoutCode(s0) : s0; return s.trim() ? s.trim().split(/\s+/).length : 0; };
 const join = (...parts: (string | string[])[]): string => parts.map((p) => (Array.isArray(p) ? p.join(" ") : p)).join(" ");
 
 export const ebookWords = (d: EbookData): number =>
@@ -382,12 +384,12 @@ export const withCourseImages = (s: string, keys: Map<string, string>): string =
     return key ? `\n![${cap.replace(/[\]\n]/g, " ")}](kmpimg:${key})\n` : m;
   });
 
+/** Teks tanpa format (judul, tebal, kode gambar). Blok kode dibiarkan utuh beserta pagarnya. */
 export const plainText = (s: string): string =>
-  s.replace(/!\[([^\]]*)\]\(asset:[^)]+\)/g, "[Gambar: $1]")
+  mapOutsideCode(s, (x) => x.replace(/!\[([^\]]*)\]\(asset:[^)]+\)/g, "[Gambar: $1]")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/^###\s+/gm, "")
-    .replace(/^##\s+/gm, "")
-    .trim();
+    .replace(/^##\s+/gm, "")).trim();
 
 // ------------------------------------------------------------------ naskah sebagai teks (konteks "Tanya AI")
 const lines = (label: string, v: string | string[]): string => {

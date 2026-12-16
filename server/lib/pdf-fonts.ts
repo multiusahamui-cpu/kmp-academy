@@ -102,6 +102,19 @@ export const langFonts = (lang: string): LangFonts | null => {
   return out;
 };
 
+/**
+ * Huruf blok kode (monospace, memuat Unicode agar kode bisa disalin apa adanya). CJK memakai Noto Sans Mono CJK agar
+ * karakter CJK di komentar tetap tampil. null = Courier standar (hanya WinAnsi).
+ */
+export const monoFont = (lang: string): FontFile | null => {
+  const region = ({ zh: "sc", ja: "jp", ko: "kr" } as Partial<Record<string, string>>)[lang];
+  const list: FontFile[] = [
+    ...(region ? [{ file: `${CJK}NotoSansCJK-Regular.ttc`, family: `NotoSansMonoCJK${region}-Regular` }] : []),
+    { file: "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf" }, { file: `${WIN}consola.ttf` },
+  ];
+  return list.find((f) => exists(f.file)) ?? null;
+};
+
 /** PDF bahasa ini bisa disusun (huruf tersedia). */
 export const pdfFontsReady = (lang: string): boolean => langFonts(lang) !== null;
 
