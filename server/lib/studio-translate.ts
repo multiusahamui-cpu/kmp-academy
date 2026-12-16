@@ -39,7 +39,7 @@ export const chapterPayload = (c: EbookChapter): ChapterPayload => ({
  * Rasio token keluaran terhadap masukan (naskah Indonesia) per bahasa tujuan: bahasa berhuruf Latin ±1,15×;
  * aksara lain lebih boros token per kata.
  */
-const OUTPUT_RATIO: Partial<Record<string, number>> = { ar: 1.8, zh: 1.3, ja: 1.5, ko: 1.6 };
+const OUTPUT_RATIO: Partial<Record<string, number>> = { ar: 1.8, zh: 1.3, ja: 1.5, ko: 1.6, th: 2.2, vi: 1.4 };
 
 /** Perkiraan Token AI KMP untuk menerjemahkan seluruh naskah ke bahasa `lang`. */
 export const estimateTranslation = (title: string, d: EbookData, quality: AiQuality, usdIdr: number, lang = "en"): number => {
@@ -62,6 +62,9 @@ const SCRIPT_RULES: Partial<Record<StudioLang, string>> = {
 - Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
   ja: `- Use natural Japanese (です・ます調) with kanji and kana, and Japanese punctuation (、。「」（）). Use Western digits (0-9).
 - Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
+  th: `- Use natural, polite Thai suitable for educational books. Use Western digits (0-9). Thai has no spaces between words; use a space only between phrases or sentences, as is normal in Thai.
+- Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
+  vi: `- Use standard Vietnamese with full, correct diacritics (dấu). Use "." for thousands in Rupiah amounts as in the original.`,
   ko: `- Use natural Korean (합니다체) in Hangul with normal Korean spacing. Use Western digits (0-9).
 - Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
 };

@@ -39,8 +39,10 @@ export interface Tok {
   s: string; bold: boolean;
   /** Memakai huruf aksara. */
   scr: boolean;
-  /** Ada spasi sebelum kata ini (juga titik boleh pindah baris). */
+  /** Ada spasi sebelum kata ini. */
   gap: boolean;
+  /** Boleh pindah baris sebelum kata ini: di spasi, atau di batas kata bahasa tanpa spasi (Thai). */
+  brk: boolean;
   /** Arah kata setelah diselesaikan: R (aksara kanan-ke-kiri) atau L. */
   dir: "L" | "R";
   w: number;
@@ -52,7 +54,14 @@ const MIRROR: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[",
  * Pecah teks menjadi kata (dengan **tebal** bila rich). Kata dipecah lagi di batas aksara agar tiap potongan memakai satu huruf.
  * Arah potongan netral (tanda baca) mengikuti tetangganya: L hanya bila diapit L, selain itu arah dasar.
  */
-export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boolean): Omit<Tok, "w">[] => {
+const segmenters = new Map<string, Intl.Segmenter>();
+const segmentWords = (s: string, locale: string): string[] => {
+  let seg = segmenters.get(locale);
+  if (!seg) { seg = new Intl.Segmenter(locale, { granularity: "word" }); segmenters.set(locale, seg); }
+  return Array.from(seg.segment(s), (x) => x.segment);
+};
+
+export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boolean, segment?: string): Omit<Tok, "w">[] => {
   const out: (Omit<Tok, "w" | "dir"> & { cls: "L" | "R" | "N" })[] = [];
   const scrG = new RegExp(`(${script.source}+)`, "u");
   let gap = false;
@@ -70,8 +79,12 @@ export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boole
         script.test(s) ? [s] : (/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su.exec(s) ?? [s, "", s, ""]).slice(1).flatMap((g, k) => (k === 1 ? [g] : Array.from(g))).filter(Boolean));
       pieces.forEach((s, i) => {
         const scr = script.test(s);
-        const cls = scr ? "R" : /[\p{L}\p{N}]/u.test(s) ? "L" : "N";
-        out.push({ s, bold, scr, gap: i === 0 && gap, cls });
+        const cls = scr ? (rtl ? "R" : "L") : /[\p{L}\p{N}]/u.test(s) ? "L" : "N";
+        if (scr && segment) {
+          segmentWords(s, segment).forEach((w, k) => out.push({ s: w, bold, scr, gap: i === 0 && k === 0 && gap, brk: k > 0 || (i === 0 && gap), cls }));
+          return;
+        }
+        out.push({ s, bold, scr, gap: i === 0 && gap, brk: i === 0 && gap, cls });
       });
       gap = false;
     }
@@ -105,18 +118,29 @@ export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boole
       dir = prev === next ? (prev as "L" | "R") : base;
     }
     const s = rtl && dir === "R" && !t.scr ? Array.from(t.s, (c) => MIRROR[c] ?? c).reverse().join("") : t.s;
-    return { s, bold: t.bold, scr: t.scr, gap: t.gap, dir };
+    return { s, bold: t.bold, scr: t.scr, gap: t.gap, brk: t.brk, dir };
   });
 };
 
-/** Susun kata menjadi baris selebar `width`; pindah baris hanya di spasi. */
+/** Susun kata menjadi baris selebar `width`; pindah baris hanya di titik yang dibolehkan (spasi, batas kata Thai). */
 export const breakLines = (toks: Tok[], width: number, space: number): Tok[][] => {
   const lines: Tok[][] = [];
   let cur: Tok[] = [];
   let w = 0;
+  const widthOf = (ts: Tok[]) => ts.reduce((s, t, i) => s + t.w + (i > 0 && t.gap ? space : 0), 0);
   for (const t of toks) {
     const add = (cur.length && t.gap ? space : 0) + t.w;
-    if (cur.length && t.gap && w + add > width) { lines.push(cur); cur = [t]; w = t.w; continue; }
+    if (cur.length && w + add > width) {
+      // Pindah baris di titik potong terakhir (sebelum t bila boleh, selain itu mundur ke kata yang boleh dipotong).
+      let j = t.brk ? cur.length : -1;
+      if (j < 0) for (let k = cur.length - 1; k > 0; k--) if (cur[k].brk) { j = k; break; }
+      if (j > 0) {
+        lines.push(cur.slice(0, j));
+        cur = [...cur.slice(j), t];
+        w = widthOf(cur);
+        continue;
+      }
+    }
     cur.push(t); w += add;
   }
   if (cur.length) lines.push(cur);
@@ -127,7 +151,7 @@ export const breakLines = (toks: Tok[], width: number, space: number): Tok[][] =
 export const placeLine = (line: Tok[], left: number, width: number, space: number, rtl: boolean, align: Align, last: boolean): number[] => {
   const gaps = line.filter((t, i) => i > 0 && t.gap).length;
   const natural = line.reduce((s, t, i) => s + t.w + (i > 0 && t.gap ? space : 0), 0);
-  const extra = align === "justify" && !last && gaps > 0 && (width - natural) / gaps < space * 3 ? (width - natural) / gaps : 0;
+  const extra = align === "justify" && !last && gaps > 0 && natural < width && (width - natural) / gaps < space * 3 ? (width - natural) / gaps : 0;
   const g = space + extra;
   const lw = natural + extra * gaps;
   const startLeft = align === "center" ? left + (width - lw) / 2
@@ -198,7 +222,7 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
     // Baris baru di teks = paragraf baru (baris kosong tetap memakan satu baris).
     const lines: { toks: Tok[]; last: boolean }[] = [];
     for (const para of s.split("\n")) {
-      const toks: Tok[] = tokenize(para, lf.script!, rtl, rich).map((t) => {
+      const toks: Tok[] = tokenize(para, lf.script!, rtl, rich, lf.segment).map((t) => {
         const text = t.scr ? t.s : pdfSafe(t.s);
         doc.font(tokFont(role, t)).fontSize(size);
         return { ...t, s: text, w: doc.widthOfString(text) };
@@ -239,15 +263,20 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
     rich(s, o0) {
       const o = { ...o0, align: o0.align === "justify" && !lf.justify ? "left" as const : o0.align };
       if (lf.mode === "mixed") return draw("body", o.size, s, o, true);
-      const parts = safe(s).split(/(\*\*[^*]+\*\*)/g).filter((p) => p.length > 0);
+      const parts = safe(s).split(/(\*\*[^*]+\*\*)/g).filter((p) => p.length > 0)
+        .map((p) => (p.length > 4 && p.startsWith("**") && p.endsWith("**") ? { t: p.slice(2, -2), bold: true } : { t: p, bold: false }));
+      // pdfkit membuang spasi di awal potongan lanjutan (continued), jadi "**tebal** lalu" menjadi "teballalu":
+      // spasi di awal potongan dipindah ke akhir potongan sebelumnya.
+      for (let i = 1; i < parts.length; i++) {
+        const lead = /^\s+/.exec(parts[i].t)?.[0];
+        if (lead) { parts[i].t = parts[i].t.slice(lead.length); parts[i - 1].t += " "; }
+      }
       const base = { align: o.align, lineGap: o.lineGap, width: o.width } as const;
       doc.fontSize(o.size);
-      parts.forEach((p, i) => {
-        const bold = p.startsWith("**") && p.endsWith("**");
-        doc.font(fontName(bold ? "bodyB" : "body"));
-        const t = bold ? p.slice(2, -2) : p;
-        if (i === 0) doc.text(t, o.x, doc.y, { ...base, continued: i < parts.length - 1 });
-        else doc.text(t, { ...base, continued: i < parts.length - 1 });
+      parts.filter((p) => p.t.length > 0).forEach((p, i, list) => {
+        doc.font(fontName(p.bold ? "bodyB" : "body"));
+        if (i === 0) doc.text(p.t, o.x, doc.y, { ...base, continued: i < list.length - 1 });
+        else doc.text(p.t, { ...base, continued: i < list.length - 1 });
       });
       if (parts.length === 0) doc.text("", o.x, doc.y);
     },

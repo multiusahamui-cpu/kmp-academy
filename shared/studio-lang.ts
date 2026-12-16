@@ -1,8 +1,8 @@
 // Bahasa edisi E-Book Content Studio. Satu E-Book = satu bahasa; edisi terjemahan adalah proyek (dan kelak kursus) tersendiri
 // dengan NTK sendiri yang merujuk ke edisi aslinya. Bahasa berhuruf Latin dasar memakai huruf standar PDF; Arab, Mandarin,
-// Jepang, dan Korea memakai huruf Noto di server (Arab ditulis kanan-ke-kiri).
+// Jepang, Korea, Thailand, dan Vietnam memakai huruf Noto di server (Arab ditulis kanan-ke-kiri).
 
-export const STUDIO_LANGS = ["id", "en", "ms", "es", "ar", "zh", "ja", "ko"] as const;
+export const STUDIO_LANGS = ["id", "en", "ms", "es", "ar", "zh", "ja", "ko", "th", "vi"] as const;
 export type StudioLang = (typeof STUDIO_LANGS)[number];
 export const isStudioLang = (v: unknown): v is StudioLang => typeof v === "string" && (STUDIO_LANGS as readonly string[]).includes(v);
 
@@ -28,6 +28,8 @@ export const LANGS: Record<StudioLang, LangInfo> = {
   zh: { name: "Mandarin", native: "中文", english: "Simplified Chinese (Mandarin)", ready: true },
   ja: { name: "Jepang", native: "日本語", english: "Japanese", ready: true },
   ko: { name: "Korea", native: "한국어", english: "Korean", ready: true },
+  th: { name: "Thailand", native: "ไทย", english: "Thai", ready: true },
+  vi: { name: "Vietnam", native: "Tiếng Việt", english: "Vietnamese", ready: true },
 };
 
 /** Bahasa tujuan yang bisa dipilih Creator sekarang. */
@@ -144,7 +146,29 @@ const KO: PdfLabels = {
   translatedFrom: (t, n) => `원서: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "AI의 도움으로 번역하고 저자가 검토했습니다.",
 };
 
-const LABELS: Partial<Record<string, PdfLabels>> = { id: ID, en: EN, ms: MS, es: ES, ar: AR, zh: ZH, ja: JA, ko: KO };
+const TH: PdfLabels = {
+  chapter: "บทที่", preface: "คำนำ", introduction: "บทนำ", contents: "สารบัญ", closing: "บทส่งท้าย", references: "บรรณานุกรม",
+  glossary: "อภิธานศัพท์", appendix: "ภาคผนวก", aboutAuthor: "เกี่ยวกับผู้เขียน", objectives: "วัตถุประสงค์ของบท", example: "ตัวอย่าง / กรณีศึกษา",
+  caution: "ข้อควรระวัง", summary: "สรุป", exercises: "แบบฝึกหัดและการทบทวน", figure: "ภาพที่", audience: "กลุ่มผู้อ่าน", level: "ระดับ",
+  levels: { DASAR: "พื้นฐาน", MENENGAH: "ปานกลาง", LANJUT: "ขั้นสูง" }, copyright: "ลิขสิทธิ์", rightsReserved: "สงวนลิขสิทธิ์",
+  publishedBy: "จัดพิมพ์โดย KMP Academy (academy.digitalcoop.id)", defaultEdition: "พิมพ์ครั้งที่ 1",
+  ntk: (n) => `หมายเลขสิ่งพิมพ์ KMP (NTK): ${n ?? "กำหนดเมื่อจัดพิมพ์"}`, ntkNote: "NTK เป็นหมายเลขแค็ตตาล็อกภายในของ KMP Academy ไม่ใช่ ISBN",
+  prohibited: "ห้ามทำซ้ำ เผยแพร่ หรือจำหน่ายส่วนใดส่วนหนึ่งหรือทั้งหมดของหนังสือเล่มนี้ในรูปแบบใด ๆ โดยไม่ได้รับอนุญาตเป็นลายลักษณ์อักษรจากผู้เขียนและ KMP Academy",
+  translatedFrom: (t, n) => `แปลจาก: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "แปลโดยใช้ AI ช่วยและตรวจทานโดยผู้เขียน",
+};
+
+const VI: PdfLabels = {
+  chapter: "Chương", preface: "Lời nói đầu", introduction: "Giới thiệu", contents: "Mục lục", closing: "Lời kết", references: "Tài liệu tham khảo",
+  glossary: "Thuật ngữ", appendix: "Phụ lục", aboutAuthor: "Về tác giả", objectives: "Mục tiêu của chương", example: "Ví dụ / Nghiên cứu tình huống",
+  caution: "Lưu ý", summary: "Tóm tắt", exercises: "Bài tập và suy ngẫm", figure: "Hình", audience: "Đối tượng độc giả", level: "Trình độ",
+  levels: { DASAR: "Cơ bản", MENENGAH: "Trung cấp", LANJUT: "Nâng cao" }, copyright: "Bản quyền", rightsReserved: "Bảo lưu mọi quyền.",
+  publishedBy: "Xuất bản bởi KMP Academy (academy.digitalcoop.id).", defaultEdition: "Ấn bản thứ nhất",
+  ntk: (n) => `Số xuất bản KMP (NTK): ${n ?? "được cấp khi xuất bản"}`, ntkNote: "NTK là số danh mục nội bộ của KMP Academy, không phải ISBN.",
+  prohibited: "Nghiêm cấm sao chép, phát hành hoặc bán một phần hay toàn bộ nội dung cuốn sách này dưới bất kỳ hình thức nào khi chưa có sự đồng ý bằng văn bản của tác giả và KMP Academy.",
+  translatedFrom: (t, n) => `Dịch từ: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Được dịch với sự hỗ trợ của AI và đã được tác giả kiểm duyệt.",
+};
+
+const LABELS: Partial<Record<string, PdfLabels>> = { id: ID, en: EN, ms: MS, es: ES, ar: AR, zh: ZH, ja: JA, ko: KO, th: TH, vi: VI };
 /** Label PDF untuk bahasa edisi; bahasa yang belum punya label memakai Bahasa Inggris. */
 export const pdfLabels = (lang: string): PdfLabels => LABELS[lang] ?? EN;
 

@@ -21,7 +21,7 @@ const book = (): EbookData => ({
 
 describe("bahasa Studio", () => {
   it("tujuh bahasa terjemahan terbuka; Arab ditulis kanan-ke-kiri", () => {
-    expect(TRANSLATE_TARGETS).toEqual(["en", "ms", "es", "ar", "zh", "ja", "ko"]);
+    expect(TRANSLATE_TARGETS).toEqual(["en", "ms", "es", "ar", "zh", "ja", "ko", "th", "vi"]);
     expect(LANGS.ar.rtl).toBe(true);
     expect(isStudioLang("ja")).toBe(true);
     expect(isStudioLang("fr")).toBe(false);
@@ -36,6 +36,8 @@ describe("bahasa Studio", () => {
     expect(chapterLabel("ko", 3)).toBe("제3장");
     expect(chapterLabel("ar", 3)).toBe("الفصل 3");
     expect(chapterLabel("en", 3)).toBe("Chapter 3");
+    expect(chapterLabel("th", 3)).toBe("บทที่ 3");
+    expect(chapterLabel("vi", 3)).toBe("Chương 3");
   });
 });
 

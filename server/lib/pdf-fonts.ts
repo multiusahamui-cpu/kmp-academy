@@ -14,6 +14,8 @@ export interface LangFonts {
   rtl: boolean;
   /** Karakter yang memerlukan huruf aksara (mode "mixed"). */
   script?: RegExp;
+  /** Bahasa tanpa spasi antarkata (Thai): kata dipecah dengan Intl.Segmenter agar baris bisa pindah di batas kata. */
+  segment?: string;
   /** Paragraf boleh rata kanan-kiri. CJK tidak: spasi di sekitar kata Latin melebar. */
   justify: boolean;
   fonts?: FontSet;
@@ -32,7 +34,25 @@ const cjk = (region: "sc" | "jp" | "kr", win: Record<FontRole, FontFile>): Choic
   sans: [{ file: `${CJK}NotoSansCJK-Regular.ttc`, family: `NotoSansCJK${region}-Regular` }, win.sans],
 });
 
-const CHOICES: Partial<Record<string, { mode: "uni" | "mixed"; rtl?: boolean; script?: RegExp; choice: Choice }>> = {
+const CHOICES: Partial<Record<string, { mode: "uni" | "mixed"; rtl?: boolean; script?: RegExp; segment?: string; choice: Choice }>> = {
+  th: {
+    mode: "mixed", script: /[\u0e00-\u0e7f]/, segment: "th",
+    choice: {
+      body: [{ file: `${NOTO}NotoSerifThai-Regular.ttf` }, { file: `${WIN}LeelawUI.ttf` }],
+      bodyB: [{ file: `${NOTO}NotoSerifThai-Bold.ttf` }, { file: `${WIN}LEELAWDB.TTF` }],
+      head: [{ file: `${NOTO}NotoSansThai-Bold.ttf` }, { file: `${WIN}LEELAWDB.TTF` }],
+      sans: [{ file: `${NOTO}NotoSansThai-Regular.ttf` }, { file: `${WIN}LeelawUI.ttf` }],
+    },
+  },
+  vi: {
+    mode: "uni",
+    choice: {
+      body: [{ file: `${NOTO}NotoSerif-Regular.ttf` }, { file: `${WIN}times.ttf` }],
+      bodyB: [{ file: `${NOTO}NotoSerif-Bold.ttf` }, { file: `${WIN}timesbd.ttf` }],
+      head: [{ file: `${NOTO}NotoSans-Bold.ttf` }, { file: `${WIN}arialbd.ttf` }],
+      sans: [{ file: `${NOTO}NotoSans-Regular.ttf` }, { file: `${WIN}arial.ttf` }],
+    },
+  },
   ar: {
     mode: "mixed", rtl: true, script: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/,
     choice: {
@@ -76,7 +96,7 @@ export const langFonts = (lang: string): LangFonts | null => {
   const roles: FontRole[] = ["body", "bodyB", "head", "sans"];
   const chosen = roles.map((r) => pick(c.choice[r]));
   const out: LangFonts | null = chosen.every(Boolean)
-    ? { mode: c.mode, rtl: !!c.rtl, script: c.script, justify: c.mode === "mixed", fonts: Object.fromEntries(roles.map((r, i) => [r, chosen[i]!])) as FontSet }
+    ? { mode: c.mode, rtl: !!c.rtl, script: c.script, segment: c.segment, justify: c.mode === "mixed" || lang === "vi", fonts: Object.fromEntries(roles.map((r, i) => [r, chosen[i]!])) as FontSet }
     : null;
   cache.set(lang, out);
   return out;
@@ -92,8 +112,9 @@ export const svgFontFiles = (lang: string): string[] => {
     zh: [`${CJK}NotoSansCJK-Regular.ttc`, `${CJK}NotoSansCJK-Bold.ttc`],
     ja: [`${CJK}NotoSansCJK-Regular.ttc`, `${CJK}NotoSansCJK-Bold.ttc`],
     ko: [`${CJK}NotoSansCJK-Regular.ttc`, `${CJK}NotoSansCJK-Bold.ttc`],
+    th: [`${NOTO}NotoSansThai-Regular.ttf`, `${NOTO}NotoSansThai-Bold.ttf`],
   };
-  const win: Partial<Record<string, string[]>> = { zh: [`${WIN}msyh.ttc`], ja: [`${WIN}YuGothR.ttc`], ko: [`${WIN}malgun.ttf`] };
+  const win: Partial<Record<string, string[]>> = { zh: [`${WIN}msyh.ttc`], ja: [`${WIN}YuGothR.ttc`], ko: [`${WIN}malgun.ttf`], th: [`${WIN}LeelawUI.ttf`] };
   const list = (want[lang] ?? []).filter(exists);
   return list.length ? list : (win[lang] ?? []).filter(exists);
 };

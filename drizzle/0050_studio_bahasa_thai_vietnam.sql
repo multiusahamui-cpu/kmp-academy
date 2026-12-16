@@ -1,0 +1,2 @@
+ALTER TABLE "academy"."studio_projects" DROP CONSTRAINT "studio_projects_language_ck";--> statement-breakpoint
+ALTER TABLE "academy"."studio_projects" ADD CONSTRAINT "studio_projects_language_ck" CHECK ("academy"."studio_projects"."language" in ('id', 'en', 'ms', 'es', 'ar', 'zh', 'ja', 'ko', 'th', 'vi'));
