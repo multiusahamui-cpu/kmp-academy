@@ -175,7 +175,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold dark:text-white">Content Studio</h1>
+          <h1 className="text-2xl font-bold dark:text-white">{t('nav.studio')}</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">{t('studio.intro')}</p>
         </div>
         <button type="button" className={btnPrimary} onClick={() => setGuide(true)}><Calculator size={16} /> {t('studio.gButton')}</button>

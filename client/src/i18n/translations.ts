@@ -3624,7 +3624,7 @@ const id: typeof en = {
     "bonus-withdrawal": "Cairkan Bonus",
     "my-courses": "Kursus Saya",
     "create-course": "Buat Materi",
-    studio: "Content Studio",
+    studio: "Studio Konten",
     "studio-lapak": "Lapak Studio",
     "ai-usage": "Pemakaian AI",
     "writing-standard": "Standar Penulisan",

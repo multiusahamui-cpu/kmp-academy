@@ -543,7 +543,7 @@ const locale: Record<string, unknown> = {
     "bonus-withdrawal": "Keluarkan Bonus",
     "my-courses": "Kursus Saya",
     "create-course": "Cipta Bahan",
-    "studio": "Content Studio",
+    "studio": "Studio Kandungan",
     "studio-lapak": "Gerai Studio",
     "ai-usage": "Penggunaan AI",
     "writing-standard": "Standard Penulisan",
