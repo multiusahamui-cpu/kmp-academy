@@ -1,8 +1,12 @@
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Course, CourseType } from '../types';
-import { X, PlayCircle, Clock, User, Star, ShoppingBag, Heart } from 'lucide-react';
+import { X, PlayCircle, Clock, User, Star, ShoppingBag, Heart, Globe2 } from 'lucide-react';
 import { useT } from '../i18n';
+import { courseApi } from '../services/api';
+import { LANGS, isStudioLang } from '@shared/studio-lang';
+
+const nativeName = (code: string) => (isStudioLang(code) ? LANGS[code].native : code.toUpperCase());
 
 interface CourseDetailModalProps {
   course: Course;
@@ -11,6 +15,8 @@ interface CourseDetailModalProps {
   onAddToCart: (course: Course) => void;
   onToggleWishlist: (course: Course) => void;
   isInWishlist: boolean;
+  /** Buka edisi bahasa lain (dari "Tersedia juga dalam"). */
+  onOpenCourse?: (courseId: string) => void;
 }
 
 const CourseDetailModal: React.FC<CourseDetailModalProps> = ({ 
@@ -19,9 +25,19 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   onClose, 
   onAddToCart,
   onToggleWishlist,
-  isInWishlist
+  isInWishlist,
+  onOpenCourse,
 }) => {
   const t = useT();
+  // Edisi bahasa lain dari E-Book yang sama (hanya ada di detail kursus).
+  const [editions, setEditions] = useState<{ courseId: string; language: string; title: string }[]>([]);
+  useEffect(() => {
+    setEditions([]);
+    if (!isOpen) return;
+    let live = true;
+    courseApi.getById(course.id).then((r) => { if (live) setEditions(r.data?.data?.languageEditions ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [course.id, isOpen]);
   if (!isOpen) return null;
 
   return (
@@ -58,6 +74,18 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     <h3 className="text-2xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400">
                        {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.finalPrice ?? course.price)}
                     </h3>
+                    {course.language && course.language !== 'id' && (
+                       <p className="mt-1 inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200"><Globe2 size={12} /> {nativeName(course.language)}</p>
+                    )}
+                    {editions.length > 0 && (
+                       <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-gray-600 dark:text-slate-300">
+                          <span>{t('shop.alsoIn')}</span>
+                          {editions.map((e) => (
+                             <button key={e.courseId} type="button" disabled={!onOpenCourse} onClick={() => onOpenCourse?.(e.courseId)} title={e.title}
+                               className="rounded-full border border-gray-300 px-2 py-0.5 font-semibold hover:border-digitalcoop-500 disabled:cursor-default dark:border-slate-600">{nativeName(e.language)}</button>
+                          ))}
+                       </p>
+                    )}
                     {(course.ntk || (course.edition ?? 1) > 1) && (
                        <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{(course.edition ?? 1) > 1 && <span className="mr-2 rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">{t('shop.editionBadge', { n: course.edition ?? 1 })}</span>}{course.ntk && <>NTK {course.ntk}</>}</p>
                     )}

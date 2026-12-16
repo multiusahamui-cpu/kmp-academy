@@ -4,6 +4,7 @@ import api from "./api";
 import type { CheckItem, EbookData, MandiriData, StudioKind } from "@shared/studio";
 import type { LapakStatus } from "./studioLapak";
 import type { AiQuality, TokenLevel } from "@shared/studio-tokens";
+import type { TranslationState } from "@shared/studio-lang";
 
 export interface StudioUsage {
   lapak: { status: LapakStatus; activeUntil: string | null; graceUntil: string | null; usable: boolean; quotaMb: number; quotaMbPerLapak: number };
@@ -55,6 +56,9 @@ export interface StudioProjectRow {
   editionOpen: boolean;
   archivedAt: string | null;
   stage: StudioStage;
+  language?: string;
+  sourceProjectId?: string | null;
+  translation?: TranslationState | null;
 }
 
 export interface StudioAsset { id: string; mime: string; bytes: number; caption: string | null; source?: 'UPLOAD' | 'INFOGRAPHIC' | 'AI_IMAGE' | 'AI_VIDEO'; createdAt: string }
@@ -77,6 +81,20 @@ export interface StudioProject {
   usage: StudioUsage;
   checks: CheckItem[];
   jp: number | null;
+  language: string;
+  sourceProjectId: string | null;
+  translation: TranslationState | null;
+  /** Edisi bahasa lain dari naskah yang sama (asli dan terjemahannya). */
+  editions: { id: string; language: string; title: string; translation: TranslationState | null }[];
+}
+
+export interface TranslateQuote {
+  estimates: Record<AiQuality, number>;
+  aiLeftRp: number;
+  aiReady: boolean;
+  words: number;
+  targets: string[];
+  existing: { id: string; language: string }[];
 }
 
 export type AiTask = "OUTLINE" | "CHAPTER" | "SESSION" | "QUIZ" | "EXAM" | "INFOGRAPHIC";
@@ -145,6 +163,9 @@ export const studioApi = {
   video: (id: string, body: { prompt: string; seconds: number; aspect: '16:9' | '9:16' | '1:1'; sessionIndex?: number }) => api.post(`/studio/projects/${id}/video`, body, { timeout: 70_000 }),
   mediaJobs: (id: string) => api.get(`/studio/projects/${id}/media-jobs`, { timeout: 120_000 }),
   send: (id: string) => api.post(`/studio/projects/${id}/send`),
+  translateQuote: (id: string) => api.get(`/studio/projects/${id}/translate`),
+  translate: (id: string, body: { lang: string; quality: AiQuality; confirmCost: boolean }) => api.post(`/studio/projects/${id}/translate`, body),
+  resumeTranslation: (id: string) => api.post(`/studio/projects/${id}/translation/resume`),
   chat: (id: string) => api.get(`/studio/projects/${id}/chat`),
   ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/chat`, body, { timeout: 60_000 })),

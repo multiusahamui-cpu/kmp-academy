@@ -5,6 +5,7 @@ import {
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
 import StudioAsk from '../../components/StudioAsk';
+import { LangBadge, TranslatePanel, TranslationBanner } from '../../components/StudioTranslate';
 import { QualityPicker, TokenBalance, useQuality } from '../../components/StudioTokens';
 import { AuthorField, RichArea, StudioImagesContext } from '../../components/StudioInsert';
 import { revealField, waitFor } from '../../services/reveal-field';
@@ -150,7 +151,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
   }, [t]);
   useEffect(() => { if (!openId) void load(); }, [load, openId]);
 
-  if (openId) return <Editor id={openId} onBack={() => setOpenId(null)} onOpenCourses={onOpenCourses} onOpenLapak={onOpenLapak} />;
+  if (openId) return <Editor key={openId} id={openId} onBack={() => setOpenId(null)} onOpenCourses={onOpenCourses} onOpenLapak={onOpenLapak} onOpenProject={setOpenId} />;
   if (error) return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div>;
   if (!rows || !usage) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-digitalcoop-600" /></div>;
 
@@ -218,6 +219,8 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
                   <div className="flex items-center gap-2 font-semibold text-gray-900 hover:text-digitalcoop-700 dark:text-white">
                     {r.kind === 'EBOOK' ? <BookOpen size={15} /> : <GraduationCap size={15} />} {r.title}
                     {r.courseId && <StageBadge stage={r.stage} live={r.courseEdition ?? 1} next={r.edition} />}
+                    <LangBadge lang={r.language} />
+                    {r.translation?.status === 'RUNNING' && <Loader2 size={13} className="animate-spin text-sky-600" />}
                     {r.archivedAt && <span className="rounded bg-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-slate-700 dark:text-slate-300">{t('studio.archived')}</span>}
                   </div>
                   <div className="text-xs text-gray-500">
@@ -249,7 +252,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
 
 type Tab = 'ai' | 'front' | 'items' | 'back' | 'exam' | 'images' | 'ask' | 'check';
 
-const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => void; onOpenLapak?: () => void }> = ({ id, onBack, onOpenCourses, onOpenLapak }) => {
+const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => void; onOpenLapak?: () => void; onOpenProject: (id: string) => void }> = ({ id, onBack, onOpenCourses, onOpenLapak, onOpenProject }) => {
   const t = useT();
   const [quality, setQuality] = useQuality();
   const [p, setP] = useState<StudioProject | null>(null);
@@ -304,6 +307,13 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     } catch (err) { setError(apiMessage(err, t('studio.loadFail'))); }
   }, [id, t]);
   useEffect(() => { void load(); }, [load]);
+  // Edisi terjemahan yang sedang diterjemahkan: muat ulang tiap 8 detik untuk menampilkan kemajuan dan hasilnya.
+  const translating = p?.translation?.status === 'RUNNING';
+  useEffect(() => {
+    if (!translating) return;
+    const h = setInterval(() => { void load(); }, 8000);
+    return () => clearInterval(h);
+  }, [translating, load]);
 
   // Antrean klip video: dimuat saat proyek dibuka, lalu diperiksa tiap 20 detik selama masih ada yang dibuat.
   const refreshJobs = useCallback(async (announce = false) => {
@@ -365,7 +375,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const eb = data as EbookData;
   const md = data as MandiriData;
   const update = (patch: Partial<EbookData> | Partial<MandiriData>) => { setData({ ...data, ...patch } as EbookData | MandiriData); setDirty(true); };
-  const locked = !stageEditable(p.stage);
+  const locked = !stageEditable(p.stage) || translating;
   const canWrite = p.usage.lapak.usable;
 
   const liveEdition = p.course?.edition ?? 1;
@@ -783,11 +793,14 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       </div>
 
       <div className={card}>
-        <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-digitalcoop-700">{isEbook ? <BookOpen size={14} /> : <GraduationCap size={14} />} {isEbook ? 'E-Book' : t('studio.mandiri')}</div>
+        <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-digitalcoop-700">{isEbook ? <BookOpen size={14} /> : <GraduationCap size={14} />} {isEbook ? 'E-Book' : t('studio.mandiri')} <LangBadge lang={p.language} /></div>
         <input className={`${input} text-lg font-bold`} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={150} />
         {p.stage === 'REVIEW' && <p className="mt-2 text-xs text-amber-700">{t('studio.locked')}</p>}
         {!canWrite && <p className="mt-2 text-xs text-amber-700">{t('studio.readOnly')}</p>}
       </div>
+
+      {p.sourceProjectId && <TranslationBanner p={p} onOpen={onOpenProject} onChanged={() => void load()} />}
+      {isEbook && !p.sourceProjectId && <TranslatePanel p={p} disabled={!canWrite || dirty} onOpen={onOpenProject} />}
 
       {p.stage === 'LIVE' && (
         <div className="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-900/50 dark:bg-green-900/10">

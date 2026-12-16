@@ -344,6 +344,13 @@
       "when": 1797387232974,
       "tag": "0048_voucher_kmp",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797393791292,
+      "tag": "0049_studio_terjemahan",
+      "breakpoints": true
     }
   ]
 }

@@ -205,6 +205,7 @@ export const getCourseDetails = async (req: any, res: any) => {
         } : {}),
         studentsEnrolled: Number(enr?.n ?? 0),
         enrolled,
+        languageEditions: await languageEditions(course.id),
         exam: { enabled: course.examEnabled, passingGrade: course.examPassingGrade, durationMinutes: course.examDurationMinutes, questionCount: Number(q?.n ?? 0) },
         modules: mods.map((m) => ({
           id: m.id,
@@ -221,6 +222,29 @@ export const getCourseDetails = async (req: any, res: any) => {
   } catch (error) {
     errorResponse(res, "Failed to fetch course details", 500, error);
   }
+};
+
+/**
+ * Edisi bahasa lain yang sudah terbit dari naskah Content Studio yang sama (asli dan terjemahannya),
+ * untuk "Tersedia juga dalam …" di halaman kursus.
+ */
+const languageEditions = async (courseId: string): Promise<{ courseId: string; language: string; title: string }[]> => {
+  const [me] = await db.select({ id: studioProjects.id, source: studioProjects.sourceProjectId }).from(studioProjects).where(eq(studioProjects.courseId, courseId)).limit(1);
+  if (!me) return [];
+  const root = me.source ?? me.id;
+  return db.select({ courseId: courses.id, language: courses.language, title: courses.title }).from(studioProjects)
+    .innerJoin(courses, eq(courses.id, studioProjects.courseId))
+    .where(and(sql`(${studioProjects.id} = ${root} or ${studioProjects.sourceProjectId} = ${root})`, sql`${courses.id} <> ${courseId}`, eq(courses.status, "PUBLISHED")))
+    .orderBy(asc(courses.language));
+};
+
+/** NTK edisi asli bagi edisi terjemahan (null bila bukan terjemahan atau aslinya belum terbit). */
+const originalOf = async (courseId: string): Promise<{ ntk: string | null; title: string; language: string } | null> => {
+  const [me] = await db.select({ source: studioProjects.sourceProjectId }).from(studioProjects).where(eq(studioProjects.courseId, courseId)).limit(1);
+  if (!me?.source) return null;
+  const [o] = await db.select({ ntk: courses.ntk, title: courses.title, language: courses.language }).from(studioProjects)
+    .innerJoin(courses, eq(courses.id, studioProjects.courseId)).where(eq(studioProjects.id, me.source)).limit(1);
+  return o ?? null;
 };
 
 // ---------------------------------------------------------------------------
@@ -755,10 +779,13 @@ export const verifyNtk = async (req: any, res: any) => {
   try {
     const raw = String(req.params.ntk ?? "").trim().toUpperCase();
     if (!validNtk(raw)) return errorResponse(res, "Format NTK tidak valid atau angka pemeriksanya salah.", 400);
-    const [c] = await db.select({ title: courses.title, instructorName: courses.instructorName, type: courses.type, status: courses.status, reviewedAt: courses.reviewedAt, unpublishedAt: courses.unpublishedAt })
+    const [c] = await db.select({ id: courses.id, title: courses.title, instructorName: courses.instructorName, type: courses.type, status: courses.status, reviewedAt: courses.reviewedAt, unpublishedAt: courses.unpublishedAt, language: courses.language })
       .from(courses).where(eq(courses.ntk, raw)).limit(1);
     if (!c) return errorResponse(res, "NTK tidak terdaftar di KMP Academy.", 404);
-    successResponse(res, { ntk: raw, title: c.title, author: c.instructorName, type: c.type, publishedAt: c.reviewedAt, active: c.status === "PUBLISHED" }, "NTK terdaftar");
+    successResponse(res, {
+      ntk: raw, title: c.title, author: c.instructorName, type: c.type, publishedAt: c.reviewedAt, active: c.status === "PUBLISHED",
+      language: c.language, translationOf: await originalOf(c.id),
+    }, "NTK terdaftar");
   } catch (error) {
     errorResponse(res, "Gagal memeriksa NTK", 500, error);
   }

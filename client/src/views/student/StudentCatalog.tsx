@@ -156,6 +156,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
             onAddToCart={(c) => handleEnroll(null, c)}
             onToggleWishlist={(c) => handleWishlist(null, c)}
             isInWishlist={wishlistItems.some(item => item.courseId === selectedCourseForDetail.id)}
+            onOpenCourse={(id) => { const c = courses.find((x) => x.id === id); if (c) setSelectedCourseForDetail(c); }}
          />
       )}
 

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
 import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
 import {
-  archiveProject, askStudioAi, planStudioEdits, planStudioImages, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf,
+  archiveProject, askStudioAi, planStudioEdits, resumeTranslate, startTranslate, translateQuote, planStudioImages, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf,
   requestVideo, restoreSnapshot, runAi, saveAuthorProfile, saveProject, sendToAcademy, streamAsset, tidyItem, uploadAsset, uploadVideo, videoUploadMiddleware,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
@@ -30,6 +30,10 @@ router.post("/projects/:id/image", aiLimiter, generateIllustration);
 router.post("/projects/:id/video", aiLimiter, requestVideo);
 router.get("/projects/:id/media-jobs", listMediaJobs);
 router.post("/projects/:id/send", sendToAcademy);
+// Terjemahan E-Book ke bahasa lain sebagai proyek baru (pekerjaan latar belakang).
+router.get("/projects/:id/translate", translateQuote);
+router.post("/projects/:id/translate", aiLimiter, startTranslate);
+router.post("/projects/:id/translation/resume", aiLimiter, resumeTranslate);
 router.post("/projects/:id/tidy", aiLimiter, detach(tidyItem));
 router.get("/projects/:id/snapshots", listSnapshots);
 router.post("/projects/:id/snapshots/:sid/restore", restoreSnapshot);
