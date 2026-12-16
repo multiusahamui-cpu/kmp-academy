@@ -26,7 +26,7 @@ export interface StudioUsage {
   videoReady: boolean;
   videoRpPerSecond: number;
   /** Perkiraan token per permintaan teks untuk Terbaik (Sonnet) dan Hemat (Haiku). */
-  estimates: Record<'OUTLINE' | 'CHAPTER' | 'SESSION' | 'QUIZ' | 'EXAM' | 'INFOGRAPHIC' | 'ASK_FREE' | 'ASK_ITEM' | 'ASK_ALL', Record<AiQuality, number>>;
+  estimates: Record<'OUTLINE' | 'CHAPTER' | 'SESSION' | 'QUIZ' | 'EXAM' | 'INFOGRAPHIC' | 'ASK_FREE' | 'ASK_ITEM' | 'ASK_ALL' | 'EDIT_PLAN', Record<AiQuality, number>>;
 }
 
 export interface StudioMediaJob {
@@ -149,6 +149,9 @@ export const studioApi = {
   ask: (id: string, body: { mode: AskMode; question: string; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/chat`, body, { timeout: 60_000 })),
   clearChat: (id: string) => api.delete(`/studio/projects/${id}/chat`),
+  /** Terapkan usulan dari satu jawaban pemeriksaan: AI menyusun paragraf pengganti (kartu sebelum/sesudah). */
+  editPlan: (id: string, body: { messageId: string; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
+    followAiJob(api.post(`/studio/projects/${id}/edit-plan`, body, { timeout: 60_000 })),
   imagePlan: (id: string, body: { scope: 'ITEM' | 'ALL'; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/image-plan`, body, { timeout: 60_000 })),
 };
