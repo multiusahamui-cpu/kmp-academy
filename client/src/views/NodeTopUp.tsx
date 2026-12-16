@@ -199,7 +199,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
           <li className="flex items-start gap-2"><Network size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseJoin', { n: num(sources.joined) })}</li>
           <li className="flex items-start gap-2"><BookOpen size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseCourse', { a: rupiah(voucherValue), n: num(sources.courses ?? 0) })}</li>
           <li className="flex items-start gap-2"><Store size={14} className="mt-0.5 shrink-0" /> {t('wal.vcUseStudio', { mb: sewa.quotaMb, n: num(sources.studio) })}
-            {onNavigate && sewa.canRent && <button type="button" onClick={() => onNavigate("studio-lapak")} className="ml-1 font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuWay2btn')}</button>}</li>
+            {onNavigate && sewa.canRent && <button type="button" onClick={() => onNavigate("studio-lapak")} className="ms-1 font-semibold text-digitalcoop-600 hover:underline">{t('wal.nuWay2btn')}</button>}</li>
         </ul>
       </div>
     </div>
@@ -264,7 +264,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
                 <Users className="mt-0.5 shrink-0 text-gold-700 dark:text-gold-300" size={20} />
                 <div>
                   <p className="font-bold text-gray-900 dark:text-white">{t('wal.nuFirstTitle')}</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-gray-700 dark:text-slate-300">
+                  <ul className="mt-1 list-disc space-y-1 ps-4 text-xs text-gray-700 dark:text-slate-300">
                     <li>{t('wal.nuFirstP1')}</li>
                     <li>{t('wal.nuFirstP2')}</li>
                     <li>{t('wal.nuFirstP3', { root: sponsor?.rootName ?? t('wal.nuRootWord') })}</li>
@@ -321,7 +321,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
           {reward.history.map((h) => (
             <div key={h.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 dark:border-slate-700">
               <div className="min-w-0"><p className="font-semibold text-gray-900 dark:text-white">{t(`wal.nuKind_${h.kind}`)}</p><p className="truncate text-xs text-gray-500">{h.note ?? ""} · {new Date(h.createdAt).toLocaleString("id-ID")}</p></div>
-              <div className="text-right text-sm font-bold">
+              <div className="text-end text-sm font-bold">
                 {h.pointsDelta !== 0 && <p className={h.pointsDelta > 0 ? "text-green-700 dark:text-green-400" : "text-gray-700 dark:text-slate-300"}>{h.pointsDelta > 0 ? "+" : ""}{num(h.pointsDelta)} {t('wal.nuPointWord')}</p>}
                 {h.nodesDelta !== 0 && <p className={h.nodesDelta > 0 ? "text-digitalcoop-700 dark:text-digitalcoop-300" : "text-gray-700 dark:text-slate-300"}>{h.nodesDelta > 0 ? "+" : ""}{num(h.nodesDelta)} {t('wal.nuReserve')}</p>}
               </div>

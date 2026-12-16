@@ -58,8 +58,8 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
           <div className="space-y-4 animate-fade-in">
             <h3 className="text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400 mb-4">{I('o1')}</h3>
             <p className="text-gray-700 dark:text-slate-300 leading-relaxed">{rich(I('o2'))}</p>
-            <ul className="list-disc pl-5 space-y-3 text-gray-600 dark:text-slate-400">
-              <li className="bg-blue-50 dark:bg-blue-900/10 p-3 rounded-lg border-l-4 border-digitalcoop-500 shadow-sm">
+            <ul className="list-disc ps-5 space-y-3 text-gray-600 dark:text-slate-400">
+              <li className="bg-blue-50 dark:bg-blue-900/10 p-3 rounded-lg border-s-4 border-digitalcoop-500 shadow-sm">
                 <strong className="text-digitalcoop-700 dark:text-digitalcoop-300 block mb-1 text-base">{I('o3')}</strong>
                 <span className="text-sm">{rich(I('o4'))}</span>
               </li>
@@ -97,17 +97,17 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
             <p className="text-gray-700 dark:text-slate-300">{rich(I('r2'))}</p>
             <div className="p-4 bg-slate-900 text-white rounded-lg font-mono text-xs overflow-x-auto">
               <p>USER (Browser) &lt;--&gt; [LOAD BALANCER]</p>
-              <p className="pl-8">|</p>
-              <p className="pl-8">v</p>
+              <p className="ps-8">|</p>
+              <p className="ps-8">v</p>
               <p>[FRONTEND: React + Vite + Tailwind]</p>
-              <p className="pl-8">|</p>
-              <p className="pl-8">v (REST API)</p>
+              <p className="ps-8">|</p>
+              <p className="ps-8">v (REST API)</p>
               <p>[BACKEND: Node.js + Express]</p>
-              <p className="pl-8">|--&gt; [AUTH: JWT Middleware]</p>
-              <p className="pl-8">
+              <p className="ps-8">|--&gt; [AUTH: JWT Middleware]</p>
+              <p className="ps-8">
                 |--&gt; [DATABASE: PostgreSQL + Drizzle ORM]
               </p>
-              <p className="pl-8">|--&gt; [STORAGE: Local CDN / S3]</p>
+              <p className="ps-8">|--&gt; [STORAGE: Local CDN / S3]</p>
             </div>
           </div>
         );
@@ -182,39 +182,39 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
 
             {/* Role Cards */}
             <div className="space-y-3">
-              <div className="border-l-4 border-blue-500 pl-3">
+              <div className="border-s-4 border-blue-500 ps-3">
                 <h4 className="font-bold">
                   Student{" "}
-                  <span className="text-xs font-normal text-blue-600 dark:text-blue-400 ml-1">{I('l6')}</span>
+                  <span className="text-xs font-normal text-blue-600 dark:text-blue-400 ms-1">{I('l6')}</span>
                 </h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l7')}</p>
               </div>
-              <div className="border-l-4 border-orange-500 pl-3">
+              <div className="border-s-4 border-orange-500 ps-3">
                 <h4 className="font-bold">
                   Content Creator{" "}
-                  <span className="text-xs font-normal text-orange-600 dark:text-orange-400 ml-1">{I('l8')}</span>
+                  <span className="text-xs font-normal text-orange-600 dark:text-orange-400 ms-1">{I('l8')}</span>
                 </h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l9')}</p>
               </div>
-              <div className="border-l-4 border-purple-500 pl-3">
+              <div className="border-s-4 border-purple-500 ps-3">
                 <h4 className="font-bold">
                   Mentor{" "}
-                  <span className="text-xs font-normal text-purple-600 dark:text-purple-400 ml-1">{I('l8')}</span>
+                  <span className="text-xs font-normal text-purple-600 dark:text-purple-400 ms-1">{I('l8')}</span>
                 </h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l10')}</p>
               </div>
-              <div className="border-l-4 border-green-500 pl-3">
+              <div className="border-s-4 border-green-500 ps-3">
                 <h4 className="font-bold">
                   Creator + Mentor{" "}
-                  <span className="text-xs font-normal text-green-600 dark:text-green-400 ml-1">{I('l11')}</span>
+                  <span className="text-xs font-normal text-green-600 dark:text-green-400 ms-1">{I('l11')}</span>
                 </h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l12')}</p>
               </div>
-              <div className="border-l-4 border-yellow-500 pl-3">
+              <div className="border-s-4 border-yellow-500 ps-3">
                 <h4 className="font-bold">{I('l13')}</h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l14')}</p>
               </div>
-              <div className="border-l-4 border-red-500 pl-3">
+              <div className="border-s-4 border-red-500 ps-3">
                 <h4 className="font-bold">{I('l15')}</h4>
                 <p className="text-xs text-gray-600 dark:text-slate-400">{I('l16')}</p>
               </div>
@@ -251,7 +251,7 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
         return (
           <div className="space-y-4 animate-fade-in">
             <h3 className="text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400 mb-4">{I('t1')}</h3>
-            <ul className="list-decimal pl-5 space-y-2 text-sm text-gray-700 dark:text-slate-300">
+            <ul className="list-decimal ps-5 space-y-2 text-sm text-gray-700 dark:text-slate-300">
               <li>{I('t2')}</li>
               <li>{I('t3')}</li>
               <li>{I('t4')}</li>
@@ -279,7 +279,7 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
         return (
           <div className="space-y-4 animate-fade-in">
             <h3 className="text-xl font-bold text-digitalcoop-600 dark:text-digitalcoop-400 mb-4">{I('d1')}</h3>
-            <p className="text-sm text-gray-700 dark:text-slate-300 border-l-4 border-yellow-500 pl-4 py-2 bg-yellow-50 dark:bg-yellow-900/10">{I('d2')}</p>
+            <p className="text-sm text-gray-700 dark:text-slate-300 border-s-4 border-yellow-500 ps-4 py-2 bg-yellow-50 dark:bg-yellow-900/10">{I('d2')}</p>
             <p className="text-sm text-gray-700 dark:text-slate-300 mt-2">{I('d3')}</p>
           </div>
         );
@@ -333,16 +333,16 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
         {/* Mobile Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-20 md:hidden p-2 bg-gray-200 dark:bg-slate-800 rounded-full"
+          className="absolute top-4 end-4 z-20 md:hidden p-2 bg-gray-200 dark:bg-slate-800 rounded-full"
         >
           <X size={20} />
         </button>
 
         {/* Sidebar Navigation */}
-        <div className="w-full md:w-1/3 bg-gray-50 dark:bg-slate-950 border-r border-gray-200 dark:border-slate-800 flex flex-col">
+        <div className="w-full md:w-1/3 bg-gray-50 dark:bg-slate-950 border-e border-gray-200 dark:border-slate-800 flex flex-col">
           <div className="p-6 border-b border-gray-200 dark:border-slate-800">
             <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
-              <div className="bg-digitalcoop-600 text-white p-1.5 rounded-lg mr-2">
+              <div className="bg-digitalcoop-600 text-white p-1.5 rounded-lg me-2">
                 <Heart size={18} fill="currentColor" />
               </div>{I('hTitle')}</h2>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">{I('hSub')}</p>
@@ -361,7 +361,7 @@ const InformationCenterModal: React.FC<InformationCenterModalProps> = ({
               >
                 <item.icon
                   size={16}
-                  className={`mr-3 ${activeTab === item.id ? "text-digitalcoop-500" : "text-gray-400"}`}
+                  className={`me-3 ${activeTab === item.id ? "text-digitalcoop-500" : "text-gray-400"}`}
                 />
                 {item.label}
               </button>

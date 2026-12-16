@@ -46,7 +46,7 @@ export const StudioImageSlot: React.FC<{
           ? (
             <button type="button" title={t('studio.zoomHint')} className="group relative" onClick={() => setZoom(images.indexOf(chosen))}>
               <img src={assetUrl(chosen.id)} alt={chosen.caption ?? ''} className="h-28 w-20 cursor-zoom-in rounded bg-gray-50 object-cover shadow-sm" />
-              <span className="absolute bottom-1 right-1 rounded-full bg-black/50 p-0.5 text-white opacity-80 group-hover:opacity-100"><ZoomIn size={12} /></span>
+              <span className="absolute bottom-1 end-1 rounded-full bg-black/50 p-0.5 text-white opacity-80 group-hover:opacity-100"><ZoomIn size={12} /></span>
             </button>
           )
           : <div className="flex h-28 w-20 items-center justify-center rounded bg-gray-100 px-1 text-center text-[10px] text-gray-400 dark:bg-slate-800">{t('studio.coverNone')}</div>}
@@ -83,13 +83,13 @@ export const StudioImageSlot: React.FC<{
                 <div key={a.id} className="relative">
                   <button type="button" disabled={disabled}
                     onClick={() => { onPick(a.id); setOpen(false); }}
-                    className={`w-full rounded-lg border p-1 text-left transition hover:border-digitalcoop-500 ${on ? 'border-amber-400 ring-2 ring-amber-300' : 'border-gray-200 dark:border-slate-700'}`}>
+                    className={`w-full rounded-lg border p-1 text-start transition hover:border-digitalcoop-500 ${on ? 'border-amber-400 ring-2 ring-amber-300' : 'border-gray-200 dark:border-slate-700'}`}>
                     <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="aspect-[1748/2480] w-full rounded bg-gray-50 object-cover" loading="lazy" />
                     <div className="mt-0.5 truncate text-[10px] text-gray-600 dark:text-slate-300">{a.caption || '—'}</div>
                   </button>
-                  {on && <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-amber-400 p-0.5 text-white"><Check size={10} /></span>}
+                  {on && <span className="pointer-events-none absolute end-1 top-1 rounded-full bg-amber-400 p-0.5 text-white"><Check size={10} /></span>}
                   <button type="button" title={t('studio.zoomHint')} aria-label={t('studio.zoomHint')}
-                    className="absolute left-1.5 top-1.5 rounded-full bg-black/55 p-1 text-white hover:bg-black/75"
+                    className="absolute start-1.5 top-1.5 rounded-full bg-black/55 p-1 text-white hover:bg-black/75"
                     onClick={() => setZoom(i)}>
                     <ZoomIn size={12} />
                   </button>

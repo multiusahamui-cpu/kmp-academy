@@ -124,13 +124,13 @@ const PayoutManager: React.FC<{ role: 'ADMIN_SYSTEM' | 'DIRECTOR' }> = ({ role }
               <h4 className="font-bold mb-2">{t('adm3.pyUnpaid')}</h4>
               {open.payees.every((p) => p.status === 'PAID') && <Empty>{t('adm3.pyAllPaid')}</Empty>}
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm3.pyName')}</th><th className="text-right">{t('adm3.pyAmount')}</th><th>{t('adm3.pyAccount')}</th><th>{t('adm3.pyStatus')}</th><th></th></tr></thead>
+                <table className="w-full text-sm text-start">
+                  <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm3.pyName')}</th><th className="text-end">{t('adm3.pyAmount')}</th><th>{t('adm3.pyAccount')}</th><th>{t('adm3.pyStatus')}</th><th></th></tr></thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                     {open.payees.filter((p) => p.status === 'PENDING').map((p) => (
                       <tr key={p.id}>
                         <td className="py-2">{p.userName}<p className="text-xs text-gray-500">{t('adm3.pyMat', { a: rupiah(p.ownerAmount), m: rupiah(p.mentorAmount) })}</p></td>
-                        <td className="text-right font-bold">{rupiah(p.amount)}</td>
+                        <td className="text-end font-bold">{rupiah(p.amount)}</td>
                         <td className="text-xs">{p.bank ? t('adm3.pyBank', { b: p.bank.bankName, a: p.bank.account, h: p.bank.holderName }) : <span className="text-red-600">{t('adm3.pyNoBank')}</span>}</td>
                         <td>{t('adm3.pyWaiting')}</td>
                         <td>
@@ -158,18 +158,18 @@ const PayoutManager: React.FC<{ role: 'ADMIN_SYSTEM' | 'DIRECTOR' }> = ({ role }
               <Card title={t('adm3.pyDone')}>
                 {archive.data.payments.length === 0 ? <Empty>{t('adm3.pyNoPay')}</Empty> : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left dark:text-slate-200">
-                      <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm3.pyThPeriod')}</th><th>{t('adm3.pyThPayee')}</th><th className="text-right">{t('adm3.pyAmount')}</th><th>{t('adm3.pyAccount')}</th><th>{t('adm3.pyThTransfer')}</th><th></th></tr></thead>
+                    <table className="w-full text-sm text-start dark:text-slate-200">
+                      <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm3.pyThPeriod')}</th><th>{t('adm3.pyThPayee')}</th><th className="text-end">{t('adm3.pyAmount')}</th><th>{t('adm3.pyAccount')}</th><th>{t('adm3.pyThTransfer')}</th><th></th></tr></thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                         {archive.data.payments.map((p) => (
                           <tr key={p.id}>
                             <td className="py-2">{p.period}</td>
                             <td>{p.userName}</td>
-                            <td className="text-right font-bold">{rupiah(p.amount)}</td>
+                            <td className="text-end font-bold">{rupiah(p.amount)}</td>
                             <td className="text-xs">{p.bank ? `${p.bank.bankName} ${p.bank.account}` : '-'}</td>
                             <td className="text-xs">{dateTimeId(p.paidAt)}<br />Ref: {p.transferRef}<br />{p.proofEmailedAt ? t('adm3.pyEmailSent', { d: dateTimeId(p.proofEmailedAt) }) : <span className="text-amber-600">{t('adm3.pyEmailNot')}</span>}</td>
                             <td className="text-xs whitespace-nowrap">
-                              {p.hasProof && <button onClick={() => void payoutsApi.adminProof(p.id).catch(() => setMsg(t('adm3.pyProofDl')))} className="text-digitalcoop-600 font-bold mr-2">{t('adm3.pyProofBtn')}</button>}
+                              {p.hasProof && <button onClick={() => void payoutsApi.adminProof(p.id).catch(() => setMsg(t('adm3.pyProofDl')))} className="text-digitalcoop-600 font-bold me-2">{t('adm3.pyProofBtn')}</button>}
                               {isAdmin && p.hasProof && <button disabled={busy} onClick={() => void act(() => payoutsApi.resend(p.id), t('adm3.pyResendMail'))} className="text-digitalcoop-600 font-bold">{t('adm3.pyResend')}</button>}
                             </td>
                           </tr>

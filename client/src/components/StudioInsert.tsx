@@ -42,11 +42,11 @@ export const CodeInsertButton: React.FC<{
         <Code2 size={12} /> {t('studio.codeInsert')}
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div className="absolute end-0 z-20 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="mb-1 px-1 text-[11px] text-gray-500">{t('studio.codePick')}</div>
           <div className="grid grid-cols-2 gap-1">
             {CODE_LANGS.map((l) => (
-              <button key={l.id} type="button" onClick={() => insert(l.id)} className="rounded-md border border-gray-200 px-2 py-1 text-left text-xs hover:border-digitalcoop-500 dark:border-slate-700 dark:text-slate-200">{l.label}</button>
+              <button key={l.id} type="button" onClick={() => insert(l.id)} className="rounded-md border border-gray-200 px-2 py-1 text-start text-xs hover:border-digitalcoop-500 dark:border-slate-700 dark:text-slate-200">{l.label}</button>
             ))}
           </div>
           <button type="button" className="mt-2 w-full rounded-md px-2 py-1 text-[11px] text-gray-500 hover:bg-gray-50 dark:hover:bg-slate-800" onClick={() => setOpen(false)}>{t('studio.close')}</button>
@@ -94,11 +94,11 @@ export const RichArea: React.FC<{ value: string; onChange: (v: string) => void; 
       )}
       </div>
       {open && ctx && (
-        <div className="absolute right-0 z-20 mt-1 max-h-80 w-80 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div className="absolute end-0 z-20 mt-1 max-h-80 w-80 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="mb-1 px-1 text-[11px] text-gray-500">{t('studio.imgInsertHint')}</div>
           <div className="grid grid-cols-2 gap-2">
             {ctx.images.map((a) => (
-              <button key={a.id} type="button" onClick={() => pick(a)} className="rounded-lg border border-gray-200 p-1 text-left hover:border-digitalcoop-500 dark:border-slate-700">
+              <button key={a.id} type="button" onClick={() => pick(a)} className="rounded-lg border border-gray-200 p-1 text-start hover:border-digitalcoop-500 dark:border-slate-700">
                 <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-20 w-full rounded bg-gray-50 object-contain" loading="lazy" />
                 <div className="mt-0.5 truncate text-[10px] text-gray-600 dark:text-slate-300">{a.caption || '—'}</div>
               </button>

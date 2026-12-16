@@ -171,7 +171,7 @@ const PayoutSettingCard: React.FC = () => {
     const on = data?.mode === mode;
     return (
       <button type="button" role="radio" aria-checked={on} disabled={saving} onClick={() => void choose(mode)}
-        className={`rounded-xl border-2 p-4 text-left transition ${on ? "border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20" : "border-gray-200 hover:border-digitalcoop-300 dark:border-slate-700"}`}>
+        className={`rounded-xl border-2 p-4 text-start transition ${on ? "border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20" : "border-gray-200 hover:border-digitalcoop-300 dark:border-slate-700"}`}>
         <p className="flex items-center gap-2 font-bold text-gray-900 dark:text-white">{icon} {t(title)} {on && <CheckCircle2 size={16} className="text-digitalcoop-600" />}</p>
         <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">{t(desc)}</p>
       </button>

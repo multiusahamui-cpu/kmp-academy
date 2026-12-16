@@ -103,7 +103,7 @@ const PartnerGovernance: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Gavel className="mr-3 text-digitalcoop-600" /> {t('dir.pgTitle')}</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Gavel className="me-3 text-digitalcoop-600" /> {t('dir.pgTitle')}</h2>
         <p className="text-gray-500 dark:text-slate-400">{t('dir.pgSub')}</p>
       </div>
       <Card>
@@ -111,16 +111,16 @@ const PartnerGovernance: React.FC = () => {
           {data && data.length === 0 ? (
             <Empty>{t('dir.pgNoPartners')}</Empty>
           ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('dir.pgPartner')}</th><th>{t('dir.pgStatus')}</th><th className="text-right">{t('dir.pgWarnings')}</th><th className="text-right">{t('dir.pgSusp')}</th><th></th></tr></thead>
+            <table className="w-full text-sm text-start">
+              <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('dir.pgPartner')}</th><th>{t('dir.pgStatus')}</th><th className="text-end">{t('dir.pgWarnings')}</th><th className="text-end">{t('dir.pgSusp')}</th><th></th></tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {data?.map((p) => (
                   <tr key={p.id}>
                     <td className="py-2"><p className="font-medium text-gray-900 dark:text-white">{p.name}</p><p className="text-xs text-gray-500">{p.email}</p></td>
                     <td>{statusLabel(p.status)}</td>
-                    <td className="text-right font-mono">{p.warnings}</td>
-                    <td className="text-right font-mono">{p.activeSuspensions}</td>
-                    <td className="text-right"><button onClick={() => setOpen(p)} className="text-xs underline">{t('dir.pgManage')}</button></td>
+                    <td className="text-end font-mono">{p.warnings}</td>
+                    <td className="text-end font-mono">{p.activeSuspensions}</td>
+                    <td className="text-end"><button onClick={() => setOpen(p)} className="text-xs underline">{t('dir.pgManage')}</button></td>
                   </tr>
                 ))}
               </tbody>

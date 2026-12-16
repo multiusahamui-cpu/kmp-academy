@@ -143,7 +143,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
             
             {/* Balance Card */}
             <div className="bg-gradient-to-br from-digitalcoop-900 to-digitalcoop-700 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden group">
-               <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-3xl group-hover:bg-white/20 transition duration-700"></div>
+               <div className="absolute -top-10 -end-10 w-40 h-40 bg-white/10 rounded-full blur-3xl group-hover:bg-white/20 transition duration-700"></div>
                
                <div className="relative z-10">
                   <p className="text-digitalcoop-100 text-xs font-bold uppercase tracking-wider mb-2">
@@ -192,7 +192,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                            disabled={isProcessing}
                            className="py-2.5 bg-white text-digitalcoop-900 rounded-xl text-sm font-bold flex items-center justify-center hover:bg-gray-100 transition shadow-lg"
                         >
-                           <Plus size={16} className="mr-2" /> Top Up
+                           <Plus size={16} className="me-2" /> Top Up
                         </button>
                      ) : (
                         <button 
@@ -200,11 +200,11 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                            disabled={isProcessing || !walletData.paymentsEnabled}
                            className="py-2.5 bg-white text-digitalcoop-900 rounded-xl text-sm font-bold flex items-center justify-center hover:bg-gray-100 transition shadow-lg"
                         >
-                           <RefreshCw size={16} className="mr-2" /> Withdraw
+                           <RefreshCw size={16} className="me-2" /> Withdraw
                         </button>
                      )}
                      <button className="py-2.5 bg-digitalcoop-800/50 text-white border border-white/20 rounded-xl text-sm font-medium flex items-center justify-center hover:bg-digitalcoop-800 transition">
-                        <History size={16} className="mr-2" /> {t('wallet.history')}
+                        <History size={16} className="me-2" /> {t('wallet.history')}
                      </button>
                   </div>
                </div>
@@ -216,7 +216,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 p-5 shadow-sm">
                <div className="flex justify-between items-center mb-4">
                   <h3 className="font-bold text-gray-900 dark:text-white text-sm flex items-center">
-                     <Landmark size={16} className="mr-2 text-digitalcoop-600" /> {t('wallet.banks')}
+                     <Landmark size={16} className="me-2 text-digitalcoop-600" /> {t('wallet.banks')}
                   </h3>
                   <button 
                      onClick={() => setIsAddingBank(!isAddingBank)}
@@ -287,11 +287,11 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-sm overflow-hidden h-full flex flex-col">
                <div className="p-5 border-b border-gray-100 dark:border-slate-800 flex justify-between items-center bg-gray-50 dark:bg-slate-950">
                   <h3 className="font-bold text-gray-900 dark:text-white flex items-center">
-                     <History size={18} className="mr-2 text-digitalcoop-600" /> {t('wallet.trxTitle')}
+                     <History size={18} className="me-2 text-digitalcoop-600" /> {t('wallet.trxTitle')}
                   </h3>
                   <div className="relative">
-                     <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
-                     <input type="text" placeholder={t('wallet.search')} className="pl-7 pr-3 py-1 text-xs border rounded-full bg-white dark:bg-slate-900 dark:border-slate-700 dark:text-white focus:outline-none focus:border-digitalcoop-500" />
+                     <Search size={14} className="absolute start-2 top-1/2 -translate-y-1/2 text-gray-400" />
+                     <input type="text" placeholder={t('wallet.search')} className="ps-7 pe-3 py-1 text-xs border rounded-full bg-white dark:bg-slate-900 dark:border-slate-700 dark:text-white focus:outline-none focus:border-digitalcoop-500" />
                   </div>
                </div>
                
@@ -301,12 +301,12 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                         {t('wallet.noTrx')}
                      </div>
                   ) : (
-                     <table className="w-full text-sm text-left">
+                     <table className="w-full text-sm text-start">
                         <thead className="bg-white dark:bg-slate-900 text-gray-500 border-b dark:border-slate-800 sticky top-0">
                            <tr>
                               <th className="px-6 py-3 font-medium text-xs uppercase">{t('wallet.colDate')}</th>
                               <th className="px-6 py-3 font-medium text-xs uppercase">{t('wallet.colDesc')}</th>
-                              <th className="px-6 py-3 font-medium text-xs uppercase text-right">{t('wallet.colAmt')}</th>
+                              <th className="px-6 py-3 font-medium text-xs uppercase text-end">{t('wallet.colAmt')}</th>
                               <th className="px-6 py-3 font-medium text-xs uppercase text-center">{t('wallet.colStatus')}</th>
                            </tr>
                         </thead>
@@ -330,7 +330,7 @@ const WalletSettings: React.FC<WalletSettingsProps> = ({ role }) => {
                                        </div>
                                     </div>
                                  </td>
-                                 <td className={`px-6 py-4 text-right font-mono font-bold ${trx.type === 'CREDIT' ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>
+                                 <td className={`px-6 py-4 text-end font-mono font-bold ${trx.type === 'CREDIT' ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>
                                     {trx.type === 'CREDIT' ? '+' : '-'} {new Intl.NumberFormat('id-ID').format(trx.amount)}
                                  </td>
                                  <td className="px-6 py-4 text-center">

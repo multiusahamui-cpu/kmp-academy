@@ -46,17 +46,17 @@ export const ImageLightbox: React.FC<{
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/85 p-4"
       onClick={onClose}>
       <button type="button" aria-label={t('studio.zoomClose')} title={t('studio.zoomClose')}
-        className="absolute right-3 top-3 rounded-full bg-black/50 p-2 text-white hover:bg-black/70"
+        className="absolute end-3 top-3 rounded-full bg-black/50 p-2 text-white hover:bg-black/70"
         onClick={(e) => { e.stopPropagation(); onClose(); }}>
         <X size={22} />
       </button>
       {n > 1 && (
         <>
-          <button type="button" aria-label={t('studio.zoomPrev')} className={`${nav} left-3`}
+          <button type="button" aria-label={t('studio.zoomPrev')} className={`${nav} start-3`}
             onClick={(e) => { e.stopPropagation(); onIndex((index - 1 + n) % n); }}>
             <ChevronLeft size={26} />
           </button>
-          <button type="button" aria-label={t('studio.zoomNext')} className={`${nav} right-3`}
+          <button type="button" aria-label={t('studio.zoomNext')} className={`${nav} end-3`}
             onClick={(e) => { e.stopPropagation(); onIndex((index + 1) % n); }}>
             <ChevronRight size={26} />
           </button>

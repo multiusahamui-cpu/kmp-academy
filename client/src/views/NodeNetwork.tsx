@@ -120,7 +120,7 @@ export default function NodeNetwork() {
       {/* Pohon pairing */}
       <section className="card-surface p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-bold text-gray-900 dark:text-white">{t("net.treeTitle")}</h2>
+          <h2 className="me-auto font-bold text-gray-900 dark:text-white">{t("net.treeTitle")}</h2>
           {trail.length > 0 && (
             <>
               <button onClick={() => setTrail((tr) => tr.slice(0, -1))} className="btn-ghost text-xs"><ArrowLeft size={14} /> {t("net.up")}</button>
@@ -155,7 +155,7 @@ const Branch: React.FC<{ node: NetworkNode | null; depth: number; childOf: (id: 
       <NodeCard node={node} isRoot={depth === 0} canDrill={depth > 0 && node.leftMembers + node.rightMembers > 0} onDrill={onDrill} t={t} />
       {deeper && <button onClick={() => onDrill(node)} className="mt-1 text-xs font-bold text-digitalcoop-600">{t("net.more")}</button>}
       {depth < DEPTH && (left || right || depth === 0) && (
-        <div className="mt-3 grid w-full grid-cols-2 gap-2 border-t border-gray-200 pt-3 dark:border-slate-800">
+        <div dir="ltr" className="mt-3 grid w-full grid-cols-2 gap-2 border-t border-gray-200 pt-3 dark:border-slate-800">
           <Branch node={left} depth={depth + 1} childOf={childOf} onDrill={onDrill} t={t} />
           <Branch node={right} depth={depth + 1} childOf={childOf} onDrill={onDrill} t={t} />
         </div>
@@ -166,7 +166,7 @@ const Branch: React.FC<{ node: NetworkNode | null; depth: number; childOf: (id: 
 
 const NodeCard: React.FC<{ node: NetworkNode; isRoot: boolean; canDrill: boolean; onDrill: (n: NetworkNode) => void; t: (k: string, v?: any) => string }> = ({ node, isRoot, canDrill, onDrill, t }) => (
   <button type="button" disabled={!canDrill} onClick={() => onDrill(node)}
-    className={`w-full max-w-[190px] rounded-xl border p-3 text-left text-xs transition ${isRoot ? "border-digitalcoop-400 bg-digitalcoop-50 dark:border-digitalcoop-700 dark:bg-digitalcoop-900/20" : "border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"} ${canDrill ? "hover:border-digitalcoop-400 cursor-pointer" : "cursor-default"}`}>
+    className={`w-full max-w-[190px] rounded-xl border p-3 text-start text-xs transition ${isRoot ? "border-digitalcoop-400 bg-digitalcoop-50 dark:border-digitalcoop-700 dark:bg-digitalcoop-900/20" : "border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900"} ${canDrill ? "hover:border-digitalcoop-400 cursor-pointer" : "cursor-default"}`}>
     <p className="flex items-center gap-1 truncate font-bold text-gray-900 dark:text-white"><UserRound size={12} className="shrink-0" /> <span className="truncate">{node.name}</span></p>
     <p className="mt-0.5 text-gray-500 dark:text-slate-400">{t("net.nodes", { n: node.activeNodes })}{node.side ? ` · ${node.side === "LEFT" ? t("net.leftShort") : t("net.rightShort")}` : ""}</p>
     <div className="mt-2 grid grid-cols-2 gap-1 text-center">

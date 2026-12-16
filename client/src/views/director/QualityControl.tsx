@@ -12,7 +12,7 @@ const QualityControl: React.FC = () => {
     <div className="space-y-8">
       <div>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center">
-          <CheckCircle className="mr-3 text-digitalcoop-600" /> {t('dir.qcTitle')}
+          <CheckCircle className="me-3 text-digitalcoop-600" /> {t('dir.qcTitle')}
         </h2>
         <p className="text-gray-500 dark:text-slate-400">{t('dir.qcSub')}</p>
       </div>
@@ -30,18 +30,18 @@ const QualityControl: React.FC = () => {
               {data.lowRatedCourses.length === 0 ? (
                 <Empty>{t('dir.qcNoLow')}</Empty>
               ) : (
-                <table className="w-full text-sm text-left">
+                <table className="w-full text-sm text-start">
                   <thead className="text-gray-500 dark:text-slate-400">
-                    <tr><th className="py-2">{t('dir.qcCourse')}</th><th>{t('dir.qcInstructor')}</th><th className="text-right">{t('dir.qcRating')}</th><th className="text-right">{t('dir.qcReviewsCol')}</th><th className="text-right">{t('dir.qcStudents')}</th></tr>
+                    <tr><th className="py-2">{t('dir.qcCourse')}</th><th>{t('dir.qcInstructor')}</th><th className="text-end">{t('dir.qcRating')}</th><th className="text-end">{t('dir.qcReviewsCol')}</th><th className="text-end">{t('dir.qcStudents')}</th></tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                     {data.lowRatedCourses.map((c) => (
                       <tr key={c.id}>
                         <td className="py-2 font-medium text-gray-900 dark:text-white">{c.title}</td>
                         <td>{c.instructor ?? '-'}</td>
-                        <td className="text-right font-mono text-red-600 font-bold">{c.rating.toFixed(1)}</td>
-                        <td className="text-right font-mono">{num(c.totalReviews)}</td>
-                        <td className="text-right font-mono">{num(c.students)}</td>
+                        <td className="text-end font-mono text-red-600 font-bold">{c.rating.toFixed(1)}</td>
+                        <td className="text-end font-mono">{num(c.totalReviews)}</td>
+                        <td className="text-end font-mono">{num(c.students)}</td>
                       </tr>
                     ))}
                   </tbody>

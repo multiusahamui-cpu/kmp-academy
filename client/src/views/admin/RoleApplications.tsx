@@ -101,7 +101,7 @@ const RoleApplications: React.FC = () => {
               <div className="space-y-1 text-sm">
                 <p className="font-bold text-gray-900 dark:text-white">
                   {item.name} <span className="font-normal text-gray-500">({item.email})</span>
-                  <span className={`ml-2 text-xs font-bold px-2 py-0.5 rounded ${item.kycStatus === 'VERIFIED' || item.dcKycStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                  <span className={`ms-2 text-xs font-bold px-2 py-0.5 rounded ${item.kycStatus === 'VERIFIED' || item.dcKycStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                     {item.kycStatus === 'VERIFIED' ? t('adm2.raKycA') : item.dcKycStatus === 'completed' ? t('adm2.raKycD') : t('adm2.raKycN')}
                   </span>
                 </p>
@@ -127,7 +127,7 @@ const RoleApplications: React.FC = () => {
                     onClick={() => askAction(item, 'FORCE_APPROVE')}
                     className="px-3 py-2 bg-amber-600 text-white rounded text-xs font-bold flex items-center hover:bg-amber-700 disabled:opacity-50"
                   >
-                    <ShieldAlert size={14} className="mr-1" /> {t('adm2.raForce')}
+                    <ShieldAlert size={14} className="me-1" /> {t('adm2.raForce')}
                   </button>
                 ) : (
                 <button
@@ -135,7 +135,7 @@ const RoleApplications: React.FC = () => {
                   onClick={() => askAction(item, 'APPROVE')}
                   className="px-3 py-2 bg-green-600 text-white rounded text-xs font-bold flex items-center hover:bg-green-700 disabled:opacity-50"
                 >
-                  <CheckCircle size={14} className="mr-1" /> {t('adm2.approve')}
+                  <CheckCircle size={14} className="me-1" /> {t('adm2.approve')}
                 </button>
                 )}
                 <button
@@ -143,7 +143,7 @@ const RoleApplications: React.FC = () => {
                   onClick={() => askAction(item, 'REJECT')}
                   className="px-3 py-2 bg-red-600 text-white rounded text-xs font-bold flex items-center hover:bg-red-700 disabled:opacity-50"
                 >
-                  <XCircle size={14} className="mr-1" /> {t('adm2.raRejectBtn')}
+                  <XCircle size={14} className="me-1" /> {t('adm2.raRejectBtn')}
                 </button>
               </div>
             </li>

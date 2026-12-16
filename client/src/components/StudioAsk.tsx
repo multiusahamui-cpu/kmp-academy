@@ -349,7 +349,7 @@ const StudioAsk: React.FC<{
           <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askExamples')}</div>
           <div className="space-y-1">
             {presets.map((x) => (
-              <button key={x} type="button" onClick={() => setQ(x)} className="block w-full rounded-lg border border-gray-200 px-2 py-1.5 text-left text-xs text-gray-700 hover:border-digitalcoop-400 dark:border-slate-700 dark:text-slate-300">{x}</button>
+              <button key={x} type="button" onClick={() => setQ(x)} className="block w-full rounded-lg border border-gray-200 px-2 py-1.5 text-start text-xs text-gray-700 hover:border-digitalcoop-400 dark:border-slate-700 dark:text-slate-300">{x}</button>
             ))}
           </div>
           <p className="mt-3 text-[11px] text-gray-500">{t('studio.askNote')}</p>

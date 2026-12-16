@@ -76,8 +76,8 @@ export const TranslatePanel: React.FC<{ p: StudioProject; disabled: boolean; onO
       {open && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900">
-            <button type="button" onClick={() => setOpen(false)} className="absolute right-4 top-4 text-gray-400 hover:text-red-500" aria-label={t('studio.close')}><X size={20} /></button>
-            <h2 className="pr-8 text-lg font-bold dark:text-white">{t('studio.trDialogTitle')}</h2>
+            <button type="button" onClick={() => setOpen(false)} className="absolute end-4 top-4 text-gray-400 hover:text-red-500" aria-label={t('studio.close')}><X size={20} /></button>
+            <h2 className="pe-8 text-lg font-bold dark:text-white">{t('studio.trDialogTitle')}</h2>
             <p className="mb-4 text-sm text-gray-500">{t('studio.trDialogSub')}</p>
             {!quote ? <div className="flex justify-center p-6"><Loader2 className="animate-spin text-digitalcoop-600" /></div> : (
               <div className="space-y-4">
@@ -91,8 +91,8 @@ export const TranslatePanel: React.FC<{ p: StudioProject; disabled: boolean; onO
                         <label key={l} className={`flex items-center gap-2 rounded-lg border p-2 text-sm ${!ready || has ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${lang === l ? 'border-digitalcoop-500 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 dark:border-slate-700'}`}>
                           <input type="radio" name="tr-lang" disabled={!ready || has} checked={lang === l} onChange={() => setLang(l)} />
                           <span className="dark:text-white">{LANGS[l].name} <span className="text-xs text-gray-500">· {LANGS[l].native}</span></span>
-                          {!ready && <span className="ml-auto text-[10px] text-gray-500">{t('studio.trSoon')}</span>}
-                          {has && <span className="ml-auto text-[10px] text-gray-500">{t('studio.trHas')}</span>}
+                          {!ready && <span className="ms-auto text-[10px] text-gray-500">{t('studio.trSoon')}</span>}
+                          {has && <span className="ms-auto text-[10px] text-gray-500">{t('studio.trHas')}</span>}
                         </label>
                       );
                     })}
@@ -116,7 +116,7 @@ export const TranslatePanel: React.FC<{ p: StudioProject; disabled: boolean; onO
 
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100">
                   <p className="flex items-start gap-2 font-bold"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {t('studio.trCostTitle')}</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                  <ul className="mt-1 list-disc space-y-0.5 ps-5 text-xs">
                     <li>{t('studio.trCost1', { n: formatTokens(need), w: quote.words.toLocaleString('id-ID') })}</li>
                     <li>{t('studio.trCost2')}</li>
                     <li>{t('studio.trCost3')}</li>

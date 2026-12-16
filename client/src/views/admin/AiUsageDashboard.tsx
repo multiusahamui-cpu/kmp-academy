@@ -7,9 +7,9 @@ const TASK_LABEL: Record<string, string> = {
   OUTLINE: 'Kerangka', CHAPTER: 'Tulis bab', SESSION: 'Tulis sesi', QUIZ: 'Kuis', EXAM: 'Bank soal ujian', INFOGRAPHIC: 'Infografis',
   ASK: 'Tanya AI (bebas)', REVIEW: 'Tanya AI (periksa naskah)', IMAGE_PLAN: 'Usulan gambar', EDIT_PLAN: 'Terapkan usulan', TIDY: 'Rapikan', IMAGE: 'Ilustrasi (fal)', VIDEO: 'Klip video (fal)',
 };
-const th = 'px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400';
+const th = 'px-3 py-2 text-start text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400';
 const td = 'px-3 py-2 text-sm text-gray-700 dark:text-slate-200';
-const tdr = `${td} text-right tabular-nums`;
+const tdr = `${td} text-end tabular-nums`;
 const tok = (v: number | null) => (v == null ? '-' : num(v));
 
 /** Pemakaian AI Content Studio: token Claude, gambar/video fal, dan biaya (hitungan aplikasi). Admin Sistem & Superadmin. */
@@ -56,7 +56,7 @@ const AiUsageDashboard: React.FC = () => {
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Per model">
                 <div className="overflow-x-auto"><table className="w-full">
-                  <thead><tr><th className={th}>Model</th><th className={`${th} text-right`}>Permintaan</th><th className={`${th} text-right`}>Token masuk</th><th className={`${th} text-right`}>Token keluar</th><th className={`${th} text-right`}>Biaya</th></tr></thead>
+                  <thead><tr><th className={th}>Model</th><th className={`${th} text-end`}>Permintaan</th><th className={`${th} text-end`}>Token masuk</th><th className={`${th} text-end`}>Token keluar</th><th className={`${th} text-end`}>Biaya</th></tr></thead>
                   <tbody>{data.byModel.map((r) => (
                     <tr key={r.model} className="border-t border-gray-100 dark:border-slate-800"><td className={td}>{r.model}</td><td className={tdr}>{num(r.requests)}</td><td className={tdr}>{num(r.promptTokens)}</td><td className={tdr}>{num(r.completionTokens)}</td><td className={tdr}>{rupiah(r.costRp)}</td></tr>
                   ))}</tbody>
@@ -65,7 +65,7 @@ const AiUsageDashboard: React.FC = () => {
               </Card>
               <Card title="Per jenis tugas">
                 <div className="overflow-x-auto"><table className="w-full">
-                  <thead><tr><th className={th}>Tugas</th><th className={`${th} text-right`}>Permintaan</th><th className={`${th} text-right`}>Gagal</th><th className={`${th} text-right`}>Token</th><th className={`${th} text-right`}>Biaya</th></tr></thead>
+                  <thead><tr><th className={th}>Tugas</th><th className={`${th} text-end`}>Permintaan</th><th className={`${th} text-end`}>Gagal</th><th className={`${th} text-end`}>Token</th><th className={`${th} text-end`}>Biaya</th></tr></thead>
                   <tbody>{data.byTask.map((r) => (
                     <tr key={r.task} className="border-t border-gray-100 dark:border-slate-800"><td className={td}>{TASK_LABEL[r.task] ?? r.task}</td><td className={tdr}>{num(r.requests)}</td><td className={tdr}>{num(r.failed)}</td><td className={tdr}>{num(r.promptTokens + r.completionTokens)}</td><td className={tdr}>{rupiah(r.costRp)}</td></tr>
                   ))}</tbody>
@@ -76,7 +76,7 @@ const AiUsageDashboard: React.FC = () => {
 
             <Card title="Creator dengan pemakaian terbesar">
               <div className="overflow-x-auto"><table className="w-full">
-                <thead><tr><th className={th}>Creator</th><th className={`${th} text-right`}>Permintaan</th><th className={`${th} text-right`}>Token</th><th className={`${th} text-right`}>Biaya periode</th><th className={`${th} text-right`}>Sisa saldo AI</th></tr></thead>
+                <thead><tr><th className={th}>Creator</th><th className={`${th} text-end`}>Permintaan</th><th className={`${th} text-end`}>Token</th><th className={`${th} text-end`}>Biaya periode</th><th className={`${th} text-end`}>Sisa saldo AI</th></tr></thead>
                 <tbody>{data.creators.map((r, i) => (
                   <tr key={i} className="border-t border-gray-100 dark:border-slate-800"><td className={td}>{r.name}</td><td className={tdr}>{num(r.requests)}</td><td className={tdr}>{num(r.tokens)}</td><td className={tdr}>{rupiah(r.costRp)}</td><td className={tdr}>{rupiah(r.leftRp)}</td></tr>
                 ))}</tbody>
@@ -86,11 +86,11 @@ const AiUsageDashboard: React.FC = () => {
 
             <Card title="30 permintaan terakhir">
               <div className="overflow-x-auto"><table className="w-full">
-                <thead><tr><th className={th}>Waktu</th><th className={th}>Creator</th><th className={th}>Tugas</th><th className={th}>Model</th><th className={`${th} text-right`}>Masuk</th><th className={`${th} text-right`}>Keluar</th><th className={`${th} text-right`}>Biaya</th></tr></thead>
+                <thead><tr><th className={th}>Waktu</th><th className={th}>Creator</th><th className={th}>Tugas</th><th className={th}>Model</th><th className={`${th} text-end`}>Masuk</th><th className={`${th} text-end`}>Keluar</th><th className={`${th} text-end`}>Biaya</th></tr></thead>
                 <tbody>{data.recent.map((r, i) => (
                   <tr key={i} className="border-t border-gray-100 dark:border-slate-800">
                     <td className={`${td} whitespace-nowrap`}>{dateTimeId(r.at)}</td><td className={td}>{r.name}</td>
-                    <td className={td}>{TASK_LABEL[r.task] ?? r.task}{!r.ok && <span className="ml-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">gagal</span>}{r.units != null && <span className="ml-1 text-xs text-gray-500">({r.task === 'VIDEO' ? `${r.units} dtk` : `${r.units} gbr`})</span>}</td>
+                    <td className={td}>{TASK_LABEL[r.task] ?? r.task}{!r.ok && <span className="ms-1 rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">gagal</span>}{r.units != null && <span className="ms-1 text-xs text-gray-500">({r.task === 'VIDEO' ? `${r.units} dtk` : `${r.units} gbr`})</span>}</td>
                     <td className={`${td} text-xs`}>{r.model ?? '-'}</td><td className={tdr}>{tok(r.promptTokens)}</td><td className={tdr}>{tok(r.completionTokens)}</td><td className={tdr}>{rupiah(r.costRp)}</td>
                   </tr>
                 ))}</tbody>

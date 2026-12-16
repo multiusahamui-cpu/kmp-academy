@@ -83,7 +83,7 @@ const Flag: React.FC<{ code: Lang; className?: string }> = ({ code, className })
 };
 
 // Bahasa tampilan yang sudah siap dipilih; bahasa lain ditambahkan setelah terjemahannya lengkap.
-const READY: Lang[] = ["en", "id", "ms", "th", "vi", "zh"];
+const READY: Lang[] = ["en", "id", "ms", "th", "vi", "zh", "ar"];
 const OPTIONS: { code: Lang; label: string }[] = READY.map((code) => ({ code, label: UI_LANG_NAME[code] }));
 
 /** Pemilih bahasa berbentuk dropdown bendera, ditaruh di navbar dekat lonceng. */
@@ -124,7 +124,7 @@ const LanguageSwitcher: React.FC = () => {
         <div
           role="listbox"
           aria-label={t("common.language")}
-          className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute end-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {OPTIONS.map((o) => (
             <button
@@ -133,7 +133,7 @@ const LanguageSwitcher: React.FC = () => {
               role="option"
               aria-selected={lang === o.code}
               onClick={() => { setLang(o.code); setOpen(false); }}
-              className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-slate-800 ${
+              className={`flex w-full items-center gap-3 px-3 py-2 text-start text-sm transition hover:bg-gray-50 dark:hover:bg-slate-800 ${
                 lang === o.code ? "font-bold text-digitalcoop-700 dark:text-digitalcoop-300" : "text-gray-700 dark:text-slate-300"
               }`}
             >

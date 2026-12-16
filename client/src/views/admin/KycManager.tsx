@@ -105,7 +105,7 @@ const KycManager: React.FC = () => {
                             <button disabled={busy} onClick={() => askReject(r)} className="text-xs font-bold px-3 py-1.5 rounded-lg border dark:border-slate-700 text-red-600">{t('adm.kyRejectBtn')}</button>
                           </>
                         )}
-                        <button onClick={close} className="text-xs ml-auto">{t('adm.close')}</button>
+                        <button onClick={close} className="text-xs ms-auto">{t('adm.close')}</button>
                       </div>
                     </div>
                   )}

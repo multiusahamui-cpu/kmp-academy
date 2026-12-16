@@ -62,7 +62,7 @@ const RevisionReviews: React.FC = () => {
     <div className="mx-auto max-w-4xl space-y-6">
       <button onClick={() => { setSel(null); setError(''); setPreview(null); }} className="text-sm font-medium text-digitalcoop-700 hover:underline dark:text-digitalcoop-300">&larr; {t('adm2.crBack')}</button>
       <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white">{sel.title} <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">{t('shop.editionBadge', { n: sel.edition })}</span></h2>
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white">{sel.title} <span className="ms-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">{t('shop.editionBadge', { n: sel.edition })}</span></h2>
         <p className="mt-1 text-sm text-gray-500">{meta(sel)}</p>
         <p className="mt-1 text-xs text-gray-500">{t('adm2.crRevSame', { t: sel.currentTitle, e: sel.currentEdition, ntk: sel.ntk ? ` · NTK ${sel.ntk}` : '' })}</p>
         <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-900/20 dark:text-blue-200">{t('adm2.crRevIntro')}</p>
@@ -105,7 +105,7 @@ const RevisionReviews: React.FC = () => {
       ) : (
         <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
           {rows.map((r) => (
-            <button key={r.id} onClick={() => { setSel(r); setNote(''); setPreview(null); setError(''); }} className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-gray-50 dark:hover:bg-slate-800">
+            <button key={r.id} onClick={() => { setSel(r); setNote(''); setPreview(null); setError(''); }} className="flex w-full items-center justify-between gap-3 p-4 text-start hover:bg-gray-50 dark:hover:bg-slate-800">
               <span>
                 <span className="block font-bold text-gray-900 dark:text-white">{r.title}</span>
                 <span className="text-xs text-gray-500">{meta(r)}</span>
@@ -264,7 +264,7 @@ const CourseReviews: React.FC = () => {
           {rows.map((r) => {
             const st = STATUS_LABEL[r.status] ?? { label: r.status, cls: 'bg-gray-100 text-gray-700' };
             return (
-              <button key={r.id} onClick={() => void open(r)} className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-gray-50 dark:hover:bg-slate-800">
+              <button key={r.id} onClick={() => void open(r)} className="flex w-full items-center justify-between gap-3 p-4 text-start hover:bg-gray-50 dark:hover:bg-slate-800">
                 <span>
                   <span className="block font-bold text-gray-900 dark:text-white">{r.title}</span>
                   <span className="text-xs text-gray-500">{r.instructorName ?? '-'} · {t('adm2.crModCount', { n: r.moduleCount })} · {r.price === 0 ? t('adm2.crFree') : rupiah(r.price)} · {fmt(r.status === 'DRAFT' && r.unpublishedAt ? r.unpublishedAt : r.submittedAt)}</span>

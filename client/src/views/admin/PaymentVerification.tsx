@@ -137,7 +137,7 @@ const PaymentVerification: React.FC = () => {
                   {it.decisionNote && <p className="text-xs text-gray-500">{t('adm2.pvNoteL', { n: it.decisionNote })}</p>}
                   {it.paidReference && <p className="text-xs text-gray-500">{t('adm2.pvRefL', { r: it.paidReference, d: it.paidDate ?? '-' })}</p>}
                 </div>
-                <div className="text-right">
+                <div className="text-end">
                   <p className="text-lg font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(it.amount)}</p>
                   <span className="rounded bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-slate-800 dark:text-slate-300">{it.status}</span>
                 </div>

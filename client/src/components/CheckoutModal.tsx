@@ -130,8 +130,8 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900">
-        <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-red-500"><X size={22} /></button>
-        <h2 className="pr-8 text-lg font-bold text-gray-900 dark:text-white">{t('shop.checkoutTitle')}</h2>
+        <button onClick={onClose} className="absolute end-4 top-4 text-gray-400 hover:text-red-500"><X size={22} /></button>
+        <h2 className="pe-8 text-lg font-bold text-gray-900 dark:text-white">{t('shop.checkoutTitle')}</h2>
         <p className="mb-4 text-sm text-gray-500 dark:text-slate-400">{course.title}</p>
 
         {doneCard ? (
@@ -150,15 +150,15 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
                 <span className="text-sm text-gray-500">{t('shop.total')}</span>
                 <span className="text-2xl font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{free ? t('shop.free') : rupiah(price)}</span>
               </div>
-              {price < base && <p className="text-right text-xs text-gray-400"><s>{rupiah(base)}</s> {promoApplied ? t('shop.promoCodeLine', { code: promoApplied.code, percent: promoApplied.percent }) : t('shop.discountLine', { percent: course.discountPercent ?? 0 })}</p>}
+              {price < base && <p className="text-end text-xs text-gray-400"><s>{rupiah(base)}</s> {promoApplied ? t('shop.promoCodeLine', { code: promoApplied.code, percent: promoApplied.percent }) : t('shop.discountLine', { percent: course.discountPercent ?? 0 })}</p>}
             </div>
 
             <div>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Tag size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <Tag size={14} className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input value={promo} onChange={(e) => { setPromo(e.target.value.toUpperCase()); setPromoApplied(null); }} placeholder={t('shop.promoPlaceholder')} maxLength={20}
-                    className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm uppercase dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                    className="w-full rounded-lg border border-gray-300 py-2 ps-9 pe-3 text-sm uppercase dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
                 </div>
                 <button onClick={() => void applyPromo()} disabled={!promo.trim()} className="rounded-lg bg-gray-900 px-4 text-sm font-bold text-white hover:bg-gray-700 disabled:opacity-50 dark:bg-slate-700">{t('shop.apply')}</button>
               </div>

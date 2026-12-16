@@ -55,7 +55,7 @@ const CourseCreator: React.FC<CourseCreatorProps> = ({ isCreateMode = false }) =
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{t('creator.ccTitle')}</h2>
-        <button onClick={() => { setEditingId(null); setMode('EDIT'); }} className="flex items-center rounded bg-digitalcoop-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-digitalcoop-700"><Plus size={18} className="mr-2" /> {t('creator.ccNew')}</button>
+        <button onClick={() => { setEditingId(null); setMode('EDIT'); }} className="flex items-center rounded bg-digitalcoop-600 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-digitalcoop-700"><Plus size={18} className="me-2" /> {t('creator.ccNew')}</button>
       </div>
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
       {!courses ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-digitalcoop-600" /></div> : courses.length === 0 ? (
@@ -67,7 +67,7 @@ const CourseCreator: React.FC<CourseCreatorProps> = ({ isCreateMode = false }) =
             {['ALL', 'EBOOK', 'MANDIRI', 'WORKSHOP', ...(courses.some((c) => c.type === 'CERTIFICATION') ? ['CERTIFICATION'] : [])].map((k) => (
               <button key={k} type="button" onClick={() => setTypeFilter(k)}
                 className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${typeFilter === k ? 'border-digitalcoop-600 bg-digitalcoop-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                {k === 'ALL' ? t('creator.ccAll') : t(`badge.type_${k}`)} <span className="ml-1 text-xs opacity-75">{k === 'ALL' ? courses.length : courses.filter((c) => c.type === k).length}</span>
+                {k === 'ALL' ? t('creator.ccAll') : t(`badge.type_${k}`)} <span className="ms-1 text-xs opacity-75">{k === 'ALL' ? courses.length : courses.filter((c) => c.type === k).length}</span>
               </button>
             ))}
           </div>
@@ -106,7 +106,7 @@ const CourseCreator: React.FC<CourseCreatorProps> = ({ isCreateMode = false }) =
                       <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">{t('creator.ccBoostHint')}</p>
                       <div className="mt-2 flex items-center gap-2">
                         <input type="number" min={0} max={100} value={boostPct} onChange={(e) => setBoostPct(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} aria-label={t('creator.ccFilterReward')}
-                          className="w-20 rounded border border-amber-300 p-1.5 text-right text-sm dark:border-amber-800 dark:bg-slate-900 dark:text-white" />
+                          className="w-20 rounded border border-amber-300 p-1.5 text-end text-sm dark:border-amber-800 dark:bg-slate-900 dark:text-white" />
                         <span className="text-sm">%</span>
                         <button type="button" disabled={boostBusy || boostPct === ''} onClick={() => void saveBoost(c.id)} className="rounded bg-amber-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">{boostBusy ? <Loader2 size={12} className="animate-spin" /> : t('creator.ccBoostSave')}</button>
                         <button type="button" onClick={() => setBoostId(null)} className="text-xs text-gray-500 hover:underline">✕</button>

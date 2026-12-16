@@ -104,7 +104,7 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
           <div className="mt-1 flex items-center gap-2">
             <input id="reward-pct" type="number" min={0} max={100} step={1} inputMode="numeric" value={rewardPct}
               onChange={(e) => setRewardPct(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
-              className="w-28 rounded-lg border border-gray-300 p-2 text-right dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+              className="w-28 rounded-lg border border-gray-300 p-2 text-end dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
             <span className="text-sm text-gray-600 dark:text-slate-300">%</span>
             <button type="button" onClick={() => void savePct()} disabled={!pctChanged || savingPct} className="btn-ghost text-sm disabled:opacity-50">
               {savingPct ? <Loader2 size={14} className="animate-spin" /> : t('creator.pbRewardSave')}
@@ -129,7 +129,7 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
       )}
 
       <div className="rounded-lg border border-gray-200 bg-gray-50 p-6 dark:border-slate-700 dark:bg-slate-800/50">
-        <h3 className="mb-4 flex items-center text-lg font-bold text-gray-900 dark:text-white"><ShieldCheck className="mr-2 text-digitalcoop-600" /> {t('creator.pbLicTitle')}</h3>
+        <h3 className="mb-4 flex items-center text-lg font-bold text-gray-900 dark:text-white"><ShieldCheck className="me-2 text-digitalcoop-600" /> {t('creator.pbLicTitle')}</h3>
         <div className="mb-4 h-56 overflow-y-auto rounded border border-gray-200 bg-white p-4 text-sm leading-relaxed text-gray-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
           <p className="mb-2 font-bold">{t('creator.pbA1')}</p>
           <p className="mb-4">{t('creator.pbA1b')}</p>
@@ -152,7 +152,7 @@ const PublishTab: React.FC<Props> = ({ course, editable, onChanged }) => {
         </label>
       </div>
 
-      {problems.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {problems.length > 0 && <ul className="list-disc space-y-1 ps-5 text-sm text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       {error && problems.length === 0 && <p className="text-sm text-red-600">{error}</p>}
       {done && <p className="text-sm text-green-600">{done}</p>}
       {editable && <button disabled={busy} onClick={() => void submit()} className={`${btnPrimary} flex items-center gap-2`}>{busy && <Loader2 size={14} className="animate-spin" />} {t('creator.pbSubmit')}</button>}

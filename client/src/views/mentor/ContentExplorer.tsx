@@ -90,7 +90,7 @@ const ContentExplorer: React.FC = () => {
                       <p className="text-xs text-gray-500">{t('mentor.wsFrom', { s: p.source, d: dateId(p.createdAt) })}</p>
                       {p.decisionNote && <p className="text-xs mt-1">{t('mentor.wsAdminNote', { n: p.decisionNote })}</p>}
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="text-end shrink-0">
                       <p className="font-bold">{t(`mentor.ws${p.status}`)}</p>
                       {p.status === 'PENDING' && <button onClick={() => void withdraw(p.id)} className="text-xs underline text-gray-500">{t('mentor.wsWithdraw')}</button>}
                     </div>

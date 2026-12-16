@@ -87,7 +87,7 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, e
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600 dark:bg-slate-800 dark:text-slate-300">{idx + 1}</span>
             <span className="text-digitalcoop-600">{m.type === 'VIDEO' ? <PlayCircle size={18} /> : <FileText size={18} />}</span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{m.title} {m.isFreePreview && <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-bold text-green-700">{t('courseEditor.modFree')}</span>}</p>
+              <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{m.title} {m.isFreePreview && <span className="ms-1 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-bold text-green-700">{t('courseEditor.modFree')}</span>}</p>
               <p className="text-xs text-gray-500">{t(`courseEditor.kind${m.type}`)} • {m.hasContent ? t('courseEditor.modHasContent') : <span className="text-red-600">{t('courseEditor.modNoContent')}</span>}</p>
               {progress?.id === m.id && <div className="mt-1 h-1.5 w-full overflow-hidden rounded bg-gray-200"><div className="h-full bg-digitalcoop-600 transition-all" style={{ width: `${progress.pct}%` }} /></div>}
             </div>
@@ -133,7 +133,7 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, e
               {looseCodeLines(text).length > 0 && <p className="mt-1 text-[11px] text-amber-700">{t('courseEditor.modTextLoose', { n: looseCodeLines(text).length })}</p>}
             </div>
           ) : (
-            <input ref={fileRef} type="file" accept={ACCEPT[type]} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-digitalcoop-600 file:px-3 file:py-2 file:text-sm file:font-bold file:text-white" />
+            <input ref={fileRef} type="file" accept={ACCEPT[type]} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-600 file:me-3 file:rounded-lg file:border-0 file:bg-digitalcoop-600 file:px-3 file:py-2 file:text-sm file:font-bold file:text-white" />
           )}
           <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} /> {t('courseEditor.modFreePreview')}</label>
           {error && <p className="text-sm text-red-600">{error}</p>}

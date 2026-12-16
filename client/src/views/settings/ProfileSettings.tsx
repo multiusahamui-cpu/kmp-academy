@@ -298,21 +298,21 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.mentorB1")}
                       </li>
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.mentorB2")}
                       </li>
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.mentorB3")}
                       </li>
@@ -341,21 +341,21 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.creatorB1")}
                       </li>
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.creatorB2")}
                       </li>
                       <li className="flex items-center">
                         <CheckCircle
                           size={14}
-                          className="text-green-500 mr-2"
+                          className="text-green-500 me-2"
                         />{" "}
                         {t("profile.creatorB3")}
                       </li>
@@ -416,7 +416,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ currentRole, initialT
                           onClick={() => setViewCert(cert)}
                           className="text-xs font-bold text-digitalcoop-600 dark:text-digitalcoop-400 hover:underline flex items-center"
                         >
-                          <FileCheck size={12} className="mr-1" /> {t("profile.certViewPrint")}
+                          <FileCheck size={12} className="me-1" /> {t("profile.certViewPrint")}
                         </button>
                         {cert.pdfUrl && (
                           <a

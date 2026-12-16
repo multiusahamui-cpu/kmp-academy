@@ -137,7 +137,7 @@ const PromoTab: React.FC<Props> = ({ courseId, isManager = false }) => {
           <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-sm dark:border-slate-700">
             <div className="min-w-0">
               <p className="font-bold text-gray-900 dark:text-white">{d.kind === 'CODE' ? <span className="font-mono">{d.code}</span> : t('creator.prAuto')} • {d.percent}%
-                <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${d.cancelledAt ? 'bg-gray-100 text-gray-600' : d.active ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{d.cancelledAt ? t('creator.prCancelled') : d.active ? t('creator.prActive') : t('creator.prInactive')}</span>
+                <span className={`ms-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${d.cancelledAt ? 'bg-gray-100 text-gray-600' : d.active ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{d.cancelledAt ? t('creator.prCancelled') : d.active ? t('creator.prActive') : t('creator.prInactive')}</span>
               </p>
               <p className="text-xs text-gray-500">{fmt(d.startsAt)} - {fmt(d.endsAt)} • {t('creator.prUsed')} {d.redemptionCount}{d.maxRedemptions ? `/${d.maxRedemptions}` : ''} • {t('creator.prBy')} {d.createdByRole === 'CREATOR' ? t('creator.prCreator') : t('creator.prCoop')}{d.reason ? ` • ${d.reason}` : ''}</p>
             </div>

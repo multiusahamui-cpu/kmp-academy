@@ -207,3 +207,13 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Bahasa kanan-ke-kiri (Arab): panah arah ikut dibalik. Properti `scale` tidak menimpa transform Tailwind. */
+[dir="rtl"] .lucide-arrow-left,
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-chevron-left,
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-chevrons-left,
+[dir="rtl"] .lucide-chevrons-right {
+  scale: -1 1;
+}

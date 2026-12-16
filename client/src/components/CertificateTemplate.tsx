@@ -53,7 +53,7 @@ const CertificateTemplate: React.FC<CertificateTemplateProps> = ({
         {/* Toolbar */}
         <div className="bg-gray-800 text-white p-4 flex justify-between items-center no-print">
           <h3 className="font-bold flex items-center">
-            <Award className="mr-2" /> {t("misc.cePreview")}
+            <Award className="me-2" /> {t("misc.cePreview")}
           </h3>
           <div className="flex gap-2">
             <button
@@ -111,7 +111,7 @@ const CertificateTemplate: React.FC<CertificateTemplateProps> = ({
 
             {/* Signature Section */}
             <div
-              className={`flex justify-between px-10 items-end mt-12 text-left`}
+              className={`flex justify-between px-10 items-end mt-12 text-start`}
             >
               {/* Direktur (Always Primary) */}
               <div className="text-center">
@@ -168,7 +168,7 @@ const CertificateTemplate: React.FC<CertificateTemplateProps> = ({
               </div>
             )}
 
-            <div className="absolute bottom-4 right-4 text-[10px] text-gray-400 font-mono">
+            <div className="absolute bottom-4 end-4 text-[10px] text-gray-400 font-mono">
               {t("misc.ceFoot", { n: data.serial ?? data.id, t: data.courseType, q: data.serial ? `?no=${data.serial}` : "" })}
             </div>
           </div>

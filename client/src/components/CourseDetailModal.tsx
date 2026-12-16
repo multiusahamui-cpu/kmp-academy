@@ -46,7 +46,7 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
         {/* Close Button Mobile */}
         <button 
           onClick={onClose}
-          className="absolute top-4 right-4 z-20 p-2 bg-black/50 text-white rounded-full md:hidden"
+          className="absolute top-4 end-4 z-20 p-2 bg-black/50 text-white rounded-full md:hidden"
         >
           <X size={20} />
         </button>
@@ -86,7 +86,7 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                        </p>
                     )}
                     {(course.ntk || (course.edition ?? 1) > 1) && (
-                       <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{(course.edition ?? 1) > 1 && <span className="mr-2 rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">{t('shop.editionBadge', { n: course.edition ?? 1 })}</span>}{course.ntk && <>NTK {course.ntk}</>}</p>
+                       <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{(course.edition ?? 1) > 1 && <span className="me-2 rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">{t('shop.editionBadge', { n: course.edition ?? 1 })}</span>}{course.ntk && <>NTK {course.ntk}</>}</p>
                     )}
                     {(course.rewardPointPercentEffective ?? 0) > 0 && (course.finalPrice ?? course.price) > 0 && (
                        <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">{t('shop.rewardPoints', { p: Math.floor(((course.finalPrice ?? course.price) * (course.rewardPointPercentEffective ?? 0)) / 100 / 1000).toLocaleString('id-ID'), pct: course.rewardPointPercentEffective ?? 0 })}</p>
@@ -108,13 +108,13 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     }}
                     className="w-full py-3 bg-digitalcoop-600 hover:bg-digitalcoop-700 text-white rounded-xl font-bold shadow-lg flex items-center justify-center transition"
                  >
-                    <ShoppingBag size={18} className="mr-2" /> {(course.finalPrice ?? course.price) === 0 ? t('shop.registerFree') : t('shop.buyCourse')}
+                    <ShoppingBag size={18} className="me-2" /> {(course.finalPrice ?? course.price) === 0 ? t('shop.registerFree') : t('shop.buyCourse')}
                  </button>
                  <button 
                     onClick={() => onToggleWishlist(course)}
                     className={`w-full py-3 border rounded-xl font-bold flex items-center justify-center transition ${isInWishlist ? 'border-pink-500 text-pink-500 bg-pink-50 dark:bg-pink-900/20' : 'border-gray-300 dark:border-slate-600 text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800'}`}
                  >
-                    <Heart size={18} className="mr-2" fill={isInWishlist ? "currentColor" : "none"} /> 
+                    <Heart size={18} className="me-2" fill={isInWishlist ? "currentColor" : "none"} /> 
                     {isInWishlist ? t('shop.savedWishlist') : t('shop.saveWishlist')}
                  </button>
               </div>
@@ -125,7 +125,7 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
         <div className="w-full md:w-3/5 bg-white dark:bg-slate-900 flex flex-col max-h-[50vh] md:max-h-[90vh]">
            {/* Header Desktop */}
            <div className="hidden md:flex justify-between items-start p-6 border-b border-gray-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white leading-tight pr-8">{course.title}</h2>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white leading-tight pe-8">{course.title}</h2>
               <button onClick={onClose} className="text-gray-400 hover:text-red-500 transition"><X size={24} /></button>
            </div>
 
@@ -136,9 +136,9 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                     {course.description}
                  </p>
                  <div className="flex items-center gap-4 mt-4 text-xs text-gray-500 dark:text-slate-400">
-                    <span className="flex items-center"><User size={14} className="mr-1"/> {course.instructor}</span>
-                    <span className="flex items-center"><PlayCircle size={14} className="mr-1"/> {t('shop.sessionsCount', { n: course.sessions })}</span>
-                    <span className="flex items-center"><Clock size={14} className="mr-1"/> {t('shop.lifetimeAccess')}</span>
+                    <span className="flex items-center"><User size={14} className="me-1"/> {course.instructor}</span>
+                    <span className="flex items-center"><PlayCircle size={14} className="me-1"/> {t('shop.sessionsCount', { n: course.sessions })}</span>
+                    <span className="flex items-center"><Clock size={14} className="me-1"/> {t('shop.lifetimeAccess')}</span>
                  </div>
               </div>
 
@@ -158,7 +158,7 @@ const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
                              <div className="flex-1">
                                 <div className="flex justify-between items-start">
                                    <h4 className="text-sm font-bold text-gray-800 dark:text-slate-200">{mod.title}</h4>
-                                   <span className="text-[10px] text-gray-400 font-mono ml-2">{mod.duration}</span>
+                                   <span className="text-[10px] text-gray-400 font-mono ms-2">{mod.duration}</span>
                                 </div>
                                 <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{mod.description}</p>
                              </div>

@@ -79,7 +79,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
       >
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1522202176988-66273c2fd55f?ixlib=rb-1.2.1&auto=format&fit=crop&w=1951&q=80')] bg-cover bg-center opacity-10 mix-blend-overlay"></div>
         <div className="absolute inset-0 bg-gradient-to-t from-digitalcoop-950 dark:from-slate-950 via-digitalcoop-900/70 to-transparent"></div>
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-gold-400/20 blur-3xl"></div>
+        <div className="absolute -top-24 -end-24 w-96 h-96 rounded-full bg-gold-400/20 blur-3xl"></div>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 md:py-32 relative z-10">
           <div className="max-w-3xl">
             <span className="inline-block px-4 py-1.5 rounded-full bg-digitalcoop-500/20 border border-digitalcoop-400/30 text-digitalcoop-200 text-xs font-bold uppercase tracking-wider mb-6">
@@ -124,7 +124,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
       {/* Stats Section */}
       <div className="bg-digitalcoop-50 dark:bg-slate-900 border-b border-digitalcoop-100 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center divide-x divide-gray-200 dark:divide-slate-800/50">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center divide-x rtl:divide-x-reverse divide-gray-200 dark:divide-slate-800/50">
             <div>
               <div className="font-sans text-4xl font-extrabold text-digitalcoop-gradient mb-1">
                 {fmtNumber(stats?.instructors)}
@@ -165,7 +165,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
       <div id="courses" className="py-20 bg-gray-50 dark:bg-slate-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row justify-between items-end mb-12 gap-4">
-            <div className="text-center md:text-left">
+            <div className="text-center md:text-start">
               <h2 className="font-sans text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-2 flex items-center justify-center md:justify-start gap-3">
                 <TrendingUp className="text-red-500" /> {t("landing.popularTitle")}
               </h2>
@@ -199,7 +199,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
                 className="bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition duration-300 border border-gray-100 dark:border-slate-800 group flex flex-col relative"
               >
                 {/* Ranking Badge */}
-                <div className={`absolute top-0 left-0 font-bold text-xs px-3 py-1 rounded-br-lg z-20 shadow-sm ${course.studentsEnrolled > 0 ? "bg-yellow-400 text-yellow-900" : "bg-digitalcoop-100 text-digitalcoop-800"}`}>
+                <div className={`absolute top-0 start-0 font-bold text-xs px-3 py-1 rounded-ee-lg z-20 shadow-sm ${course.studentsEnrolled > 0 ? "bg-yellow-400 text-yellow-900" : "bg-digitalcoop-100 text-digitalcoop-800"}`}>
                   {course.studentsEnrolled > 0 ? t("landing.bestSeller", { n: index + 1 }) : t("landing.badgeNew")}
                 </div>
 
@@ -212,10 +212,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
                       className="w-full h-full object-cover transform group-hover:scale-110 transition duration-700"
                     />
                   )}
-                  <div className="absolute top-4 right-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 py-1 rounded-full text-xs font-bold text-gray-800 dark:text-white uppercase tracking-wide shadow-sm">
+                  <div className="absolute top-4 end-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 py-1 rounded-full text-xs font-bold text-gray-800 dark:text-white uppercase tracking-wide shadow-sm">
                     {course.type}
                   </div>
-                  {course.language && course.language !== 'id' && <LangBadge code={course.language} className="absolute bottom-3 left-3 shadow-sm" />}
+                  {course.language && course.language !== 'id' && <LangBadge code={course.language} className="absolute bottom-3 start-3 shadow-sm" />}
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
                   {/* Categories */}
@@ -236,10 +236,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
 
                   <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100 dark:border-slate-800">
                     <div className="flex items-center text-xs text-gray-600 dark:text-slate-400 font-medium">
-                      <Users size={14} className="mr-1.5 text-digitalcoop-500" />
+                      <Users size={14} className="me-1.5 text-digitalcoop-500" />
                       {fmtNumber(course.studentsEnrolled)} {t("landing.studentsWord")}
                     </div>
-                    <div className="text-right">
+                    <div className="text-end">
                       {course.discountPercent > 0 && (
                         <span className="block text-[11px] text-gray-400 line-through leading-none">{rupiah(course.price)}</span>
                       )}
@@ -276,7 +276,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
 
               <div className="space-y-4">
                 <div className="flex items-start">
-                  <Target className="text-red-500 mt-1 mr-3 flex-shrink-0" />
+                  <Target className="text-red-500 mt-1 me-3 flex-shrink-0" />
                   <div>
                     <h4 className="font-bold text-gray-900 dark:text-white">
                       {t("landing.missionTitle")}
@@ -287,7 +287,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
                   </div>
                 </div>
                 <div className="flex items-start">
-                  <Shield className="text-blue-500 mt-1 mr-3 flex-shrink-0" />
+                  <Shield className="text-blue-500 mt-1 me-3 flex-shrink-0" />
                   <div>
                     <h4 className="font-bold text-gray-900 dark:text-white">
                       {t("landing.certTitle")}
@@ -298,7 +298,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
                   </div>
                 </div>
                 <div className="flex items-start">
-                  <Zap className="text-yellow-500 mt-1 mr-3 flex-shrink-0" />
+                  <Zap className="text-yellow-500 mt-1 me-3 flex-shrink-0" />
                   <div>
                     <h4 className="font-bold text-gray-900 dark:text-white">
                       {t("landing.techTitle")}

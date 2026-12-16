@@ -40,7 +40,7 @@ const ClassDetailView: React.FC<{ id: string; onBack: () => void; onChanged: () 
                 {data.class.description && <p className="text-gray-500 dark:text-slate-400">{data.class.description}</p>}
                 {data.class.archived && <p className="text-xs text-red-600 font-bold mt-1">{t('mentor.archived')}</p>}
               </div>
-              <div className="text-right text-sm">
+              <div className="text-end text-sm">
                 {data.class.courseId ? (
                   <p className="text-xs text-gray-500 max-w-[14rem]">{t('mentor.paidWs')}</p>
                 ) : (
@@ -50,7 +50,7 @@ const ClassDetailView: React.FC<{ id: string; onBack: () => void; onChanged: () 
                     <button onClick={() => confirm(t('mentor.codeAsk')) && void act(() => classesApi.newCode(id), t('mentor.codeDone'))} className="text-xs underline text-gray-500">{t('mentor.codeBtn')}</button>
                   </>
                 )}
-                <button onClick={() => void act(() => classesApi.update(id, { name: data.class.name, description: data.class.description ?? '', archived: !data.class.archived }))} className="text-xs underline text-gray-500 ml-3">{data.class.archived ? t('mentor.activate') : t('mentor.archive')}</button>
+                <button onClick={() => void act(() => classesApi.update(id, { name: data.class.name, description: data.class.description ?? '', archived: !data.class.archived }))} className="text-xs underline text-gray-500 ms-3">{data.class.archived ? t('mentor.activate') : t('mentor.archive')}</button>
               </div>
             </div>
             {msg && <p role="status" className="text-sm text-gray-700 dark:text-slate-300">{msg}</p>}
@@ -63,7 +63,7 @@ const ClassDetailView: React.FC<{ id: string; onBack: () => void; onChanged: () 
               {data.members.length === 0 ? (
                 <Empty>{t('mentor.noMembers')}</Empty>
               ) : (
-                <table className="w-full text-sm text-left">
+                <table className="w-full text-sm text-start">
                   <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('mentor.colName')}</th><th>{t('mentor.colGrade')}</th><th></th></tr></thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                     {data.members.map((m) => (
@@ -78,8 +78,8 @@ const ClassDetailView: React.FC<{ id: string; onBack: () => void; onChanged: () 
                             </form>
                           ) : m.grade === null ? '-' : <span className="font-mono font-bold">{m.grade}{m.gradeNote ? <span className="font-sans font-normal text-xs text-gray-500">, {m.gradeNote}</span> : null}</span>}
                         </td>
-                        <td className="text-right whitespace-nowrap">
-                          <button onClick={() => setGrading({ userId: m.userId, grade: m.grade === null ? '' : String(m.grade), note: m.gradeNote ?? '' })} className="text-xs underline mr-3">{t('mentor.grade')}</button>
+                        <td className="text-end whitespace-nowrap">
+                          <button onClick={() => setGrading({ userId: m.userId, grade: m.grade === null ? '' : String(m.grade), note: m.gradeNote ?? '' })} className="text-xs underline me-3">{t('mentor.grade')}</button>
                           <button onClick={() => confirm(t('mentor.removeAsk', { n: m.name })) && void act(() => classesApi.removeMember(id, m.userId))} className="text-xs underline text-red-600">{t('mentor.remove')}</button>
                         </td>
                       </tr>
@@ -146,7 +146,7 @@ const ClassRoom: React.FC = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Users className="mr-3 text-digitalcoop-600" /> {t('mentor.title')}</h2>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Users className="me-3 text-digitalcoop-600" /> {t('mentor.title')}</h2>
           <p className="text-gray-500 dark:text-slate-400">{t('mentor.sub')}</p>
         </div>
         <button onClick={() => setForm(!form)} className="px-4 py-2 bg-digitalcoop-600 text-white rounded-lg text-sm font-bold">{t('mentor.newClass')}</button>
@@ -167,9 +167,9 @@ const ClassRoom: React.FC = () => {
         ) : (
           <div className="grid md:grid-cols-2 gap-4">
             {data?.map((c) => (
-              <button key={c.id} onClick={() => setOpenId(c.id)} className="text-left">
+              <button key={c.id} onClick={() => setOpenId(c.id)} className="text-start">
                 <Card className="hover:border-digitalcoop-300">
-                  <h3 className="font-bold text-gray-900 dark:text-white">{c.name}{c.archived && <span className="text-xs text-red-600 ml-2">{t('mentor.archShort')}</span>}</h3>
+                  <h3 className="font-bold text-gray-900 dark:text-white">{c.name}{c.archived && <span className="text-xs text-red-600 ms-2">{t('mentor.archShort')}</span>}</h3>
                   <p className="text-sm text-gray-500 dark:text-slate-400">{t('mentor.membersN', { n: num(c.members) })}</p>
                   <p className="text-xs text-gray-500 mt-1">{c.nextSession ? t('mentor.nextSession', { d: dateTimeId(c.nextSession) }) : t('mentor.noUpcoming')}</p>
                 </Card>

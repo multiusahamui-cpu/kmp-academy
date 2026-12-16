@@ -94,7 +94,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 text-white/70 hover:text-white transition"
+            className="absolute top-4 end-4 text-white/70 hover:text-white transition"
           >
             <X size={24} />
           </button>
@@ -145,13 +145,13 @@ const AuthModal: React.FC<AuthModalProps> = ({
                 </label>
                 <div className="relative">
                   <User
-                    className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
+                    className="absolute start-3 top-1/2 transform -translate-y-1/2 text-gray-400"
                     size={18}
                   />
                   <input
                     type="text"
                     required
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
+                    className="w-full ps-10 pe-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
                     placeholder={t("auth.namePlaceholder")}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -166,14 +166,14 @@ const AuthModal: React.FC<AuthModalProps> = ({
               </label>
               <div className="relative">
                 <Mail
-                  className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
+                  className="absolute start-3 top-1/2 transform -translate-y-1/2 text-gray-400"
                   size={18}
                 />
                 <input
                   type={mode === "LOGIN" ? "text" : "email"}
                   required
                   autoComplete={mode === "LOGIN" ? "username" : "email"}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
+                  className="w-full ps-10 pe-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
                   placeholder={mode === "LOGIN" ? t("auth.emailPlaceholderLogin") : t("auth.emailPlaceholderReg")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -203,7 +203,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
               </label>
               <div className="relative">
                 <Lock
-                  className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
+                  className="absolute start-3 top-1/2 transform -translate-y-1/2 text-gray-400"
                   size={18}
                 />
                 <input
@@ -213,7 +213,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
                   autoComplete={
                     mode === "LOGIN" ? "current-password" : "new-password"
                   }
-                  className="w-full pl-10 pr-10 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
+                  className="w-full ps-10 pe-10 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:ring-2 focus:ring-digitalcoop-500 outline-none"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -221,7 +221,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute end-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -229,7 +229,7 @@ const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {mode === "LOGIN" && (
-              <div className="text-right -mt-3">
+              <div className="text-end -mt-3">
                 <button type="button" onClick={() => { setForgot(true); setDoneMsg(""); setErrorMsg(""); }} className="text-xs font-bold text-digitalcoop-600 hover:underline">
                   {t("auth.forgotPassword")}
                 </button>
@@ -267,13 +267,13 @@ const AuthModal: React.FC<AuthModalProps> = ({
             >
               {isLoading ? (
                 <>
-                  <Loader2 size={18} className="mr-2 animate-spin" />{" "}
+                  <Loader2 size={18} className="me-2 animate-spin" />{" "}
                   {t("auth.processing")}
                 </>
               ) : (
                 <>
                   {mode === "LOGIN" ? t("auth.loginNow") : t("auth.createAccount")}{" "}
-                  <ArrowRight size={18} className="ml-2" />
+                  <ArrowRight size={18} className="ms-2" />
                 </>
               )}
             </button>

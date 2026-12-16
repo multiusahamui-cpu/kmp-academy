@@ -128,9 +128,9 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void; onBuyVoucher?: () => vo
           <p className="mt-2 text-sm text-gray-500 dark:text-slate-400">{t('lapak.noHistory')}</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-start text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-600 dark:bg-slate-800 dark:text-slate-300">
-                <tr><th className="px-3 py-2">{t('lapak.thDate')}</th><th className="px-3 py-2">{t('lapak.thMethod')}</th><th className="px-3 py-2">{t('lapak.thMonths')}</th><th className="px-3 py-2 text-right">{t('lapak.thPaid')}</th><th className="px-3 py-2 text-right">{t('lapak.thNodes')}</th><th className="px-3 py-2">{t('lapak.thPeriod')}</th></tr>
+                <tr><th className="px-3 py-2">{t('lapak.thDate')}</th><th className="px-3 py-2">{t('lapak.thMethod')}</th><th className="px-3 py-2">{t('lapak.thMonths')}</th><th className="px-3 py-2 text-end">{t('lapak.thPaid')}</th><th className="px-3 py-2 text-end">{t('lapak.thNodes')}</th><th className="px-3 py-2">{t('lapak.thPeriod')}</th></tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {data.history.map((h) => (
@@ -138,8 +138,8 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void; onBuyVoucher?: () => vo
                     <td className="whitespace-nowrap px-3 py-2">{date(h.createdAt)}</td>
                     <td className="px-3 py-2">{methodLabel(h.method)}</td>
                     <td className="px-3 py-2">{h.months}</td>
-                    <td className="px-3 py-2 text-right font-mono">{h.method === 'NODE' ? '–' : rupiah(Number(h.amount))}</td>
-                    <td className={`px-3 py-2 text-right font-mono font-bold ${h.method === 'NODE' ? 'text-gray-600 dark:text-slate-300' : 'text-digitalcoop-700 dark:text-digitalcoop-300'}`}>{h.method === 'NODE' ? `−${h.nodesSpent}` : `+${h.nodesGranted ?? 0}`}</td>
+                    <td className="px-3 py-2 text-end font-mono">{h.method === 'NODE' ? '–' : rupiah(Number(h.amount))}</td>
+                    <td className={`px-3 py-2 text-end font-mono font-bold ${h.method === 'NODE' ? 'text-gray-600 dark:text-slate-300' : 'text-digitalcoop-700 dark:text-digitalcoop-300'}`}>{h.method === 'NODE' ? `−${h.nodesSpent}` : `+${h.nodesGranted ?? 0}`}</td>
                     <td className="whitespace-nowrap px-3 py-2">{date(h.periodStart)} – {date(h.periodEnd)}</td>
                   </tr>
                 ))}

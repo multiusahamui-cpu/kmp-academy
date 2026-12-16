@@ -41,7 +41,7 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
     <input type="number" className={input} value={v} min={min} max={max} step={step} onChange={(e) => set(Math.max(min, Math.min(max, Number(e.target.value) || 0)))} />
   );
   const row = (k: string, v: React.ReactNode, strong = false) => (
-    <div className={`flex justify-between gap-3 py-1 text-sm ${strong ? 'font-bold text-gray-900 dark:text-white' : 'text-gray-700 dark:text-slate-300'}`}><span>{k}</span><span className="text-right">{v}</span></div>
+    <div className={`flex justify-between gap-3 py-1 text-sm ${strong ? 'font-bold text-gray-900 dark:text-white' : 'text-gray-700 dark:text-slate-300'}`}><span>{k}</span><span className="text-end">{v}</span></div>
   );
 
   return (
@@ -54,14 +54,14 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
 
         <section className="space-y-2">
           <h3 className="font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{t('studio.gHowTitle')}</h3>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-700 dark:text-slate-300">
+          <ol className="list-decimal space-y-1 ps-5 text-sm text-gray-700 dark:text-slate-300">
             {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`studio.gHow${i}`)}</li>)}
           </ol>
         </section>
 
         <section className="mt-5 space-y-2">
           <h3 className="font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{t('studio.gStdTitle')}</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-slate-300">
+          <ul className="list-disc space-y-1 ps-5 text-sm text-gray-700 dark:text-slate-300">
             {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`studio.gStd${i}`)}</li>)}
           </ul>
           <pre dir="ltr" className="overflow-x-auto rounded-lg bg-gray-100 p-3 font-mono text-xs text-gray-800 dark:bg-slate-800 dark:text-slate-200">{'```bash\npm2 restart garuda-academy\n```'}</pre>
@@ -73,12 +73,12 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="rounded-xl bg-digitalcoop-50 p-3 text-sm dark:bg-digitalcoop-900/20">
               <div className="font-bold dark:text-white">{t('studio.gOneLapak', { n: per.nodes, a: rp(per.price) })}</div>
-              <ul className="mt-1 list-disc pl-5 text-gray-700 dark:text-slate-300">
+              <ul className="mt-1 list-disc ps-5 text-gray-700 dark:text-slate-300">
                 <li>{t('studio.gAddAi', { a: tok(per.aiBudgetRp) })}</li>
                 <li>{t('studio.gAddMb', { mb: per.quotaMb })}</li>
               </ul>
             </div>
-            <ul className="list-disc space-y-1 pl-5 text-xs text-gray-600 dark:text-slate-400">
+            <ul className="list-disc space-y-1 ps-5 text-xs text-gray-600 dark:text-slate-400">
               <li>{t('studio.gRule1')}</li>
               <li>{t('studio.gRule2')}</li>
               <li>{t('studio.gRule3')}</li>
@@ -141,7 +141,7 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
 
         <section className="mt-5 space-y-1">
           <h3 className="font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{t('studio.gTipsTitle')}</h3>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-gray-700 dark:text-slate-300">
+          <ul className="list-disc space-y-0.5 ps-5 text-sm text-gray-700 dark:text-slate-300">
             {[1, 2, 3, 4].map((i) => <li key={i}>{t(`studio.gTip${i}`)}</li>)}
           </ul>
         </section>

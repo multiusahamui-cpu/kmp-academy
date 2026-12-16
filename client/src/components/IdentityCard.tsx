@@ -161,7 +161,7 @@ const IdentityCard: React.FC<IdentityCardProps> = ({
                 <p className={`font-sans text-xs font-bold uppercase tracking-wider opacity-90 truncate max-w-[200px] ${style.isPremium ? 'text-yellow-500' : ''}`}>{name}</p>
              </div>
 
-             <div className="text-right flex flex-col items-end">
+             <div className="text-end flex flex-col items-end">
                 <p className="text-[7px] uppercase font-bold opacity-75 mb-0.5">{t('misc.cardIssued')}</p>
                 <p className="font-mono text-sm font-bold tracking-wide">{sinceLabel}</p>
              </div>
