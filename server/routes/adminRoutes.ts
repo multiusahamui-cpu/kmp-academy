@@ -2,6 +2,7 @@
 import * as workshop from "../controllers/workshopController";
 import * as payout from "../controllers/payoutController";
 import * as kyc from "../controllers/kycController";
+import * as hrPartner from "../controllers/hrPartnerController";
 import { Router } from "express";
 import * as admin from "../controllers/adminController";
 import { authenticateToken, requireRole } from "../middleware/auth";
@@ -31,6 +32,9 @@ router.get("/users", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), ad
 
 // Daftar tunggu calon mentor/creator: diputuskan Direktur (penilai kompetensi). Penerbitan kartu manual tetap Admin/Superadmin.
 router.get("/applications", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), admin.listRoleApplications);
+router.get("/hr-partners", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), hrPartner.adminListPartners);
+router.get("/hr-partners/:id/doc", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), hrPartner.adminPartnerDoc);
+router.post("/hr-partners/:id/decision", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), hrPartner.adminDecidePartner);
 router.post("/applications/:id/decision", requireRole(["ADMIN_SYSTEM", "SUPERADMIN", "DIRECTOR"]), admin.decideRoleApplication);
 router.post("/users/:id/card", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), admin.issueUserCard);
 router.post("/users/:id/status", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), userStatus.changeUserStatus);

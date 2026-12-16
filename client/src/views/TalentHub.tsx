@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Award, GraduationCap, Loader2, MapPin, Search } from 'lucide-react';
+import { Award, BadgeCheck, GraduationCap, Loader2, MapPin, Search } from 'lucide-react';
 import { apiMessage } from '../services/classes';
 import { formatLongDate } from '../services/learning';
 import { useT } from '../i18n';
 import { talentApi, type TalentCard, type TalentPublic } from '../services/talent';
+import { hrPartnerApi, type HrPartner as HrPartnerInfo } from '../services/hrPartner';
+import { setNextView } from '../services/navigate';
 
 const input = 'w-full p-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded';
 const KINDS = ['EXAM', 'COMPLETION', 'PARTICIPATION'];
@@ -49,16 +51,21 @@ const Profile: React.FC<{ slug: string }> = ({ slug }) => {
   const t = useT();
   const [p, setP] = useState<TalentPublic | null>(null);
   const [missing, setMissing] = useState(false);
-  const [f, setF] = useState({ senderName: '', company: '', senderEmail: '', message: '' });
+  const [message, setMessage] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  // Hanya Mitra HR terverifikasi yang bisa mengirim pesan. null = belum masuk; undefined = sedang dimuat.
+  const [partner, setPartner] = useState<HrPartnerInfo | null | undefined>(undefined);
   useEffect(() => { talentApi.profile(slug).then(setP).catch(() => setMissing(true)); }, [slug]);
+  useEffect(() => { hrPartnerApi.me().then((r) => setPartner(r.partner ?? { status: 'DRAFT', companyName: '' } as HrPartnerInfo)).catch(() => setPartner(null)); }, []);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setMsg('');
-    try { await talentApi.inquire(slug, f); setMsg(t('misc.tkSent')); setF({ senderName: '', company: '', senderEmail: '', message: '' }); } catch (err) { setMsg(apiMessage(err, t('misc.tkSendFail'))); } finally { setBusy(false); }
+    try { await talentApi.inquire(slug, message); setMsg(t('misc.tkSent')); setMessage(''); } catch (err) { setMsg(apiMessage(err, t('misc.tkSendFail'))); } finally { setBusy(false); }
   };
+  /** Ke Academy (masuk/daftar), lalu langsung ke halaman Mitra HR. */
+  const toPartner = () => { setNextView('hr-partner'); window.location.href = '/'; };
   if (missing) return <p className="text-center py-16 text-gray-500">{t('misc.tkMissing')}</p>;
   if (!p) return <div className="text-center py-16"><Loader2 className="animate-spin inline" /></div>;
   return (
@@ -101,13 +108,21 @@ const Profile: React.FC<{ slug: string }> = ({ slug }) => {
       </div>
       <form onSubmit={send} className="border border-gray-200 dark:border-slate-800 rounded-lg p-5 bg-white dark:bg-slate-900 space-y-3 h-fit">
         <h3 className="font-bold dark:text-white">{t('misc.tkContact', { n: p.name.split(' ')[0] })}</h3>
-        <p className="text-xs text-gray-500">{t('misc.tkContactNote')}</p>
-        <input required value={f.senderName} onChange={(e) => setF({ ...f, senderName: e.target.value })} placeholder={t('misc.tkName')} className={input} />
-        <input required value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} placeholder={t('misc.tkCompany')} className={input} />
-        <input required type="email" value={f.senderEmail} onChange={(e) => setF({ ...f, senderEmail: e.target.value })} placeholder={t('misc.tkEmail')} className={input} />
-        <textarea required minLength={20} maxLength={1000} rows={4} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} placeholder={t('misc.tkMsgPh')} className={input} />
-        {msg && <p role="status" className="text-sm text-gray-700 dark:text-slate-300">{msg}</p>}
-        <button disabled={busy} type="submit" className="w-full py-2 bg-digitalcoop-600 text-white rounded font-bold disabled:opacity-50">{t('misc.tkSend')}</button>
+        {partner === undefined ? <div className="text-center"><Loader2 className="animate-spin inline" /></div>
+          : partner?.status === 'VERIFIED' ? (
+            <>
+              <p className="flex items-center gap-1 text-xs font-semibold text-green-700"><BadgeCheck size={14} /> {t('misc.tkAsPartner', { c: partner.companyName })}</p>
+              <p className="text-xs text-gray-500">{t('misc.tkContactNote')}</p>
+              <textarea required minLength={20} maxLength={1000} rows={5} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('misc.tkMsgPh')} className={input} />
+              {msg && <p role="status" className="text-sm text-gray-700 dark:text-slate-300">{msg}</p>}
+              <button disabled={busy || message.trim().length < 20} type="submit" className="w-full py-2 bg-digitalcoop-600 text-white rounded font-bold disabled:opacity-50">{t('misc.tkSend')}</button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-gray-600 dark:text-slate-300">{partner === null ? t('misc.tkPartnerOnly') : partner.status === 'PENDING' ? t('misc.tkPartnerPending') : t('misc.tkPartnerApply')}</p>
+              <button type="button" onClick={toPartner} className="w-full py-2 bg-digitalcoop-600 text-white rounded font-bold">{partner === null ? t('misc.tkPartnerLogin') : t('misc.tkPartnerOpen')}</button>
+            </>
+          )}
       </form>
     </div>
   );

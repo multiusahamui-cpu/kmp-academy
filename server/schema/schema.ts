@@ -1072,10 +1072,45 @@ export const talentInquiries = academySchema.table("talent_inquiries", {
   company: varchar("company", { length: 120 }).notNull(),
   senderEmail: varchar("sender_email", { length: 200 }).notNull(),
   message: text("message").notNull(),
+  // Mitra HR terverifikasi yang mengirim (pesan lama sebelum ada mitra: null).
+  partnerId: uuid("partner_id").references((): AnyPgColumn => hrPartners.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => ({
   profileIdx: index("talent_inquiries_profile_idx").on(t.profileId, t.createdAt),
+  partnerIdx: index("talent_inquiries_partner_idx").on(t.partnerId, t.createdAt),
 }));
+
+// Mitra HR (Industry Hub): perusahaan terverifikasi yang boleh mengirim pesan ke talenta. Satu akun = satu mitra.
+// Email kantor diverifikasi dengan kode OTP (domainnya harus sama dengan situs perusahaan); dokumen NIB/akta diperiksa Admin.
+export const hrPartners = academySchema.table("hr_partners", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  status: varchar("status", { length: 12 }).notNull().default("DRAFT"),
+  companyName: varchar("company_name", { length: 150 }).notNull().default(""),
+  nib: varchar("nib", { length: 13 }).notNull().default(""),
+  website: varchar("website", { length: 200 }).notNull().default(""),
+  picName: varchar("pic_name", { length: 100 }).notNull().default(""),
+  picTitle: varchar("pic_title", { length: 100 }).notNull().default(""),
+  phone: varchar("phone", { length: 20 }),
+  workEmail: varchar("work_email", { length: 200 }).notNull().default(""),
+  workEmailVerifiedAt: timestamp("work_email_verified_at"),
+  otpHash: varchar("otp_hash", { length: 64 }),
+  otpExpiresAt: timestamp("otp_expires_at"),
+  otpAttempts: integer("otp_attempts").notNull().default(0),
+  otpSentAt: timestamp("otp_sent_at"),
+  docKey: text("doc_key"),
+  docMime: varchar("doc_mime", { length: 50 }),
+  submittedAt: timestamp("submitted_at"),
+  reviewNote: text("review_note"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("hr_partners_user_uq").on(t.userId),
+  index("hr_partners_status_idx").on(t.status, t.submittedAt),
+  check("hr_partners_status_ck", sql`${t.status} in ('DRAFT', 'PENDING', 'VERIFIED', 'REJECTED', 'SUSPENDED')`),
+]);
 
 // --- PROGRAM NODE (MODUL TERPISAH) ---
 export const nodeRuleVersions = nodeProgramSchema.table("rule_versions", {
