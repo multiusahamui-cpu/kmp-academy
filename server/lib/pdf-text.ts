@@ -127,9 +127,20 @@ export const breakLines = (toks: Tok[], width: number, space: number): Tok[][] =
   const lines: Tok[][] = [];
   let cur: Tok[] = [];
   let w = 0;
+  const widthOf = (ts: Tok[]) => ts.reduce((s, t, i) => s + t.w + (i > 0 && t.gap ? space : 0), 0);
   for (const t of toks) {
     const add = (cur.length && t.gap ? space : 0) + t.w;
-    if (cur.length && t.brk && w + add > width) { lines.push(cur); cur = [t]; w = t.w; continue; }
+    if (cur.length && w + add > width) {
+      // Pindah baris di titik potong terakhir (sebelum t bila boleh, selain itu mundur ke kata yang boleh dipotong).
+      let j = t.brk ? cur.length : -1;
+      if (j < 0) for (let k = cur.length - 1; k > 0; k--) if (cur[k].brk) { j = k; break; }
+      if (j > 0) {
+        lines.push(cur.slice(0, j));
+        cur = [...cur.slice(j), t];
+        w = widthOf(cur);
+        continue;
+      }
+    }
     cur.push(t); w += add;
   }
   if (cur.length) lines.push(cur);
@@ -140,7 +151,7 @@ export const breakLines = (toks: Tok[], width: number, space: number): Tok[][] =
 export const placeLine = (line: Tok[], left: number, width: number, space: number, rtl: boolean, align: Align, last: boolean): number[] => {
   const gaps = line.filter((t, i) => i > 0 && t.gap).length;
   const natural = line.reduce((s, t, i) => s + t.w + (i > 0 && t.gap ? space : 0), 0);
-  const extra = align === "justify" && !last && gaps > 0 && (width - natural) / gaps < space * 3 ? (width - natural) / gaps : 0;
+  const extra = align === "justify" && !last && gaps > 0 && natural < width && (width - natural) / gaps < space * 3 ? (width - natural) / gaps : 0;
   const g = space + extra;
   const lw = natural + extra * gaps;
   const startLeft = align === "center" ? left + (width - lw) / 2

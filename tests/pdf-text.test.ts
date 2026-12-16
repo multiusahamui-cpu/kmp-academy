@@ -52,6 +52,13 @@ describe("tata letak kanan-ke-kiri", () => {
     const lines = breakLines(t.map((x) => ({ ...x, w: 10 })), 25, 5);
     expect(lines.map((l) => l.map((x) => x.s).join(""))).toEqual(["สหกรณ์เป็น", "องค์กรKMP"]);
   });
+  it("kata yang tak boleh dipotong ikut pindah ke baris berikutnya; spasi tidak dipampatkan", () => {
+    const t = tokenize("ก ข (UMKM) ค", /[\u0e00-\u0e7f]/, false, false, "th").map((x) => ({ ...x, w: 10 }));
+    const lines = breakLines(t, 50, 5);
+    expect(lines.map((l) => l.map((x) => x.s).join(""))).toEqual(["กข", "(UMKM)ค"]);
+    const wide = toks("أ ب ج");
+    expect(placeLine(wide, 0, 20, 5, true, "justify", false)).toEqual([30, 15, 0].map((x) => x - 20));
+  });
   it("teks kiri-ke-kanan tetap seperti biasa", () => {
     const line = tokenize("a b", AR, false, false).map((t) => ({ ...t, w: 10 }));
     expect(placeLine(line, 0, 100, 5, false, "left", true)).toEqual([0, 15]);
