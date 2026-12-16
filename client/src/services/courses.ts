@@ -100,6 +100,8 @@ export const courseAuthoringApi = {
   deleteModule: (id: string, mid: string) => api.delete(`/courses/${id}/modules/${mid}`),
   reorderModules: (id: string, ids: string[]) => api.put(`/courses/${id}/modules/reorder`, { ids }),
   moduleContent: (id: string, mid: string) => api.get(`/courses/${id}/modules/${mid}/content`),
+  /** Satu bagian (bab) E-Book untuk "Baca di aplikasi". */
+  moduleReader: (id: string, mid: string, part: number) => api.get(`/courses/${id}/modules/${mid}/reader`, { params: { part } }),
   getExam: (id: string) => api.get(`/courses/${id}/exam`),
   saveExam: (id: string, data: { enabled: boolean; passingGrade: number; durationMinutes: number }) => api.put(`/courses/${id}/exam`, data),
   addQuestion: (id: string, data: { question: string; options: string[]; correctIndex: number }) => api.post(`/courses/${id}/exam/questions`, data),

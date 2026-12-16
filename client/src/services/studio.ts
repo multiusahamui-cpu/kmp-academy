@@ -188,3 +188,5 @@ export interface StudioChatMessage { id: string; role: 'USER' | 'AI'; mode: AskM
 
 export const assetUrl = (assetId: string) => `${api.defaults.baseURL}/studio/assets/${assetId}`;
 export const pdfUrl = (projectId: string) => `${api.defaults.baseURL}/studio/projects/${projectId}/pdf`;
+/** EPUB khusus Creator (unduhan). */
+export const epubUrl = (projectId: string) => `${api.defaults.baseURL}/studio/projects/${projectId}/epub`;

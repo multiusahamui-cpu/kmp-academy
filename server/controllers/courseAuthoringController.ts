@@ -14,7 +14,9 @@ import { getConfigInt } from "../lib/system-config";
 import { autoDiscountMap } from "./pricingController";
 import { courseIdRef } from "../lib/sql-refs";
 import { newThumbnailKey, removeOldPublicFile } from "../lib/avatar";
-import { deletePrivate, inspectPrivate, privateAccess, privateUploadTarget, putPrivate, putPublic } from "../lib/storage";
+import { deletePrivate, inspectPrivate, privateAccess, privateUploadTarget, putPrivate, putPublic, readPrivate } from "../lib/storage";
+import { watermarkPdf } from "../lib/pdf-watermark";
+import { parseReader } from "@shared/ebook-reader";
 import { applyPercent } from "@shared/pricing";
 import { AVATAR_MAX_BYTES, detectImageType } from "@shared/profile";
 import {
@@ -38,6 +40,7 @@ import {
   validateQuestionInput,
 } from "@shared/course";
 import { convertToPdf } from "../lib/office-convert";
+import { moduleKeys } from "../lib/course-edition";
 
 const isUuid = (v: unknown): v is string => z.string().uuid().safeParse(v).success;
 const REVIEW_ROLES = ["ADMIN_SYSTEM", "DIRECTOR", "SUPERADMIN"];
@@ -283,7 +286,8 @@ export const updateModule = async (req: any, res: any) => {
     if (!v.ok) return errorResponse(res, v.message, 400);
     const [row] = await db
       .update(courseModules)
-      .set({ title: v.value.title, description: v.value.description || null, textContent: mod.type === "TEXT" ? v.value.textContent : null, isFreePreview: v.value.isFreePreview, updatedAt: new Date() })
+      .set({ title: v.value.title, description: v.value.description || null, // Modul PDF E-Book dari Studio menyimpan teks "Baca di aplikasi" di kolom ini: jangan ikut terhapus saat judul diubah.
+        textContent: mod.type === "TEXT" ? v.value.textContent : mod.textContent, isFreePreview: v.value.isFreePreview, updatedAt: new Date() })
       .where(eq(courseModules.id, mod.id))
       .returning();
     successResponse(res, row, "Modul diperbarui");
@@ -303,7 +307,7 @@ export const deleteModule = async (req: any, res: any) => {
       await tx.update(courseModules).set({ position: sql`${courseModules.position} - 1` }).where(and(eq(courseModules.courseId, course.id), sql`${courseModules.position} > ${mod.position}`));
       await syncSessions(course.id, tx);
     });
-    if (mod.contentKey) await deletePrivate(mod.contentKey);
+    for (const k of moduleKeys(mod)) await deletePrivate(k);
     successResponse(res, null, "Modul dihapus");
   } catch (error) {
     errorResponse(res, "Gagal menghapus modul", 500, error);
@@ -387,8 +391,11 @@ const attachContent = async (mod: typeof courseModules.$inferSelect, key: string
     errorResponse(res, "Isi berkas tidak sesuai jenis modul atau melebihi batas ukuran.", 400);
     return false;
   }
-  await db.update(courseModules).set({ contentKey: key, contentMime: detected.mime, contentSize: info.size, updatedAt: new Date() }).where(eq(courseModules.id, mod.id));
+  // PDF diganti manual: teks "Baca di aplikasi" (bila ada) tidak lagi sama dengan PDF-nya, jadi dilepas beserta gambarnya.
+  const dropReader = mod.type === "PDF" && !!mod.textContent;
+  await db.update(courseModules).set({ contentKey: key, contentMime: detected.mime, contentSize: info.size, ...(dropReader ? { textContent: null } : {}), updatedAt: new Date() }).where(eq(courseModules.id, mod.id));
   if (mod.contentKey && mod.contentKey !== key) await deletePrivate(mod.contentKey);
+  if (dropReader) for (const k of courseImgKeys(mod.textContent)) await deletePrivate(k);
   return true;
 };
 
@@ -480,33 +487,71 @@ export const getModuleContent = async (req: any, res: any) => {
     const { course, mod } = ctx;
     if (mod.type === "TEXT") {
       // Gambar dari Content Studio: URL bertanda tangan (R2) atau lewat server (driver local).
-      const prefix = `courses/${course.contentSourceId ?? course.id}/`;
-      const images: Record<string, string> = {};
-      for (const key of courseImgKeys(mod.textContent)) {
-        if (!key.startsWith(prefix) || key.includes("..")) continue;
-        const access = await privateAccess(key, key.endsWith(".png") ? "image/png" : "image/jpeg", 3600);
-        images[key] = access.type === "redirect" ? access.url : `/api/courses/${course.id}/modules/${mod.id}/image?k=${encodeURIComponent(key)}`;
-      }
+      const images = await imageUrls(course.id, mod, `courses/${course.contentSourceId ?? course.id}/`, mod.textContent ?? "");
       res.setHeader("Cache-Control", "private, no-store");
       return successResponse(res, { type: "TEXT", text: mod.textContent ?? "", images }, "Isi modul");
     }
     if (!mod.contentKey || !mod.contentMime) return errorResponse(res, "Modul ini belum memiliki berkas.", 404);
-    const access = await privateAccess(mod.contentKey, mod.contentMime, 3600);
-    const url = access.type === "redirect" ? access.url : `/api/courses/${course.id}/modules/${mod.id}/file`;
+    // PDF selalu lewat server agar diberi tanda air pembaca; E-Book dari Studio juga bisa dibaca di aplikasi.
+    const isPdf = stampable(mod);
+    const access = isPdf ? null : await privateAccess(mod.contentKey, mod.contentMime, 3600);
+    const url = access?.type === "redirect" ? access.url : `/api/courses/${course.id}/modules/${mod.id}/file`;
+    const reader = mod.type === "PDF" ? parseReader(mod.textContent) : null;
     res.setHeader("Cache-Control", "private, no-store");
-    successResponse(res, { type: mod.type, mime: mod.contentMime, url }, "Isi modul");
+    successResponse(res, { type: mod.type, mime: mod.contentMime, url, readerParts: reader?.map((x) => x.title) ?? [] }, "Isi modul");
   } catch (error) {
     errorResponse(res, "Gagal membuka modul", 500, error);
   }
 };
 
-/** Gambar di modul TEXT untuk driver local. Hanya kunci yang memang disebut di isi modul ini. */
+const imageUrls = async (courseId: string, mod: typeof courseModules.$inferSelect, prefix: string, text: string) => {
+  const images: Record<string, string> = {};
+  for (const key of courseImgKeys(text)) {
+    if (!key.startsWith(prefix) || key.includes("..")) continue;
+    const access = await privateAccess(key, key.endsWith(".png") ? "image/png" : "image/jpeg", 3600);
+    images[key] = access.type === "redirect" ? access.url : `/api/courses/${courseId}/modules/${mod.id}/image?k=${encodeURIComponent(key)}`;
+  }
+  return images;
+};
+
+/** PDF yang diberi tanda air (lewat server). PDF sangat besar dikirim apa adanya agar server tidak kehabisan memori. */
+const WATERMARK_MAX_BYTES = 40 * 1024 * 1024;
+const stampable = (mod: typeof courseModules.$inferSelect) => mod.contentMime === "application/pdf" && (mod.contentSize ?? 0) <= WATERMARK_MAX_BYTES;
+
+const viewerMark = async (userId: string) => {
+  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+  return { name: u?.name ?? "", id: userId };
+};
+
+/**
+ * "Baca di aplikasi" untuk E-Book dari Content Studio: satu bagian (bab) per permintaan, hanya bagi yang boleh membuka
+ * modulnya, dengan nama dan ID pembaca untuk tanda air di layar.
+ */
+export const getModuleReader = async (req: any, res: any) => {
+  try {
+    const ctx = await loadModuleForViewer(req, res);
+    if (!ctx) return;
+    const { course, mod } = ctx;
+    const parts = mod.type === "PDF" ? parseReader(mod.textContent) : null;
+    if (!parts?.length) return errorResponse(res, "E-Book ini hanya tersedia sebagai PDF.", 404);
+    const index = Math.max(0, Math.min(parts.length - 1, Number.parseInt(String(req.query?.part ?? "0"), 10) || 0));
+    const part = parts[index];
+    const images = await imageUrls(course.id, mod, `courses/${course.contentSourceId ?? course.id}/`, part.body);
+    const mark = await viewerMark(req.user.id);
+    res.setHeader("Cache-Control", "private, no-store");
+    successResponse(res, { titles: parts.map((x) => x.title), index, title: part.title, body: part.body, images, mark: { name: mark.name, id: mark.id.slice(0, 8).toUpperCase() } }, "Bagian E-Book");
+  } catch (error) {
+    errorResponse(res, "Gagal membuka E-Book", 500, error);
+  }
+};
+
+/** Gambar di modul TEXT (dan teks pembaca E-Book) untuk driver local. Hanya kunci yang memang disebut di isi modul ini. */
 export const streamModuleImage = async (req: any, res: any) => {
   try {
     const ctx = await loadModuleForViewer(req, res);
     if (!ctx) return;
     const key = typeof req.query?.k === "string" ? req.query.k : "";
-    if (ctx.mod.type !== "TEXT" || !courseImgKeys(ctx.mod.textContent).includes(key) || key.includes("..")) return errorResponse(res, "Gambar tidak ditemukan", 404);
+    if (!["TEXT", "PDF"].includes(ctx.mod.type) || !courseImgKeys(ctx.mod.textContent).includes(key) || key.includes("..")) return errorResponse(res, "Gambar tidak ditemukan", 404);
     const mime = key.endsWith(".png") ? "image/png" : "image/jpeg";
     const access = await privateAccess(key, mime, 300);
     if (access.type === "redirect") return res.redirect(302, access.url);
@@ -525,6 +570,17 @@ export const streamModuleFile = async (req: any, res: any) => {
     if (!ctx) return;
     const { mod } = ctx;
     if (!mod.contentKey || !mod.contentMime) return errorResponse(res, "Modul ini belum memiliki berkas.", 404);
+    if (stampable(mod)) {
+      // PDF diberi tanda air nama dan ID pembaca di setiap halaman.
+      const buf = await readPrivate(mod.contentKey);
+      if (!buf) return errorResponse(res, "Berkas tidak tersedia", 404);
+      let out: Buffer = buf;
+      try { out = await watermarkPdf(buf, await viewerMark(req.user.id)); } catch (e) { console.warn(`[pdf] tanda air gagal modul=${mod.id}: ${(e as Error).message}`); }
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Cache-Control", "private, max-age=600");
+      res.setHeader("Content-Disposition", "inline");
+      return res.end(out);
+    }
     const access = await privateAccess(mod.contentKey, mod.contentMime);
     if (access.type === "redirect") return res.redirect(302, access.url);
     res.setHeader("Content-Type", mod.contentMime);

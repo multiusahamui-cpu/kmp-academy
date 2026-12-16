@@ -26,8 +26,10 @@ import { detectImageType } from "@shared/profile";
 import { LANGS, TRANSLATE_TARGETS, isStudioLang, type TranslationState } from "@shared/studio-lang";
 import { estimateTranslation, startTranslation, unitCount } from "../lib/studio-translate";
 import { pdfFontsReady } from "../lib/pdf-fonts";
+import { buildEpub } from "../lib/epub";
 import { codeBlockCount } from "@shared/studio-code";
 import { markerCount, sourceSpots } from "@shared/studio-sources";
+import { buildReaderText, ebookAssetIds } from "@shared/ebook-reader";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
   NEED_SOURCE, STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
@@ -337,6 +339,29 @@ export const previewPdf = async (req: any, res: any) => {
   }
 };
 
+/** EPUB untuk Creator (mis. diterbitkan di toko lain atau untuk ISBN). Siswa membaca di aplikasi atau lewat PDF bertanda air. */
+export const downloadEpub = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (p.kind !== "EBOOK") return errorResponse(res, "EPUB hanya untuk E-Book.", 400);
+    let ntk: string | null = null;
+    if (p.courseId) { const [c] = await db.select({ ntk: courses.ntk }).from(courses).where(eq(courses.id, p.courseId)).limit(1); ntk = c?.ntk ?? null; }
+    const assets = await db.select().from(studioAssets).where(and(eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'image/%'`));
+    const images = new Map<string, { buffer: Buffer; mime: string; caption: string | null }>();
+    for (const a of assets) { const buf = await readPrivate(a.storageKey); if (buf) images.set(a.id, { buffer: buf, mime: a.mime, caption: a.caption }); }
+    const epub = buildEpub({ title: p.title, author: u.name, lang: p.language, rtl: isStudioLang(p.language) && !!LANGS[p.language].rtl, data: normEbook(p.data), ntk, images });
+    res.setHeader("Content-Type", "application/epub+zip");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Disposition", `attachment; filename="${slugify(p.title) || "ebook"}.epub"`);
+    res.send(epub);
+  } catch (error) {
+    errorResponse(res, "Gagal menyusun EPUB", 500, error);
+  }
+};
+
 // ---------------------------------------------------------------------------- AI
 
 /**
@@ -606,11 +631,12 @@ export const sendToAcademy = async (req: any, res: any) => {
         videoCopies.set(id, { key, bytes: buf.length, caption: a.caption });
       }
     }
-    // Gambar (unggahan, infografis, ilustrasi) yang disisipkan ke isi sesi ikut disalin ke penyimpanan kursus.
+    // Gambar (unggahan, infografis, ilustrasi) yang disisipkan ke isi sesi, atau ke teks E-Book untuk "Baca di aplikasi",
+    // ikut disalin ke penyimpanan kursus.
     const imageCopies = new Map<string, string>();
-    if (mandiri) {
-      const ids = new Set<string>();
-      for (const x of mandiri.sessions) for (const m of `${x.content}\n${x.example}`.matchAll(/\(asset:([0-9a-f-]{36})\)/gi)) ids.add(m[1].toLowerCase());
+    {
+      const ids = new Set<string>(ebook ? ebookAssetIds(ebook) : []);
+      if (mandiri) for (const x of mandiri.sessions) for (const m of `${x.content}\n${x.example}`.matchAll(/\(asset:([0-9a-f-]{36})\)/gi)) ids.add(m[1].toLowerCase());
       for (const id of ids) {
         const [a] = await db.select().from(studioAssets).where(and(eq(studioAssets.id, id), eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'image/%'`)).limit(1);
         const buf = a ? await readPrivate(a.storageKey) : null;
@@ -623,7 +649,8 @@ export const sendToAcademy = async (req: any, res: any) => {
 
     // Susun modul dan soal sekali; dipakai untuk kursus baru/draf maupun revisi edisi.
     const specs: ModuleSpec[] = [];
-    if (ebook && pdf && pdfKey) specs.push({ title: p.title, description: "E-Book (PDF) dari Content Studio", type: "PDF", contentKey: pdfKey, contentMime: "application/pdf", contentSize: pdf.length, textContent: null, isFreePreview: false });
+    // Modul PDF E-Book membawa teks "Baca di aplikasi" (dibekukan bersama PDF-nya, lihat shared/ebook-reader.ts).
+    if (ebook && pdf && pdfKey) specs.push({ title: p.title, description: "E-Book (PDF) dari Content Studio", type: "PDF", contentKey: pdfKey, contentMime: "application/pdf", contentSize: pdf.length, textContent: buildReaderText(ebook, p.language, imageCopies), isFreePreview: false });
     if (mandiri) {
       let n = 1;
       for (const s of mandiri.sessions) {

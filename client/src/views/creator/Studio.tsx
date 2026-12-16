@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle, ZoomIn,
+  AlertTriangle, Archive, ArrowLeft, BookOpen, Calculator, CheckCircle2, Download, FileText, Film, GraduationCap, HardDrive, History, ImagePlus, Images, Loader2, Plus, RefreshCw, Save, Send, Sparkles, Star, Trash2, Undo2, Upload, Wand2, XCircle, ZoomIn,
 } from 'lucide-react';
 import { useI18n, useT } from '../../i18n';
 import StudioGuide from '../../components/StudioGuide';
@@ -18,7 +18,7 @@ import { findParagraph, insertAfterParagraph, paragraphsOf, type EditSuggestion,
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
-  assetUrl, pdfUrl, studioApi, type AiTask, type ImageShape, type StudioMediaJob, type StudioProject, type StudioProjectRow, type StudioSnapshot, type StudioUsage,
+  assetUrl, epubUrl, pdfUrl, studioApi, type AiTask, type ImageShape, type StudioMediaJob, type StudioProject, type StudioProjectRow, type StudioSnapshot, type StudioUsage,
 } from '../../services/studio';
 import {
   checkEbook, checkMandiri, emptyChapter, emptyQuestion, emptySession, imageCode as imageCodeOf, NEED_SOURCE, tidyInput, totalJp,
@@ -1292,6 +1292,11 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               {isEbook && (
                 <button type="button" className={btnGhost} onClick={async () => { if (dirty && !(await save())) return; window.open(pdfUrl(p.id), '_blank', 'noopener'); }}>
                   <FileText size={14} /> {t('studio.previewPdf')}
+                </button>
+              )}
+              {isEbook && (
+                <button type="button" className={btnGhost} title={t('studio.epubHint')} onClick={async () => { if (dirty && !(await save())) return; window.location.href = epubUrl(p.id); }}>
+                  <Download size={14} /> {t('studio.epub')}
                 </button>
               )}
               <button type="button" className={btnPrimary} disabled={sending || blocks.length > 0 || !canWrite || locked} onClick={send}>
