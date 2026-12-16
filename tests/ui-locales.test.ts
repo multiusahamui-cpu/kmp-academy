@@ -92,8 +92,16 @@ describe("pesan server multi-bahasa", () => {
       .toEqual({ title: "Đã trả lệnh rút thưởng", body: "Ghi chú: Mã đã hết hạn. Hãy yêu cầu mã mới." });
   });
 
+  it("Bahasa Mandarin memakai kamusnya sendiri, termasuk pola dan tr()", () => {
+    expect(translateMessage("Origin tidak diizinkan.", "zh")).toBe("不允许的来源。");
+    expect(translateMessage("Akun Budi dibekukan sementara.", "zh")).toBe("账户 Budi 已被暂时停用。");
+    expect(tr("zh", "Kode verifikasi Anda: {code}", { code: "123456" })).toBe("您的验证码：123456");
+    expect(translateNotification({ title: "Pencairan bonus dibayar", body: "Catatan: Kode sudah kedaluwarsa. Minta kode baru." }, "zh"))
+      .toEqual({ title: "奖金提现已支付", body: "备注：验证码已过期。请申请新的验证码。" });
+  });
+
   it("bahasa yang belum diterjemahkan jatuh ke Inggris", () => {
-    expect(translateMessage("Origin tidak diizinkan.", "zh")).toBe("Origin not allowed.");
+    expect(translateMessage("Origin tidak diizinkan.", "ar")).toBe("Origin not allowed.");
     expect(tr("ar", "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
     expect(translateMessage("Origin tidak diizinkan.", "id")).toBe("Origin tidak diizinkan.");
   });
