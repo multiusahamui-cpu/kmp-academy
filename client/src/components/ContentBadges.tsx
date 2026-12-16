@@ -1,5 +1,6 @@
 import React from 'react';
-import { Award, BookOpen, Gift, PlayCircle, Users } from 'lucide-react';
+import { Award, BookOpen, Gift, Globe2, PlayCircle, Users } from 'lucide-react';
+import { langNative } from '@shared/content-lang';
 import { useT } from '../i18n';
 
 // Lencana seragam untuk jenis konten dan poin reward, dipakai di Etalase (Student) dan Kursus Saya (Creator).
@@ -21,6 +22,13 @@ export const ContentTypeBadge: React.FC<{ type: string; className?: string }> = 
     </span>
   );
 };
+
+/** Bahasa isi konten (mis. "ไทย"); dipakai bila katalog memuat lebih dari satu bahasa. */
+export const LangBadge: React.FC<{ code?: string; className?: string }> = ({ code = 'id', className = '' }) => (
+  <span title={langNative(code)} className={`inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 ${className}`}>
+    <Globe2 size={11} /> {langNative(code)}
+  </span>
+);
 
 /** Poin reward pembelian: persen poin reward dan poin yang didapat dari harga yang dibayar (Rp1.000 = 1 poin). */
 export const rewardPointsFor = (price: number, percent: number): number =>

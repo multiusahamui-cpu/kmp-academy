@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { courseApi } from "../services/api";
 import { useI18n } from "../i18n";
 import { CardSkeleton } from "../components/Skeleton";
+import { LangBadge } from "../components/ContentBadges";
 import {
   Users,
   Award,
@@ -20,6 +21,8 @@ interface LandingCourse {
   finalPrice: number;
   discountPercent: number;
   studentsEnrolled: number;
+  /** Bahasa isi (ISO 639-1); label tampil bila bukan Bahasa Indonesia. */
+  language?: string;
   categories: string[];
 }
 
@@ -211,6 +214,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
                   <div className="absolute top-4 right-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 py-1 rounded-full text-xs font-bold text-gray-800 dark:text-white uppercase tracking-wide shadow-sm">
                     {course.type}
                   </div>
+                  {course.language && course.language !== 'id' && <LangBadge code={course.language} className="absolute bottom-3 left-3 shadow-sm" />}
                 </div>
                 <div className="p-5 flex-1 flex flex-col">
                   {/* Categories */}

@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { useI18n, type Lang } from "../i18n";
+import { STUDIO_LANGS } from "@shared/studio-lang";
+import { langNative } from "@shared/content-lang";
+import { loadContentLang, onContentLangChange, saveContentLang } from "../services/contentLang";
 
 /** Bendera SVG inline (bukan emoji) agar tampil sebagai gambar di semua OS, termasuk Windows. */
 const Flag: React.FC<{ code: Lang; className?: string }> = ({ code, className }) => {
@@ -36,6 +39,9 @@ const LanguageSwitcher: React.FC = () => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = OPTIONS.find((o) => o.code === lang) ?? OPTIONS[0];
+  // Bahasa isi E-Book/kursus di Etalase (terpisah dari bahasa tampilan). "" = belum dipilih (otomatis).
+  const [contentLang, setContentLang] = useState(() => loadContentLang() ?? "");
+  useEffect(() => onContentLangChange(setContentLang), []);
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +71,7 @@ const LanguageSwitcher: React.FC = () => {
         <div
           role="listbox"
           aria-label={t("common.language")}
-          className="absolute right-0 z-50 mt-2 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {OPTIONS.map((o) => (
             <button
@@ -83,6 +89,17 @@ const LanguageSwitcher: React.FC = () => {
               {lang === o.code && <Check size={16} className="text-digitalcoop-600 dark:text-digitalcoop-400" />}
             </button>
           ))}
+          <div className="mt-1 border-t border-gray-100 px-3 pb-2 pt-2 dark:border-slate-800">
+            <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400">
+              {t("common.contentLang")}
+              <select value={contentLang || "ALL"} onChange={(e) => saveContentLang(e.target.value)}
+                className="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-1 text-sm font-normal text-gray-800 dark:border-slate-600 dark:bg-slate-800 dark:text-white">
+                <option value="ALL">{t("common.contentLangAll")}</option>
+                {STUDIO_LANGS.map((c) => <option key={c} value={c}>{langNative(c)}</option>)}
+              </select>
+            </label>
+            <p className="mt-1 text-[11px] leading-snug text-gray-400 dark:text-slate-500">{t("common.contentLangHint")}</p>
+          </div>
         </div>
       )}
     </div>
