@@ -93,3 +93,34 @@ export const codeSkeleton = (lang: string): { text: string; caretOffset: number 
   const open = `\`\`\`${lang}\n`;
   return { text: `${open}\n\`\`\``, caretOffset: open.length };
 };
+
+// ------------------------------------------------------------------ Standar Penulisan: kode harus di blok kode
+
+const SHELL = /^(\$\s+\S|(sudo|npm|pnpm|npx|yarn|node|git|curl|wget|apt|apt-get|pip|pip3|python3?|docker|pm2|ssh|scp|systemctl|psql|chmod|chown|mkdir|cd|ls|cat|nano)\s+[-\w./~"'$@:=]+)/;
+const PS = /^(Get|Set|New|Remove|Invoke|Start|Stop|Restart|Test|Copy|Move|Write)-[A-Z][A-Za-z]+(\s|$)/;
+const JSONISH = /^[{[]\s*"[\w-]+"\s*:/;
+const SQLISH = /^(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE|ALTER TABLE)\s/;
+
+/** Baris di luar blok kode yang tampak seperti perintah atau kode (perintah terminal, PowerShell, JSON, SQL). */
+export const looseCodeLines = (text: string): string[] => {
+  const lines = text.replace(/\r/g, "").split("\n");
+  const mask = codeLineMask(lines);
+  return lines.flatMap((raw, i) => {
+    if (mask[i]) return [];
+    const l = raw.trim().replace(/^([-*]|\d+[.)])\s+/, "").replace(/^`([^`]+)`$/, "$1");
+    if (!l || l.length > 200 || /[.!?]$/.test(l) && !JSONISH.test(l)) return [];
+    return SHELL.test(l) || PS.test(l) || JSONISH.test(l) || SQLISH.test(l) ? [raw.trim()] : [];
+  });
+};
+
+/** Pagar pembuka ``` tanpa penutup: sisa teks sesudahnya akan tampil sebagai kode. */
+export const unclosedFence = (text: string): boolean => {
+  const lines = text.replace(/\r/g, "").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!OPEN.test(lines[i].trim())) continue;
+    i++;
+    while (i < lines.length && !CLOSE.test(lines[i].trim())) i++;
+    if (i >= lines.length) return true;
+  }
+  return false;
+};

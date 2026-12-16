@@ -16,7 +16,7 @@ import { notifyUser } from "../lib/cards";
 import { replaceQuestions, revisionQuestions, revisionSpecs, specsKeys, syncModules, type ModuleSpec, type QuestionSpec } from "../lib/course-edition";
 import { editionLabel, stageEditable, studioStage, type StudioStage } from "@shared/studio-edition";
 import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
-import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planEdits, planImages, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
+import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planEdits, planImages, planSourceFixes, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
 import { chatPlainText, decodeAskFailure, decodeEditPlan, decodeImagePlan, encodeAskFailure, encodeEditPlan, encodeImagePlan, findParagraph, paragraphText, paragraphsOf, type EditSuggestion, type ImageSuggestion } from "@shared/studio-placement";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
@@ -27,9 +27,10 @@ import { LANGS, TRANSLATE_TARGETS, isStudioLang, type TranslationState } from "@
 import { estimateTranslation, startTranslation, unitCount } from "../lib/studio-translate";
 import { pdfFontsReady } from "../lib/pdf-fonts";
 import { codeBlockCount } from "@shared/studio-code";
+import { markerCount, sourceSpots } from "@shared/studio-sources";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
+  NEED_SOURCE, STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -992,7 +993,7 @@ export const planStudioEdits = async (req: any, res: any) => {
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
     const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
     try {
-      const r = await planEdits({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, review: m.content, context, max, quality, lang: p.language });
+      const r = await planEdits({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, review: m.content, context, references: isEbook ? (data as EbookData).references : [], max, quality, lang: p.language });
       const items: EditSuggestion[] = [];
       for (const it of r.plan.items) {
         const i = it.unit - 1;
@@ -1001,6 +1002,8 @@ export const planStudioEdits = async (req: any, res: any) => {
         if (!spot || items.some((x) => x.index === i && x.para === spot.para)) continue;
         const before = paragraphText(contents[i], spot);
         if (before.replace(/\s+/g, " ").trim() === it.after.replace(/\s+/g, " ").trim()) continue;
+        // Usulan harus membuat naskah lebih final: tidak boleh menambah penanda [PERLU SUMBER].
+        if (markerCount(it.after) > markerCount(before)) continue;
         items.push({ index: i, para: spot.para, heading: spot.heading, before, after: it.after, reason: it.reason });
       }
       if (!items.length) throw Object.assign(new AiError("AI tidak menemukan paragraf isi yang perlu diganti dari usulan ini. Usulan mungkin menyangkut bagian lain; sunting bagian itu sendiri."), { model: r.model, usage: r.usage });
@@ -1029,6 +1032,83 @@ export const planStudioEdits = async (req: any, res: any) => {
     }
   } catch (error) {
     errorResponse(res, "Gagal menerapkan usulan", 500, error);
+  }
+};
+
+const assetRefs = (s: string) => [...s.matchAll(/\(asset:([0-9a-f-]{36})\)/gi)].map((x) => x[1].toLowerCase()).sort().join(",");
+
+/**
+ * Bereskan [PERLU SUMBER]: AI menulis ulang setiap potongan naskah (kolom mana pun) yang masih memuat penanda,
+ * dengan rujukan dari daftar pustaka atau sebagai pernyataan umum. Hasilnya kartu Terima/Lewati seperti Terapkan usulan.
+ */
+export const resolveStudioSources = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    const quality = qualityOf(req.body?.quality);
+    const data = dataOf(p.kind, req.body?.data ?? p.data);
+    const isEbook = p.kind === "EBOOK";
+    const spots = sourceSpots(data).slice(0, 40);
+    if (!spots.length) return errorResponse(res, `Naskah sudah bersih dari penanda ${NEED_SOURCE}.`, 400);
+    const references = isEbook ? (data as EbookData).references : [];
+    const contextLen = spots.reduce((n, s) => n + s.before.length + s.place.length + 60, 0) + references.join("\n").length;
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const need = estimateTextTokens("EDIT_PLAN", quality, rate, Math.min(contextLen, ASK_CONTEXT_MAX));
+    if (!(await budgetLeft(res, u.id, need, "membereskan penanda sumber"))) return;
+    const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
+    const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
+    const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
+    try {
+      const r = await planSourceFixes({
+        kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, references, quality, lang: p.language,
+        spots: spots.map((s, i) => ({ id: i + 1, place: s.place, mode: s.mode, text: s.before })),
+      });
+      const items: EditSuggestion[] = [];
+      for (const it of r.plan.items) {
+        const s = spots[it.id - 1];
+        if (!s || items.some((x) => x.place === s.place)) continue;
+        const after = it.after.trim();
+        // Hasil harus final dan tidak merusak naskah: tanpa penanda, gambar dan blok kode tetap utuh.
+        if (after.includes(NEED_SOURCE) || /\[(butuh|perlu|cek)[^\]]*\]/i.test(after)) continue;
+        if (assetRefs(after) !== assetRefs(s.before) || codeBlockCount(after) !== codeBlockCount(s.before)) continue;
+        if (!after && s.mode === "para") continue;
+        const how = it.how === "RUJUKAN" ? "Dirujuk ke daftar pustaka" : it.how === "HAPUS" ? "Kalimat dihapus" : "Dijadikan pernyataan umum";
+        items.push({
+          index: typeof s.path[1] === "number" ? s.path[1] : 0, para: s.para, heading: "", before: s.before, after,
+          reason: `${how}: ${it.reason}`.slice(0, 340), path: s.path, mode: s.mode, place: s.place,
+        });
+      }
+      if (!items.length) throw Object.assign(new AiError("AI belum berhasil membereskan penanda. Coba lagi atau sunting kalimatnya sendiri."), { model: r.model, usage: r.usage });
+      const left = sourceSpots(data).length - items.length;
+      const intro = [r.plan.intro, left > 0 ? `Masih ada ${left} penanda yang belum tersentuh; jalankan lagi setelah usulan ini diterima atau dilewati.` : ""].filter(Boolean).join(" ");
+      const costRp = costOf(r.model, r.usage);
+      const rows = await db.transaction(async (tx) => {
+        await tx.insert(studioAiUsage).values({
+          userId: u.id, projectId: p.id, task: "EDIT_PLAN", ok: true, model: r.model,
+          promptTokens: r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens,
+          completionTokens: r.usage.output_tokens, costRp,
+        });
+        const now = Date.now();
+        return tx.insert(studioAiChats).values([
+          { projectId: p.id, userId: u.id, role: "USER", mode: "ALL", itemIndex: null, content: `Bereskan semua penanda ${NEED_SOURCE}`, costRp: 0, createdAt: new Date(now) },
+          { projectId: p.id, userId: u.id, role: "AI", mode: "ALL", itemIndex: null, content: encodeEditPlan(intro, items), costRp, createdAt: new Date(now + 1) },
+        ]).returning();
+      });
+      successResponse(res, { messages: rows.map(chatRow), usage: await usage(u.id) });
+    } catch (e: any) {
+      await db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task: "EDIT_PLAN", ok: false, model: e?.model ?? modelFor("ASK", quality),
+        promptTokens: e?.usage ? e.usage.input_tokens + e.usage.cache_read_input_tokens + e.usage.cache_creation_input_tokens : null,
+        completionTokens: e?.usage?.output_tokens ?? null, costRp: costOf(e?.model ?? modelFor("ASK", quality), e?.usage),
+      });
+      console.warn(`[studio-ai] gagal task=EDIT_PLAN sumber user=${u.id}: ${e?.message}`);
+      errorResponse(res, e instanceof AiError ? e.message : "AI gagal membereskan penanda. Coba lagi.", 502);
+    }
+  } catch (error) {
+    errorResponse(res, "Gagal membereskan penanda sumber", 500, error);
   }
 };
 

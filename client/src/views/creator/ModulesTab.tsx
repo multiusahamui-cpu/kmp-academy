@@ -4,6 +4,8 @@ import { ModuleDto, ModuleKind, courseAuthoringApi, uploadModuleFile } from '../
 import { apiMessage } from '../../services/payments';
 import { btnPrimary, inputClass } from './ui';
 import { useT } from '../../i18n';
+import { CodeInsertButton } from '../../components/StudioInsert';
+import { looseCodeLines, unclosedFence } from '@shared/studio-code';
 
 interface Props {
   courseId: string;
@@ -28,6 +30,7 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, e
   const [progress, setProgress] = useState<{ id: string; pct: number } | null>(null);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
   const [replaceId, setReplaceId] = useState<string | null>(null);
 
@@ -118,9 +121,16 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, e
             <input className={inputClass} value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
           </label>
           {type === 'TEXT' ? (
-            <label className="block text-xs text-gray-500">{t('courseEditor.modTextLabel')}
-              <textarea className={inputClass} rows={6} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />
-            </label>
+            <div className="block text-xs text-gray-500">
+              <label htmlFor="mod-text">{t('courseEditor.modTextLabel')}</label>
+              <textarea id="mod-text" ref={textRef} dir="auto" className={inputClass} rows={8} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />
+              <div className="mt-1 flex items-start justify-between gap-2">
+                <p className="text-[11px] text-gray-500">{t('courseEditor.modTextHint')}</p>
+                <CodeInsertButton value={text} onChange={setText} area={textRef} />
+              </div>
+              {unclosedFence(text) && <p className="mt-1 text-[11px] text-amber-700">{t('courseEditor.modTextUnclosed')}</p>}
+              {looseCodeLines(text).length > 0 && <p className="mt-1 text-[11px] text-amber-700">{t('courseEditor.modTextLoose', { n: looseCodeLines(text).length })}</p>}
+            </div>
           ) : (
             <input ref={fileRef} type="file" accept={ACCEPT[type]} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-digitalcoop-600 file:px-3 file:py-2 file:text-sm file:font-bold file:text-white" />
           )}

@@ -2,7 +2,7 @@
 // Berkas ini murni (tanpa database) agar struktur, daftar periksa, dan NTK bisa diuji.
 
 import { numberParagraphs } from "./studio-placement";
-import { mapOutsideCode, withoutCode } from "./studio-code";
+import { looseCodeLines, mapOutsideCode, unclosedFence, withoutCode } from "./studio-code";
 
 export const STUDIO_KINDS = ["EBOOK", "MANDIRI"] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
@@ -241,9 +241,27 @@ const needSourceItems = (spots: Spot[]): CheckItem[] =>
     where: { tab: sp.tab, index: sp.index, field: sp.field, key: sp.key, snippet, before },
   })));
 
+/** Standar blok kode: pagar ``` harus ditutup, dan perintah/kode tidak ditulis sebagai paragraf biasa. */
+const codeItems = (spots: Spot[]): CheckItem[] =>
+  spots.flatMap((sp) => {
+    const texts = typeof sp.value === "string" ? [sp.value]
+      : Array.isArray(sp.value) ? sp.value.map((x) => (typeof x === "string" ? x : x && typeof x === "object" && "content" in x ? String((x as { content: unknown }).content ?? "") : "")) : [];
+    const where = { tab: sp.tab, index: sp.index, field: sp.field, key: sp.key };
+    const out: CheckItem[] = [];
+    if (texts.some(unclosedFence)) out.push({ level: "WARN", message: `${sp.place} › ${sp.field}: blok kode dibuka dengan \`\`\` tetapi belum ditutup; teks sesudahnya akan tampil sebagai kode.`, where });
+    const loose = texts.flatMap(looseCodeLines);
+    if (loose.length) {
+      const first = loose[0].length > 60 ? `${loose[0].slice(0, 59)}…` : loose[0];
+      out.push({ level: "WARN", message: `${sp.place} › ${sp.field}: ${loose.length} baris tampak seperti perintah/kode ("${first}"). Tulis di blok kode (tombol Kode) agar dibedakan dari paragraf dan bisa disalin.`, where: { ...where, snippet: loose[0] } });
+    }
+    return out;
+  });
+
 const EBOOK_FRONT: [keyof EbookData, string][] = [["subtitle", "Subjudul"], ["audience", "Sasaran pembaca"], ["edition", "Edisi"], ["preface", "Kata pengantar"], ["introduction", "Pendahuluan"]];
 const EBOOK_BACK: [keyof EbookData, string][] = [["closing", "Penutup"], ["references", "Daftar pustaka"], ["glossary", "Glosarium"], ["appendices", "Lampiran"], ["aboutAuthor", "Tentang penulis"]];
 const CHAPTER_FIELDS: [keyof EbookChapter, string][] = [["title", "Judul bab"], ["objectives", "Tujuan"], ["intro", "Pengantar bab"], ["content", "Isi bab"], ["example", "Contoh / studi kasus"], ["caution", "Perhatian"], ["summary", "Rangkuman"], ["exercises", "Latihan / refleksi"]];
+/** Kolom yang boleh memuat blok kode (diperiksa standar blok kode). */
+const CODE_KEYS = new Set(["preface", "introduction", "intro", "content", "example", "caution", "closing", "appendices", "description"]);
 const MANDIRI_FRONT: [keyof MandiriData, string][] = [["subtitle", "Subjudul"], ["description", "Deskripsi"], ["audience", "Sasaran peserta"], ["outcomes", "Capaian pembelajaran"], ["prerequisites", "Prasyarat"]];
 const SESSION_FIELDS: [keyof MandiriSession, string][] = [["title", "Judul sesi"], ["objectives", "Tujuan"], ["content", "Materi"], ["videoUrl", "Tautan video"], ["example", "Contoh / studi kasus"], ["summary", "Rangkuman"], ["quiz", "Kuis"]];
 
@@ -290,11 +308,12 @@ export const checkEbook = (title: string, d: EbookData): CheckItem[] => {
   const cites = /\([^()]*\b(19|20)\d{2}[a-z]?(,\s*hlm\.[^)]*)?\)/.test(join(d.introduction, ...d.chapters.map((c) => c.content)));
   if (cites && d.references.filter((r) => !blank(r)).length === 0) B("Ada kutipan di teks tetapi daftar pustaka kosong.", { tab: "back", key: "references" });
   if (d.glossary.length > 0 && d.glossary.some((g) => blank(g.term) || blank(g.definition))) W("Ada istilah glosarium yang belum lengkap.", { tab: "back" });
-  out.push(...needSourceItems([
+  const spots: Spot[] = [
     ...EBOOK_FRONT.map(([k, field]) => ({ tab: "front" as const, key: String(k), field, place: "Bagian depan", value: d[k] })),
     ...d.chapters.flatMap((c, i) => CHAPTER_FIELDS.map(([k, field]) => ({ tab: "items" as const, index: i, key: String(k), field, place: `Bab ${i + 1}`, value: c[k] }))),
     ...EBOOK_BACK.map(([k, field]) => ({ tab: "back" as const, key: String(k), field, place: "Bagian belakang", value: d[k] })),
-  ]));
+  ];
+  out.push(...needSourceItems(spots), ...codeItems(spots.filter((sp) => CODE_KEYS.has(sp.key))));
   return out;
 };
 
@@ -334,11 +353,12 @@ export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
   d.exam.forEach((q, j) => { const p = questionProblems(q); if (p) B(`Ujian, soal ${j + 1}: ${p}.`, { tab: "exam" }); });
   if (d.exam.length > 0 && d.exam.length < d.examShown * 2) W(`Bank soal ujian ${d.exam.length}; standar minimal 2× soal tampil (${d.examShown * 2}).`, { tab: "exam" });
   if (d.examShown < 20 || d.examShown > 50) W(`Soal ujian yang tampil ${d.examShown} (standar 20–50).`, { tab: "exam" });
-  out.push(...needSourceItems([
+  const spots: Spot[] = [
     ...MANDIRI_FRONT.map(([k, field]) => ({ tab: "front" as const, key: String(k), field, place: "Info kursus", value: d[k] })),
     ...d.sessions.flatMap((s, i) => SESSION_FIELDS.map(([k, field]) => ({ tab: "items" as const, index: i, key: String(k), field, place: `Sesi ${i + 1}`, value: s[k] }))),
     { tab: "exam" as const, key: "exam", field: "Bank soal", place: "Ujian", value: d.exam },
-  ]));
+  ];
+  out.push(...needSourceItems(spots), ...codeItems(spots.filter((sp) => CODE_KEYS.has(sp.key))));
   return out;
 };
 

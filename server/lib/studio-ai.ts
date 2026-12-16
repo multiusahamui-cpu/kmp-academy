@@ -29,14 +29,19 @@ export const HELPER_MODEL = (): string => process.env.STUDIO_AI_MODEL_HELPER || 
 export const AI_TASKS = ["OUTLINE", "CHAPTER", "SESSION", "QUIZ", "EXAM", "INFOGRAPHIC"] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
-const STANDARD_RULES = `Ikuti Standar Penulisan KMP Academy:
+const STANDARD_RULES_BASE = (accuracy: string) => `Ikuti Standar Penulisan KMP Academy:
 - Bahasa Indonesia baku sesuai KBBI dan EYD V, kalimat aktif, rata-rata paling banyak 20 kata per kalimat, satu gagasan per paragraf.
 - Sapa pembaca dengan "Anda". Istilah asing dicetak miring hanya bila belum ada padanannya; singkatan ditulis lengkap saat pertama muncul.
-- Akurat: jangan mengarang data, angka, nama peraturan, atau kutipan. Bila tidak yakin akan suatu fakta, tulis penanda ${NEED_SOURCE} tepat setelah kalimat itu.
+${accuracy}
 - Netral: tanpa promosi produk pihak lain, tanpa SARA, tanpa janji keuntungan.
 - Contoh memakai konteks koperasi/UMKM Indonesia dengan nama dan angka rekaan yang wajar.
 Format teks isi: paragraf dipisah satu baris kosong; "## " untuk subbab; "### " untuk sub-subbab; "- " untuk butir; "1. " untuk langkah; **tebal** seperlunya. Jangan memakai HTML.
 Blok kode: bila materi memuat perintah terminal, potongan program, konfigurasi, atau data (JSON, YAML, SQL, PowerShell, Bash), tulis di blok kode berpagar tiga backtick dengan nama bahasanya pada baris sendiri, mis. "\`\`\`bash", isi kode, lalu "\`\`\`". Isi blok harus benar dan bisa dijalankan; komentar kode singkat. Jangan memakai blok kode untuk teks biasa, dan jangan menaruh **tebal** atau "## " di dalamnya.`;
+
+/** Standar untuk menulis naskah baru: fakta yang tidak pasti diberi penanda agar Creator melengkapinya. */
+const STANDARD_RULES = STANDARD_RULES_BASE(`- Akurat: jangan mengarang data, angka, nama peraturan, atau kutipan. Bila tidak yakin akan suatu fakta, tulis penanda ${NEED_SOURCE} tepat setelah kalimat itu.`);
+/** Standar untuk menyunting menuju naskah final (Terapkan usulan, Bereskan penanda): tidak boleh ada penanda baru. */
+const STANDARD_RULES_FINAL = STANDARD_RULES_BASE(`- Akurat: jangan mengarang data, angka, nama peraturan, atau kutipan. Hasil suntingan harus final: jangan menambahkan penanda ${NEED_SOURCE}; tulis fakta yang tidak pasti sebagai pernyataan umum.`);
 
 const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koperasi dan UMKM Indonesia).
 ${STANDARD_RULES}
@@ -333,10 +338,12 @@ ${STANDARD_RULES}
 ${kind === "EBOOK" ? STANDARD_EBOOK : STANDARD_MANDIRI}
 
 Cara menjawab:
-- Bahasa Indonesia yang jelas dan ringkas. Pakai butir atau langkah bila membantu. Tanpa HTML dan tanpa blok kode.
+- Bahasa Indonesia yang jelas dan ringkas. Pakai butir atau langkah bila membantu. Tanpa HTML. Blok kode hanya untuk mencontohkan perintah atau kode yang perlu ditulis Creator.
 - Jujur bila tidak tahu: katakan Anda tidak yakin dan sarankan sumber yang perlu dicek. Jangan mengarang peraturan, angka, atau kutipan.
 - Fakta tentang KMP Academy sendiri (aturan poin, harga, kebijakan) hanya dari catatan penulis atau naskah; bila tidak ada, katakan perlu dikonfirmasi ke pengelola.
 - Saat memeriksa naskah: mulai dengan 1–2 kalimat penilaian umum, lalu temuan terpenting dulu, masing-masing dengan lokasi (bab/subbab) dan contoh perbaikan konkret. Akhiri dengan 3 langkah perbaikan paling berdampak. Paling banyak sekitar 700 kata.
+- Periksa juga standar blok kode: perintah terminal, potongan program, konfigurasi, atau data yang ditulis sebagai paragraf biasa harus dipindah ke blok kode \`\`\`bahasa; blok yang tidak ditutup atau isinya keliru disebutkan.
+- Bila naskah masih memuat penanda ${NEED_SOURCE}, sebutkan jumlah dan letaknya, lalu sarankan tombol "Bereskan dengan AI" di panel Tanya AI (merujuk daftar pustaka atau menjadikannya pernyataan umum). Jangan menyarankan penanda baru.
 - Untuk pertanyaan bebas: paling banyak sekitar 400 kata kecuali diminta lebih.
 - Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Saat menunjuk letak, tulis "${kind === "EBOOK" ? "Bab" : "Sesi"} X › nama subbab › paragraf N" lalu kutip 5–8 kata awal paragraf itu dalam tanda petik. Penanda [¶N] hanya alat bantu, bukan bagian naskah: jangan menyarankan menulisnya.
 - Bila diminta usulan gambar/infografis, sebutkan juga untuk tiap usulan: letaknya (seperti di atas), jenisnya (infografis data/proses atau ilustrasi suasana), isi yang perlu digambarkan, dan alasannya. Sarankan Creator memakai tombol "Usulkan gambar" bila ingin langsung membuat dan menyisipkannya.`;
@@ -544,22 +551,28 @@ export interface EditPlanRequest {
   review: string;
   /** Bab/sesi yang disebut di jawaban, isi sudah diberi penanda [¶N]. */
   context: string;
+  /** Daftar pustaka naskah (satu entri per baris), untuk membereskan penanda [PERLU SUMBER]. */
+  references?: string[];
   max: number;
   quality?: AiQuality;
   lang?: string;
 }
 
+const refsBlock = (refs: string[] | undefined) =>
+  `<daftar_pustaka>\n${(refs ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 80).join("\n").slice(0, 8000) || "(kosong)"}\n</daftar_pustaka>`;
+
 export interface EditPlanRaw { intro: string; items: { unit: number; para: number; anchor: string; after: string; reason: string }[] }
 
 const EDIT_SYSTEM = (kind: "EBOOK" | "MANDIRI") => `Anda penyunting naskah KMP Academy (platform belajar koperasi dan UMKM Indonesia). Creator sedang menyusun ${kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"} dan meminta usulan perbaikan dari hasil pemeriksaan diterapkan langsung ke naskah.
-${STANDARD_RULES}
+${STANDARD_RULES_FINAL}
 
 Aturan:
 - Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Anda HANYA boleh mengganti paragraf bernomor itu, satu usulan = satu paragraf.
 - Tulis paragraf pengganti secara utuh ("after"), siap menggantikan paragraf lama. Pertahankan makna, fakta, angka, dan format **tebal**. Jangan menulis penanda [¶N], judul subbab, butir, kode gambar, atau blok kode \`\`\`. Blok kode tidak bernomor dan tidak boleh diubah; bila ada masalah di kode, sebutkan di "intro" agar Creator memperbaikinya sendiri.
 - Boleh memecah satu paragraf menjadi dua (pisahkan dengan satu baris kosong) bila memang terlalu panjang.
 - Terapkan hanya usulan dari hasil pemeriksaan yang menyangkut paragraf isi. Usulan untuk bagian lain (tujuan, rangkuman, latihan, judul, daftar pustaka) atau penambahan subbab baru JANGAN dikerjakan; sebutkan singkat di "intro" bahwa bagian itu perlu disunting Creator sendiri.
-- Jangan mengarang data, peraturan, atau kutipan. Bila usulan meminta data yang tidak Anda yakini, tulis penanda ${NEED_SOURCE} di kalimatnya.
+- Jangan mengarang data, peraturan, atau kutipan. JANGAN PERNAH menambahkan penanda ${NEED_SOURCE} baru: hasil usulan harus final. Bila usulan meminta data yang tidak Anda yakini, tulis kalimatnya sebagai pernyataan umum tanpa angka, nama, atau tahun yang belum pasti.
+- Bila paragraf yang Anda ganti memuat penanda ${NEED_SOURCE}, bereskan sekaligus: rujuk entri <daftar_pustaka> yang benar-benar mendukung klaimnya dengan format (Penulis, Tahun), atau ubah kalimatnya menjadi pernyataan umum. Paragraf pengganti tidak boleh lagi memuat penanda itu.
 - "anchor" = 5–8 kata awal paragraf LAMA, disalin persis, agar paragrafnya bisa ditemukan kembali.
 - "reason" = 1 kalimat: apa yang diperbaiki.
 Balas HANYA dengan JSON valid: {"intro": string, "items": [{"unit": nomor ${kind === "EBOOK" ? "bab" : "sesi"}, "para": N, "anchor": string, "after": string, "reason": string}]}`;
@@ -572,7 +585,7 @@ export const planEdits = async (r: EditPlanRequest): Promise<{ plan: EditPlanRaw
     model,
     max_tokens: 24000,
     system: [{ type: "text", text: EDIT_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: `${head}\n\n<hasil_pemeriksaan>\n${r.review.slice(0, 20_000)}\n</hasil_pemeriksaan>\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nTerapkan usulan dari hasil pemeriksaan di atas, paling banyak ${r.max} paragraf, urut dari yang paling berdampak.${langNote(r.lang, "WRITE")}` }],
+    messages: [{ role: "user", content: `${head}\n\n<hasil_pemeriksaan>\n${r.review.slice(0, 20_000)}\n</hasil_pemeriksaan>\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\n${refsBlock(r.references)}\n\nTerapkan usulan dari hasil pemeriksaan di atas, paling banyak ${r.max} paragraf, urut dari yang paling berdampak.${langNote(r.lang, "WRITE")}` }],
     output_config: { effort: "medium" },
     ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
   }, `task=EDIT_PLAN model=${model}`);
@@ -586,6 +599,63 @@ export const planEdits = async (r: EditPlanRequest): Promise<{ plan: EditPlanRaw
   const items = (Array.isArray(v?.items) ? v.items : []).slice(0, r.max).map((it: any) => ({
     unit: Number(it?.unit), para: Number(it?.para), anchor: str(it?.anchor, 160),
     after: str(it?.after, 6000).replace(/\[¶\d+\]\s*/g, ""), reason: str(it?.reason, 300),
+  }));
+  return { plan: { intro: str(v?.intro, 800), items }, ...done };
+};
+
+// ---------------------------------------------------------------------------- Bereskan [PERLU SUMBER]
+
+export interface SourceFixRequest {
+  kind: "EBOOK" | "MANDIRI";
+  title: string;
+  topic: string;
+  /** Potongan naskah yang memuat penanda, bernomor id 1.. */
+  spots: { id: number; place: string; mode: "para" | "line" | "whole"; text: string }[];
+  references: string[];
+  quality?: AiQuality;
+  lang?: string;
+}
+
+export interface SourceFixRaw { intro: string; items: { id: number; how: string; after: string; reason: string }[] }
+
+const SOURCE_SYSTEM = (kind: "EBOOK" | "MANDIRI") => `Anda penyunting naskah KMP Academy (platform belajar koperasi dan UMKM Indonesia). Creator sedang menyusun ${kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"} yang masih memuat penanda ${NEED_SOURCE}: tanda bahwa klaim di kalimat itu belum punya sumber. Naskah tidak bisa diajukan selama penanda masih ada. Tugas Anda: menulis ulang setiap potongan agar FINAL, tanpa penanda.
+${STANDARD_RULES_FINAL}
+
+Untuk setiap potongan, pilih satu cara ("how"):
+- "RUJUKAN": klaimnya benar-benar didukung salah satu entri <daftar_pustaka>. Hapus penanda dan tulis rujukan (Penulis, Tahun) sesuai entri itu. Jangan merujuk sumber yang tidak ada di daftar pustaka.
+- "UMUM": tidak ada rujukan yang cocok. Tulis ulang menjadi pernyataan umum yang tetap benar tanpa sumber: hilangkan angka, persentase, nama, tahun, atau kutipan yang belum pasti. Fakta resmi yang Anda yakini pasti (misalnya UU No. 25 Tahun 1992 tentang Perkoperasian) boleh dipertahankan; sebutkan di "reason" agar Creator memastikannya.
+- "HAPUS": kalimatnya tidak penting dan tidak bisa dibuat umum; buang kalimat itu saja dari potongannya (sisanya tetap utuh). Bila seluruh potongan berupa satu butir yang dibuang, "after" boleh string kosong.
+
+Aturan teks pengganti ("after"):
+- Tulis potongan itu secara UTUH (bukan hanya kalimat yang diubah), siap menggantikan potongan lama. Bagian lain potongan jangan diubah.
+- Tidak boleh memuat ${NEED_SOURCE} atau penanda lain sejenis ([butuh data], [cek], dll).
+- Pertahankan format **tebal**, awalan butir (- atau 1.), baris tabel (|), kode gambar ![...](...), dan blok kode \`\`\` persis seperti aslinya.
+- Jangan mengarang data, peraturan, nama, atau kutipan baru.
+- "reason" = 1 kalimat: apa yang dilakukan.
+Balas HANYA dengan JSON valid: {"intro": string, "items": [{"id": nomor potongan, "how": "RUJUKAN"|"UMUM"|"HAPUS", "after": string, "reason": string}]}. Kerjakan SEMUA potongan.`;
+
+export const planSourceFixes = async (r: SourceFixRequest): Promise<{ plan: SourceFixRaw; model: string; usage: AiResult["usage"] }> => {
+  if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
+  const model = modelFor("ASK", r.quality);
+  const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
+  const body = r.spots.map((s) => `<potongan id="${s.id}" letak="${s.place}" jenis="${s.mode === "para" ? "paragraf" : s.mode === "line" ? "satu baris" : "isian"}">\n${s.text}\n</potongan>`).join("\n\n");
+  const msg = await streamMessage({
+    model,
+    max_tokens: 24000,
+    system: [{ type: "text", text: SOURCE_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: `${head}\n\n${refsBlock(r.references)}\n\n${body.slice(0, ASK_CONTEXT_MAX)}\n\nBereskan semua ${r.spots.length} potongan di atas.${langNote(r.lang, "WRITE")}` }],
+    output_config: { effort: "medium" },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, `task=EDIT_PLAN source model=${model}`);
+  const done = { model: msg.model || model, usage: usageOf(msg) };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak permintaan ini. Coba lagi."), done);
+  if (msg.stop_reason === "max_tokens") throw Object.assign(new AiError("Penanda terlalu banyak untuk sekali proses. Terima atau lewati usulan yang ada, lalu ulangi."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  let v: any;
+  try { v = extractJson(text); } catch { throw Object.assign(new AiError("Balasan AI bukan JSON yang sah. Coba lagi."), done); }
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+  const items = (Array.isArray(v?.items) ? v.items : []).map((it: any) => ({
+    id: Number(it?.id), how: str(it?.how, 20).toUpperCase(), after: str(it?.after, 6000), reason: str(it?.reason, 300),
   }));
   return { plan: { intro: str(v?.intro, 800), items }, ...done };
 };

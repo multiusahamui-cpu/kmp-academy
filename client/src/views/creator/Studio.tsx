@@ -13,7 +13,8 @@ import { StudioImageSlot } from '../../components/StudioImageSlot';
 import { ImageLightbox } from '../../components/ImageLightbox';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
-import { findParagraph, insertAfterParagraph, paragraphApplied, paragraphsOf, replaceParagraph, type EditSuggestion, type ImageSuggestion } from '@shared/studio-placement';
+import { applySuggestion, suggestionApplied } from '@shared/studio-sources';
+import { findParagraph, insertAfterParagraph, paragraphsOf, type EditSuggestion, type ImageSuggestion } from '@shared/studio-placement';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -589,20 +590,18 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
   const applyEdits = async (edits: EditSuggestion[]): Promise<number> => {
     const curData = dataRef.current;
     if (!curData) return 0;
-    const ebook = 'chapters' in curData;
-    const items = [...(ebook ? (curData as EbookData).chapters : (curData as MandiriData).sessions)] as { content: string }[];
+    let work: EbookData | MandiriData = curData;
     let ok = 0;
     let missing = 0;
     for (const e of edits) {
-      const item = items[e.index];
-      const next = item ? replaceParagraph(item.content, e.para, e.before, e.after) : null;
+      const next = applySuggestion(work, e);
       if (next === null) { missing++; continue; }
-      items[e.index] = { ...item, content: next };
+      work = next;
       ok++;
     }
     if (missing) toast.error(t('studio.editMissing', { n: missing }));
     if (!ok) return 0;
-    const next = (ebook ? { ...curData, chapters: items } : { ...curData, sessions: items }) as EbookData | MandiriData;
+    const next = work;
     dataRef.current = next;
     setData(next);
     try {
@@ -712,6 +711,13 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
     const fieldsIn = (box: ParentNode) => Array.from(box.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('textarea, input[type="text"], input:not([type])'));
     const box = () => (w.key ? document.querySelector<HTMLElement>(`[data-spot="${w.key}"]`) : null);
     const norm = (x: string) => x.replace(/\s+/g, ' ').trim();
+    if (w.snippet && !w.snippet.includes(NEED_SOURCE)) {
+      // Baris yang tampak seperti kode: seleksi baris itu agar mudah dibungkus blok kode.
+      const line = w.snippet;
+      void waitFor(() => fieldsIn(box() ?? document).find((x) => x.value.includes(line)) ?? null)
+        .then((el) => { if (el) { const at = el.value.indexOf(line); revealField(el, at, at + line.length); } });
+      return;
+    }
     if (w.snippet) {
       // Cocokkan teks sebelum penanda agar penanda yang tepat yang dituju (bab bisa memuat beberapa penanda).
       const before = norm(w.before ?? '').slice(-30);
@@ -1232,7 +1238,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           }}
           edits={{
             apply: applyEdits,
-            applied: (s) => { const it = list[s.index] as { content?: string } | undefined; return !!it?.content && paragraphApplied(it.content, s.after); },
+            applied: (s) => suggestionApplied(data, s),
           }} />
       )}
 
@@ -1241,6 +1247,15 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           <div className={card}>
             <h3 className="mb-2 font-bold dark:text-white">{t('studio.checklist')}</h3>
             {!isEbook && <p className="mb-2 text-sm">{t('studio.jp')}: <b>{totalJp(md).toLocaleString('id-ID')} JP</b></p>}
+            {(() => {
+              const n = checks.filter((c) => c.message.includes(NEED_SOURCE)).length;
+              return n > 0 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                  <span>{t('studio.srcBar', { n })} {t('studio.srcGoHint')}</span>
+                  <button type="button" onClick={() => setTab('ask')} className="rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700">{t('studio.srcGoAsk')}</button>
+                </div>
+              );
+            })()}
             {checks.length === 0 ? (
               <p className="flex items-center gap-2 text-sm text-green-700"><CheckCircle2 size={16} /> {t('studio.allGood')}</p>
             ) : (
