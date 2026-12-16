@@ -1,4 +1,5 @@
 
+import { langOf, translateNotification } from "../lib/i18n";
 import { validateBankAccount } from "@shared/payout";
 import { successResponse, errorResponse } from "../utils/response";
 import { db } from "../db";
@@ -293,7 +294,8 @@ export const getNotifications = async (req: any, res: any) => {
       .where(eq(notifications.userId, req.user.id))
       .orderBy(desc(notifications.createdAt))
       .limit(50);
-    successResponse(res, rows, "Notifikasi");
+    const lang = langOf(req);
+    successResponse(res, rows.map((n) => translateNotification(n, lang)), "Notifikasi");
   } catch (error) {
     errorResponse(res, "Gagal memuat notifikasi", 500, error);
   }

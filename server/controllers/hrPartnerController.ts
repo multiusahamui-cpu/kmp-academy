@@ -1,6 +1,7 @@
 // Mitra HR (Industry Hub): perusahaan mengajukan diri (data badan usaha, NIB, situs, PIC, email kantor yang diverifikasi OTP,
 // dokumen NIB/akta), Admin memeriksa lalu menyetujui. Hanya mitra VERIFIED yang bisa mengirim pesan ke talenta.
 import crypto from "node:crypto";
+import { langOf, tr } from "../lib/i18n";
 import multer from "multer";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
@@ -68,8 +69,8 @@ export const sendWorkEmailCode = async (req: any, res: any) => {
     try {
       await sendMail({
         to: email,
-        subject: "Kode verifikasi Mitra HR KMP Academy",
-        text: `Kode verifikasi email kantor Anda: ${code}\n\nKode berlaku ${OTP_TTL_MS / 60000} menit. Masukkan kode ini di halaman Mitra HR KMP Academy.\nJika Anda tidak merasa mengajukan diri sebagai Mitra HR, abaikan email ini.`,
+        subject: tr(langOf(req), "Kode verifikasi Mitra HR KMP Academy"),
+        text: `${tr(langOf(req), "Kode verifikasi email kantor Anda: {code}", { code })}\n\n${tr(langOf(req), "Kode berlaku {minutes} menit. Masukkan kode ini di halaman Mitra HR KMP Academy.", { minutes: OTP_TTL_MS / 60000 })}\n${tr(langOf(req), "Jika Anda tidak merasa mengajukan diri sebagai Mitra HR, abaikan email ini.")}`,
       });
     } catch (e) {
       await db.update(hrPartners).set({ otpHash: null, otpSentAt: null }).where(eq(hrPartners.userId, req.user.id));

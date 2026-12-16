@@ -1,0 +1,1 @@
+ALTER TABLE "academy"."users" ADD COLUMN "ui_language" varchar(5);

@@ -2,6 +2,7 @@
 // Posting memberi payout_batch_id pada pendaftaran berbayar sebelum batas (awal tanggal 25 WIB), sehingga tiap rupiah
 // masuk tepat satu batch. Pembatalan melepas tag itu agar masuk posting berikutnya.
 import fs from "node:fs/promises";
+import { storedLang, tr } from "./i18n";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import { bankAccounts, payoutBatches, payoutPayees, users } from "../schema/schema";
@@ -113,13 +114,14 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "
 export const emailProof = async (payeeId: string, bytes?: Uint8Array): Promise<boolean> => {
   if (!isSmtpConfigured()) return false;
   try {
-    const [r] = await db.select({ p: payoutPayees, email: users.email, name: users.name }).from(payoutPayees).innerJoin(users, eq(users.id, payoutPayees.userId)).where(eq(payoutPayees.id, payeeId)).limit(1);
+    const [r] = await db.select({ p: payoutPayees, email: users.email, name: users.name, uiLanguage: users.uiLanguage }).from(payoutPayees).innerJoin(users, eq(users.id, payoutPayees.userId)).where(eq(payoutPayees.id, payeeId)).limit(1);
     if (!r || r.p.status !== "PAID" || !r.p.proofKey || !r.p.proofMime || !r.email) return false;
     const content = bytes ?? (await readPrivateBytes(r.p.proofKey, r.p.proofMime));
+    const lang = storedLang(r.uiLanguage);
     await sendMail({
       to: r.email,
-      subject: "Bukti pembayaran bagi hasil KMP-ADNG Academy",
-      text: `Halo ${r.name},\n\nBagi hasil Anda sebesar ${rp(r.p.amount)} telah ditransfer ke ${r.p.bankName} atas nama ${r.p.holderName}.\nNomor referensi: ${r.p.transferRef}.\n\nBukti bayar terlampir dan juga tersedia di menu Bagi Hasil Saya.\n\nKMP-ADNG Academy`,
+      subject: tr(lang, "Bukti pembayaran bagi hasil KMP-ADNG Academy"),
+      text: `${tr(lang, "Halo {name},", { name: r.name })}\n\n${tr(lang, "Bagi hasil Anda sebesar {amount} telah ditransfer ke {bank} atas nama {holder}.", { amount: rp(r.p.amount), bank: r.p.bankName ?? "", holder: r.p.holderName ?? "" })}\n${tr(lang, "Nomor referensi: {ref}.", { ref: r.p.transferRef ?? "" })}\n\n${tr(lang, "Bukti bayar terlampir dan juga tersedia di menu Bagi Hasil Saya.")}\n\nKMP-ADNG Academy`,
       attachments: [{ filename: `bukti-bagi-hasil-${r.p.transferRef}.${EXT[r.p.proofMime] ?? "bin"}`.replace(/[^a-zA-Z0-9._-]/g, "_"), content: Buffer.from(content), contentType: r.p.proofMime }],
     });
     await db.update(payoutPayees).set({ proofEmailedAt: new Date() }).where(eq(payoutPayees.id, payeeId));

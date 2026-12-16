@@ -7,6 +7,7 @@
 //                                          password Academy disamakan dengan password digitalcoop.id
 // Spesifikasi: LEARNING-CENTER-CONTEXT.md (bagian 3).
 import bcrypt from "bcryptjs";
+import { langOf, tr } from "../lib/i18n";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
@@ -282,11 +283,11 @@ export const kirimOtpTautan = async (req: any, res: any) => {
     try {
       await sendMail({
         to: email,
-        subject: "Kode penautan akun KMP-ADNG Academy",
+        subject: tr(langOf(req), "Kode penautan akun KMP-ADNG Academy"),
         text:
-          `Kode untuk menautkan akun Academy Anda dengan digitalcoop.id: ${code}\n\n` +
-          `Kode berlaku ${OTP_TTL_MS / 60000} menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku petugas Academy.\n` +
-          `Jika Anda tidak sedang masuk ke Academy dari digitalcoop.id, abaikan email ini dan hubungi Admin.`,
+          `${tr(langOf(req), "Kode untuk menautkan akun Academy Anda dengan digitalcoop.id: {code}", { code })}\n\n` +
+          `${tr(langOf(req), "Kode berlaku {minutes} menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku petugas Academy.", { minutes: OTP_TTL_MS / 60000 })}\n` +
+          tr(langOf(req), "Jika Anda tidak sedang masuk ke Academy dari digitalcoop.id, abaikan email ini dan hubungi Admin."),
       });
     } catch (error) {
       await db.delete(passwordResetRequests).where(eq(passwordResetRequests.userId, akun.id));
@@ -375,8 +376,8 @@ export const tautkanAkunLama = async (req: any, res: any) => {
     // Pemberitahuan ke email akun LAMA (pemilik sebelumnya), walaupun email akun kini ikut digitalcoop.id.
     if (email) sendMail({
       to: email,
-      subject: "Akun KMP-ADNG Academy ditautkan dengan digitalcoop.id",
-      text: "Akun Academy Anda baru saja ditautkan dengan akun digitalcoop.id, dan password Academy kini sama dengan password digitalcoop.id. Jika bukan Anda yang melakukannya, segera hubungi Admin Academy.",
+      subject: tr(langOf(req), "Akun KMP-ADNG Academy ditautkan dengan digitalcoop.id"),
+      text: tr(langOf(req), "Akun Academy Anda baru saja ditautkan dengan akun digitalcoop.id, dan password Academy kini sama dengan password digitalcoop.id. Jika bukan Anda yang melakukannya, segera hubungi Admin Academy."),
     }).catch((e) => console.error("[email] gagal mengirim pemberitahuan penautan", (e as Error)?.message));
 
     delete req.session.dcOnboarding;

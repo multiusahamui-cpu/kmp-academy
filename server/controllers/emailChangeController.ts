@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
+import { langOf, tr } from "../lib/i18n";
 import { z } from "zod";
 import { db } from "../db";
 import { emailChangeRequests, users } from "../schema/schema";
@@ -71,11 +72,11 @@ export const requestEmailChange = async (req: any, res: any) => {
     try {
       await sendMail({
         to: newEmail,
-        subject: "Kode verifikasi email KMP-ADNG Academy",
+        subject: tr(langOf(req), "Kode verifikasi email KMP-ADNG Academy"),
         text:
-          `Kode verifikasi Anda: ${code}\n\n` +
-          `Kode berlaku ${OTP_TTL_MS / 60000} menit. Masukkan kode ini di halaman Keamanan untuk mengganti email akun Academy Anda.\n` +
-          `Jika Anda tidak merasa memintanya, abaikan email ini.`,
+          `${tr(langOf(req), "Kode verifikasi Anda: {code}", { code })}\n\n` +
+          `${tr(langOf(req), "Kode berlaku {minutes} menit. Masukkan kode ini di halaman Keamanan untuk mengganti email akun Academy Anda.", { minutes: OTP_TTL_MS / 60000 })}\n` +
+          tr(langOf(req), "Jika Anda tidak merasa memintanya, abaikan email ini."),
       });
     } catch (error) {
       await db.delete(emailChangeRequests).where(eq(emailChangeRequests.userId, user.id));
@@ -135,10 +136,10 @@ export const confirmEmailChange = async (req: any, res: any) => {
     if (before?.email) {
       sendMail({
         to: before.email,
-        subject: "Email akun KMP-ADNG Academy diganti",
+        subject: tr(langOf(req), "Email akun KMP-ADNG Academy diganti"),
         text:
-          `Email akun Academy Anda telah diganti menjadi ${pending.newEmail}.\n` +
-          `Jika bukan Anda yang melakukannya, segera hubungi admin.`,
+          `${tr(langOf(req), "Email akun Academy Anda telah diganti menjadi {email}.", { email: pending.newEmail })}\n` +
+          tr(langOf(req), "Jika bukan Anda yang melakukannya, segera hubungi admin."),
       }).catch((e) => console.error("[email] gagal mengirim peringatan email lama", (e as Error)?.message));
     }
 

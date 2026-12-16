@@ -63,7 +63,13 @@ export const EMAIL_MAX_ATTEMPTS = 3;
 /** Notifikasi yang lebih tua dari ini tidak lagi dikirim lewat email (sudah basi). */
 export const EMAIL_MAX_AGE_HOURS = 24;
 
-export const buildNotificationEmail = (title: string, body: string): { subject: string; text: string } => ({
+const FOOTER_ID = [
+  "Anda menerima email ini karena mengaktifkan notifikasi email di KMP - ADNG Academy.",
+  "Untuk berhenti, matikan di Pengaturan Profil > Notifikasi.",
+];
+
+/** Email notifikasi. `footer` = dua baris penutup yang sudah diterjemahkan (bawaan Bahasa Indonesia). */
+export const buildNotificationEmail = (title: string, body: string, footer: readonly string[] = FOOTER_ID): { subject: string; text: string } => ({
   subject: `[KMP - ADNG Academy] ${title}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-  text: `${body}\n\n--\nAnda menerima email ini karena mengaktifkan notifikasi email di KMP - ADNG Academy.\nUntuk berhenti, matikan di Pengaturan Profil > Notifikasi.`,
+  text: `${body}\n\n--\n${footer.join("\n")}`,
 });

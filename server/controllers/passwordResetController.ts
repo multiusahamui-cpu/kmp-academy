@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
+import { langOf, tr } from "../lib/i18n";
 import { z } from "zod";
 import { db } from "../db";
 import { passwordResetRequests, users } from "../schema/schema";
@@ -54,11 +55,11 @@ export const forgotPassword = async (req: any, res: any) => {
     try {
       await sendMail({
         to: email,
-        subject: "Kode setel ulang password KMP-ADNG Academy",
+        subject: tr(langOf(req), "Kode setel ulang password KMP-ADNG Academy"),
         text:
-          `Kode setel ulang password Anda: ${code}\n\n` +
-          `Kode berlaku ${OTP_TTL_MS / 60000} menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku petugas Academy.\n` +
-          `Jika Anda tidak merasa memintanya, abaikan email ini; password Anda tidak berubah.`,
+          `${tr(langOf(req), "Kode setel ulang password Anda: {code}", { code })}\n\n` +
+          `${tr(langOf(req), "Kode berlaku {minutes} menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku petugas Academy.", { minutes: OTP_TTL_MS / 60000 })}\n` +
+          tr(langOf(req), "Jika Anda tidak merasa memintanya, abaikan email ini; password Anda tidak berubah."),
       });
     } catch (error) {
       await db.delete(passwordResetRequests).where(eq(passwordResetRequests.userId, user.id));
@@ -108,8 +109,8 @@ export const resetPassword = async (req: any, res: any) => {
 
     sendMail({
       to: email,
-      subject: "Password KMP-ADNG Academy diganti",
-      text: "Password akun Academy Anda baru saja diganti lewat fitur lupa password. Jika bukan Anda, segera hubungi admin.",
+      subject: tr(langOf(req), "Password KMP-ADNG Academy diganti"),
+      text: tr(langOf(req), "Password akun Academy Anda baru saja diganti lewat fitur lupa password. Jika bukan Anda, segera hubungi admin."),
     }).catch((e) => console.error("[email] gagal mengirim pemberitahuan reset", (e as Error)?.message));
 
     successResponse(res, null, "Password berhasil diganti. Silakan masuk.");

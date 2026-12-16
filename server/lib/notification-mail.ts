@@ -3,6 +3,7 @@ import { db } from "../db";
 import { notifications, userPreferences, users } from "../schema/schema";
 import { isSmtpConfigured, sendMail } from "./mailer";
 import { EMAIL_MAX_AGE_HOURS, EMAIL_MAX_ATTEMPTS, buildNotificationEmail, emailCategoryIds } from "@shared/notifications";
+import { storedLang, tr, translateNotification } from "./i18n";
 
 const BATCH = 50;
 
@@ -15,7 +16,7 @@ export const sendPendingNotificationEmails = async (): Promise<number> => {
   if (!isSmtpConfigured()) return 0;
   const since = new Date(Date.now() - EMAIL_MAX_AGE_HOURS * 3600_000);
   const rows = await db
-    .select({ id: notifications.id, title: notifications.title, body: notifications.body, email: users.email })
+    .select({ id: notifications.id, title: notifications.title, body: notifications.body, email: users.email, uiLanguage: users.uiLanguage })
     .from(notifications)
     .innerJoin(users, eq(users.id, notifications.userId))
     .innerJoin(userPreferences, eq(userPreferences.userId, notifications.userId))
@@ -37,7 +38,12 @@ export const sendPendingNotificationEmails = async (): Promise<number> => {
     // Klaim dulu (naikkan percobaan) agar gagal kirim tidak diulang tanpa batas.
     await db.update(notifications).set({ emailAttempts: sql`${notifications.emailAttempts} + 1` }).where(eq(notifications.id, r.id));
     try {
-      await sendMail({ to: r.email, ...buildNotificationEmail(r.title, r.body) });
+      const lang = storedLang(r.uiLanguage);
+      const n = translateNotification({ title: r.title, body: r.body }, lang);
+      await sendMail({ to: r.email, ...buildNotificationEmail(n.title, n.body, [
+        tr(lang, "Anda menerima email ini karena mengaktifkan notifikasi email di KMP - ADNG Academy."),
+        tr(lang, "Untuk berhenti, matikan di Pengaturan Profil > Notifikasi."),
+      ]) });
       await db.update(notifications).set({ emailedAt: new Date() }).where(eq(notifications.id, r.id));
       sent += 1;
     } catch (err: any) {
