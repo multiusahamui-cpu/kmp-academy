@@ -4,6 +4,7 @@ import { ModuleDto, ModuleKind, courseAuthoringApi, uploadModuleFile } from '../
 import { apiMessage } from '../../services/payments';
 import { btnPrimary, inputClass } from './ui';
 import { useT } from '../../i18n';
+import { navigateTo } from '../../services/navigate';
 import { CodeInsertButton } from '../../components/StudioInsert';
 import { looseCodeLines, unclosedFence } from '@shared/studio-code';
 
@@ -125,7 +126,7 @@ const ModulesTab: React.FC<Props> = ({ courseId, editable, modules, onChanged, e
               <label htmlFor="mod-text">{t('courseEditor.modTextLabel')}</label>
               <textarea id="mod-text" ref={textRef} dir="auto" className={inputClass} rows={8} maxLength={20000} value={text} onChange={(e) => setText(e.target.value)} />
               <div className="mt-1 flex items-start justify-between gap-2">
-                <p className="text-[11px] text-gray-500">{t('courseEditor.modTextHint')}</p>
+                <p className="text-[11px] text-gray-500">{t('courseEditor.modTextHint')} <button type="button" onClick={() => navigateTo('writing-standard')} className="font-semibold text-digitalcoop-700 hover:underline dark:text-digitalcoop-400">{t('studio.std_open')}</button></p>
                 <CodeInsertButton value={text} onChange={setText} area={textRef} />
               </div>
               {unclosedFence(text) && <p className="mt-1 text-[11px] text-amber-700">{t('courseEditor.modTextUnclosed')}</p>}

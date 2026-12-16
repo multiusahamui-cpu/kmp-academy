@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Calculator, GraduationCap, X } from 'lucide-react';
 import { useT } from '../i18n';
+import { navigateTo } from '../services/navigate';
 import type { StudioUsage } from '../services/studio';
 import { estimateEbook, estimateMandiri, type Estimate } from '@shared/studio-estimate';
 import { formatTokens } from '@shared/studio-tokens';
@@ -64,6 +65,7 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
             {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`studio.gStd${i}`)}</li>)}
           </ul>
           <pre dir="ltr" className="overflow-x-auto rounded-lg bg-gray-100 p-3 font-mono text-xs text-gray-800 dark:bg-slate-800 dark:text-slate-200">{'```bash\npm2 restart garuda-academy\n```'}</pre>
+          <button type="button" onClick={() => { onClose(); navigateTo('writing-standard'); }} className="text-sm font-semibold text-digitalcoop-700 hover:underline dark:text-digitalcoop-400">{t('studio.std_open')} →</button>
         </section>
 
         <section className="mt-5 space-y-2">

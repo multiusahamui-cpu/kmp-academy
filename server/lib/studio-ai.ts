@@ -4,6 +4,7 @@
 // Template E-Book dan Kursus Mandiri berbeda; keduanya membawa ringkasan Standar Penulisan KMP Academy.
 import Anthropic from "@anthropic-ai/sdk";
 import type { EbookData, MandiriData, StudioQuestion } from "@shared/studio";
+import { STD, range } from "@shared/studio-standard";
 import { NEED_SOURCE, normEbook, normMandiri, normQuestion, tidyInput } from "@shared/studio";
 export { tidyInput };
 import { qualityFor, type AiQuality } from "@shared/studio-tokens";
@@ -30,7 +31,7 @@ export const AI_TASKS = ["OUTLINE", "CHAPTER", "SESSION", "QUIZ", "EXAM", "INFOG
 export type AiTask = (typeof AI_TASKS)[number];
 
 const STANDARD_RULES_BASE = (accuracy: string) => `Ikuti Standar Penulisan KMP Academy:
-- Bahasa Indonesia baku sesuai KBBI dan EYD V, kalimat aktif, rata-rata paling banyak 20 kata per kalimat, satu gagasan per paragraf.
+- Bahasa Indonesia baku sesuai KBBI dan EYD V, kalimat aktif, rata-rata paling banyak ${STD.maxWordsPerSentence} kata per kalimat, satu gagasan per paragraf.
 - Sapa pembaca dengan "Anda". Istilah asing dicetak miring hanya bila belum ada padanannya; singkatan ditulis lengkap saat pertama muncul.
 ${accuracy}
 - Netral: tanpa promosi produk pihak lain, tanpa SARA, tanpa janji keuntungan.
@@ -47,14 +48,16 @@ const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koper
 ${STANDARD_RULES}
 Balas HANYA dengan JSON valid sesuai skema yang diminta, tanpa teks lain dan tanpa blok kode.`;
 
+const E = STD.ebook;
+const K = STD.mandiri;
 const STANDARD_EBOOK = `Jenis: E-BOOK (dibaca sebagai PDF, tanpa video).
-Struktur E-Book: kata pengantar (150–400 kata), pendahuluan, 3–12 bab (masing-masing 1.500–4.000 kata), penutup, daftar pustaka (APA edisi 7), glosarium, lampiran bila perlu, tentang penulis.
-Setiap bab: tujuan bab (2–5 butir), pengantar singkat, isi dengan 2 atau lebih subbab (jangan subbab tunggal), kotak Contoh/Studi kasus, kotak Perhatian bila ada risiko, rangkuman (3–7 butir), latihan/refleksi (3–5 pertanyaan).
+Struktur E-Book: kata pengantar (${range(E.prefaceWords)} kata), pendahuluan, ${range(E.chapters)} bab (masing-masing ${range(E.chapterWords)} kata), penutup, daftar pustaka (APA edisi 7), glosarium, lampiran bila perlu, tentang penulis.
+Setiap bab: tujuan bab (${range(E.objectives)} butir), pengantar singkat, isi dengan 2 atau lebih subbab (jangan subbab tunggal), kotak Contoh/Studi kasus, kotak Perhatian bila ada risiko, rangkuman (${range(E.summary)} butir), latihan/refleksi (${range(E.exercises)} pertanyaan).
 Kutipan di teks ditulis (Penulis, Tahun) atau (Penulis, Tahun, hlm. x), dan setiap kutipan wajib ada di daftar pustaka.`;
 
 const STANDARD_MANDIRI = `Jenis: KURSUS MANDIRI (dipelajari per sesi; boleh ada video yang direkam Creator).
-Struktur: deskripsi (150–500 kata), sasaran peserta, 3–8 capaian pembelajaran (kata kerja terukur: menjelaskan, menghitung, menyusun, menerapkan), 4–60 sesi masing-masing 30–60 menit; jumlah sesi mengikuti beban belajar (mis. kursus 40 jam ≈ 40–48 sesi).
-Setiap sesi: 1–3 tujuan sesi, materi teks 600–1.500 kata, contoh/studi kasus, rangkuman 3–5 butir, kuis 5–10 soal.
+Struktur: deskripsi (${range(K.descriptionWords)} kata), sasaran peserta, ${range(K.outcomes)} capaian pembelajaran (kata kerja terukur: menjelaskan, menghitung, menyusun, menerapkan), ${range(K.sessions)} sesi masing-masing ${range(K.sessionMinutes)} menit; jumlah sesi mengikuti beban belajar (mis. kursus 40 jam ≈ 40–48 sesi).
+Setiap sesi: ${range(K.objectives)} tujuan sesi, materi teks ${range(K.sessionWords)} kata, contoh/studi kasus, rangkuman ${range(K.summary)} butir, kuis ${range(K.quiz)} soal.
 Aturan soal: tepat 4 opsi, tepat 1 kunci, pengecoh masuk akal, panjang opsi setara, tanpa opsi "semua benar/salah", tanpa kalimat negatif ganda, setiap soal punya pembahasan singkat, tingkat MUDAH/SEDANG/SULIT (komposisi 30/50/20).`;
 
 const QUESTION_SCHEMA = `{"question": string, "options": [string, string, string, string], "correctIndex": 0-3, "explanation": string, "level": "MUDAH"|"SEDANG"|"SULIT"}`;

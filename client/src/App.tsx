@@ -34,6 +34,8 @@ import StudentCatalog from './views/student/StudentCatalog';
 import NodeTopUp from './views/NodeTopUp';
 import StudioLapak from './views/creator/StudioLapak';
 import Studio from './views/creator/Studio';
+import WritingStandard from './views/creator/WritingStandard';
+import { onNavigate } from './services/navigate';
 import MyDailyBonus from './views/MyDailyBonus';
 import BonusWithdrawal from './views/BonusWithdrawal';
 import NodeTopupVerification from './views/admin/NodeTopupVerification';
@@ -77,6 +79,7 @@ try {
 const App: React.FC = () => {
   const [currentRole, setCurrentRole] = useState<UserRole>(UserRole.PUBLIC);
   const [currentView, setCurrentView] = useState<string>('dashboard');
+  useEffect(() => onNavigate(setCurrentView), []);
   
   // Konfigurasi publik dari server (pengumuman, maintenance, auto-logout, dll.)
   const publicConfig = usePublicConfig();
@@ -440,6 +443,8 @@ const App: React.FC = () => {
         return <CourseCreator isCreateMode />;
       case 'studio-lapak':
         return <StudioLapak onOpenStudio={() => setCurrentView('studio')} onBuyVoucher={() => setCurrentView('node-topup')} />;
+      case 'writing-standard':
+        return <WritingStandard />;
       case 'studio':
         return <Studio onOpenLapak={() => setCurrentView('studio-lapak')} onOpenCourses={() => setCurrentView('my-courses')} />;
       
