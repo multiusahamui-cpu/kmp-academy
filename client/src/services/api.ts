@@ -18,6 +18,15 @@ const api = axios.create({
   withCredentials: true,
 });
 
+// Bahasa tampilan dikirim ke server supaya pesan respons (kolom `message`) ikut bahasa pengguna.
+// Sumbernya sama dengan LanguageProvider (localStorage "academy_lang", bawaan Inggris).
+api.interceptors.request.use((config) => {
+  let lang = 'en';
+  try { if (localStorage.getItem('academy_lang') === 'id') lang = 'id'; } catch { /* abaikan */ }
+  config.headers.set('X-Lang', lang);
+  return config;
+});
+
 // --- RESPONSE INTERCEPTOR ---
 api.interceptors.response.use(
   (response) => response,

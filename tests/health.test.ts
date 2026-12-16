@@ -30,3 +30,18 @@ describe("GET /api/health", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("bahasa pesan respons (X-Lang)", () => {
+  const post = (lang?: string) => fetch(`${base}/api/auth/login`, {
+    method: "POST", body: "{}",
+    headers: { "Content-Type": "application/json", Origin: "https://asing.example", ...(lang ? { "X-Lang": lang } : {}) },
+  });
+  it("Inggris untuk X-Lang: en", async () => {
+    const res = await post("en");
+    expect(res.status).toBe(403);
+    expect((await res.json()).message).toBe("Origin not allowed.");
+  });
+  it("Indonesia tanpa header", async () => {
+    expect((await (await post()).json()).message).toBe("Origin tidak diizinkan.");
+  });
+});
