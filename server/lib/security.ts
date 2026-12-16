@@ -32,7 +32,7 @@ export const buildCorsOptions = (env: NodeJS.ProcessEnv = process.env): CorsOpti
       return callback(null, false);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Lang"],
     maxAge: 600,
   };
 };

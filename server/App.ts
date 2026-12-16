@@ -6,6 +6,7 @@ import morgan from "morgan";
 import routes from "./routes";
 import { errorResponse } from "./utils/response";
 import { buildCorsOptions } from "./lib/security";
+import { apiLanguage } from "./lib/i18n";
 import { buildSessionMiddleware } from "./lib/session";
 import { originGuard } from "./middleware/csrf";
 
@@ -17,6 +18,7 @@ app.set("trust proxy", 1);
 // --- Global Middleware ---
 app.use(helmet()); // Security Headers
 app.use(cors(buildCorsOptions())); // CORS ketat: hanya ALLOWED_ORIGINS
+app.use(apiLanguage); // Pesan respons (kolom message) mengikuti bahasa klien (header X-Lang)
 // Naskah Content Studio (E-Book 100–150 halaman, Kursus Mandiri sampai 60 sesi) jauh melebihi batas bawaan 100 KB.
 app.use("/api/studio", express.json({ limit: "4mb" }));
 app.use(express.json()); // Parse JSON body
