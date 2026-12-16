@@ -21,6 +21,8 @@ const TYPICAL = {
   ASK_FREE: { input: 4000, output: 1000 },
   ASK_ITEM: { input: 9000, output: 2000 },
   ASK_ALL: { input: 6000, output: 2500 },
+  /** Terapkan usulan: AI menulis ulang paragraf yang perlu diperbaiki (paling banyak 12). */
+  EDIT_PLAN: { input: 8000, output: 7000 },
 } as const;
 export type TokenTask = keyof typeof TYPICAL;
 

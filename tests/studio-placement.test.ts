@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatPlainText, decodeAskFailure, decodeImagePlan, encodeAskFailure, encodeImagePlan, findParagraph, insertAfterParagraph, numberParagraphs, paragraphsOf } from "../shared/studio-placement";
+import { chatPlainText, decodeAskFailure, decodeEditPlan, decodeImagePlan, encodeAskFailure, encodeEditPlan, encodeImagePlan, paragraphApplied, replaceParagraph, findParagraph, insertAfterParagraph, numberParagraphs, paragraphsOf } from "../shared/studio-placement";
 
 const content = [
   "Paragraf pembuka tentang **koperasi** yang",
@@ -70,5 +70,35 @@ describe("Tanya AI: pesan gagal di ruang chat", () => {
     expect(decodeImagePlan(c)).toBeNull();
     expect(chatPlainText(c)).toBe("(Gagal: Koneksi terputus.)");
     expect(decodeAskFailure("jawaban biasa")).toBeNull();
+  });
+});
+
+describe("Terapkan usulan: ganti paragraf", () => {
+  const content = "## Pengertian\nKoperasi adalah badan usaha\nyang dimiliki anggota.\n\n- butir\n\nParagraf kedua tentang modal.\n\n![Gambar](asset:11111111-1111-1111-1111-111111111111)\n\nParagraf ketiga.";
+
+  it("mengganti paragraf yang isinya masih sama, butir dan gambar tetap", () => {
+    const out = replaceParagraph(content, 2, "Paragraf kedua tentang modal.", "Paragraf kedua tentang modal usaha koperasi.")!;
+    expect(out).toContain("Paragraf kedua tentang modal usaha koperasi.");
+    expect(out).toContain("- butir");
+    expect(out).toContain("![Gambar](asset:");
+    expect(paragraphApplied(out, "Paragraf kedua tentang modal usaha koperasi.")).toBe(true);
+    expect(paragraphApplied(content, "Paragraf kedua tentang modal usaha koperasi.")).toBe(false);
+  });
+
+  it("paragraf berbaris ganda dicocokkan utuh dan boleh dipecah dua", () => {
+    const out = replaceParagraph(content, 1, "Koperasi adalah badan usaha yang dimiliki anggota.", "Koperasi adalah badan usaha.\n\nPemiliknya anggota.")!;
+    expect(out.startsWith("## Pengertian\nKoperasi adalah badan usaha.\n\nPemiliknya anggota.\n\n- butir")).toBe(true);
+  });
+
+  it("nomor bergeser: dicari dari isinya; isi sudah berubah: ditolak", () => {
+    expect(replaceParagraph(content, 1, "Paragraf ketiga.", "Baru.")).toContain("Baru.");
+    expect(replaceParagraph(content, 2, "Teks yang sudah tidak ada.", "Baru.")).toBeNull();
+  });
+
+  it("kartu usulan tersimpan di riwayat chat", () => {
+    const c = encodeEditPlan("Intro", [{ index: 0, para: 2, heading: "Pengertian", before: "a", after: "b", reason: "Lebih jelas." }]);
+    expect(decodeEditPlan(c)?.items[0].after).toBe("b");
+    expect(decodeImagePlan(c)).toBeNull();
+    expect(chatPlainText(c)).toContain("Bab 1 › Pengertian, paragraf 2: Lebih jelas.");
   });
 });

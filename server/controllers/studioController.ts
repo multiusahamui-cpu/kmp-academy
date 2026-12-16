@@ -15,8 +15,8 @@ import { notifyUser } from "../lib/cards";
 import { replaceQuestions, revisionQuestions, revisionSpecs, specsKeys, syncModules, type ModuleSpec, type QuestionSpec } from "../lib/course-edition";
 import { editionLabel, stageEditable, studioStage, type StudioStage } from "@shared/studio-edition";
 import { estimateTextTokens, estimateTidyTokens, formatTokens, isQuality, tokenLevel, type AiQuality, type TokenTask } from "@shared/studio-tokens";
-import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planImages, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
-import { chatPlainText, decodeAskFailure, encodeAskFailure, encodeImagePlan, findParagraph, paragraphsOf, type ImageSuggestion } from "@shared/studio-placement";
+import { AI_TASKS, ASK_CONTEXT_MAX, ASK_MODES, AiError, aiConfigured, applyTidy, askAi, callAi, modelFor, normQuestions, planEdits, planImages, tidyInput, type AiTask, type AskMode } from "../lib/studio-ai";
+import { chatPlainText, decodeAskFailure, decodeEditPlan, decodeImagePlan, encodeAskFailure, encodeEditPlan, encodeImagePlan, findParagraph, paragraphText, paragraphsOf, type EditSuggestion, type ImageSuggestion } from "@shared/studio-placement";
 import { claudeCostUsd, milliUsdToRp, usdToRp } from "../lib/studio-pricing";
 import {
   shrinkUpload, FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
@@ -98,6 +98,7 @@ const usage = async (userId: string) => {
     estimates: {
       OUTLINE: pair("OUTLINE"), CHAPTER: pair("CHAPTER"), SESSION: pair("SESSION"), QUIZ: pair("QUIZ"), EXAM: pair("EXAM"),
       INFOGRAPHIC: pair("INFOGRAPHIC"), ASK_FREE: pair("ASK_FREE"), ASK_ITEM: pair("ASK_ITEM"), ASK_ALL: pair("ASK_ALL"),
+      EDIT_PLAN: pair("EDIT_PLAN"),
     },
     lapakUnits: bal.lapakUnits, usdIdr: pr.rate, videoUploadMb: videoMb,
     // Isi satu Lapak (untuk panduan & kalkulator).
@@ -940,6 +941,81 @@ export const planStudioImages = async (req: any, res: any) => {
     }
   } catch (error) {
     errorResponse(res, "Gagal menyusun usulan gambar", 500, error);
+  }
+};
+
+/**
+ * Terapkan usulan: dari satu jawaban pemeriksaan Tanya AI, AI menulis ulang paragraf isi yang perlu diperbaiki.
+ * Hasilnya kartu sebelum/sesudah di ruang chat; naskah baru berubah saat Creator menekan Terima (di editor).
+ */
+export const planStudioEdits = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    const messageId = typeof req.body?.messageId === "string" ? req.body.messageId : "";
+    const [m] = messageId ? await db.select().from(studioAiChats).where(and(eq(studioAiChats.id, messageId), eq(studioAiChats.projectId, p.id))).limit(1) : [];
+    if (!m || m.role !== "AI" || m.mode === "FREE" || decodeAskFailure(m.content) || decodeImagePlan(m.content) || decodeEditPlan(m.content)) {
+      return errorResponse(res, "Pilih jawaban pemeriksaan naskah yang usulannya akan diterapkan.", 400);
+    }
+    const quality = qualityOf(req.body?.quality);
+    const data = dataOf(p.kind, req.body?.data ?? p.data);
+    const isEbook = p.kind === "EBOOK";
+    const unit = isEbook ? "Bab" : "Sesi";
+    const contents = isEbook ? (data as EbookData).chapters.map((c) => c.content) : (data as MandiriData).sessions.map((x) => x.content);
+    // Bab/sesi yang dibahas: pemeriksaan satu bab → bab itu; seluruh naskah → bab yang disebut di jawaban (paling banyak 6).
+    const mentioned = m.mode === "ITEM" && m.itemIndex != null ? [m.itemIndex]
+      : [...new Set([...m.content.matchAll(new RegExp(`${unit}\\s+(\\d{1,2})`, "g"))].map((x) => Number(x[1]) - 1))];
+    const usable = mentioned.filter((i) => i >= 0 && i < contents.length && paragraphsOf(contents[i]).length > 0).slice(0, 6);
+    if (!usable.length) return errorResponse(res, `Jawaban ini tidak menunjuk ${unit.toLowerCase()} yang punya paragraf isi. Periksa per ${unit.toLowerCase()} lalu terapkan dari sana.`, 400);
+    const context = usable.map((i) => (isEbook ? chapterText((data as EbookData).chapters[i], i + 1, true) : sessionAskText((data as MandiriData).sessions[i], i + 1, true))).join("\n\n");
+    const max = 12;
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const need = estimateTextTokens("EDIT_PLAN", quality, rate, Math.min(context.length, ASK_CONTEXT_MAX));
+    if (!(await budgetLeft(res, u.id, need, "menerapkan usulan"))) return;
+    const topic = typeof req.body?.topic === "string" ? req.body.topic : "";
+    const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
+    const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
+    try {
+      const r = await planEdits({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, review: m.content, context, max, quality });
+      const items: EditSuggestion[] = [];
+      for (const it of r.plan.items) {
+        const i = it.unit - 1;
+        if (!usable.includes(i) || it.after.length < 20) continue;
+        const spot = findParagraph(contents[i], it.para, it.anchor);
+        if (!spot || items.some((x) => x.index === i && x.para === spot.para)) continue;
+        const before = paragraphText(contents[i], spot);
+        if (before.replace(/\s+/g, " ").trim() === it.after.replace(/\s+/g, " ").trim()) continue;
+        items.push({ index: i, para: spot.para, heading: spot.heading, before, after: it.after, reason: it.reason });
+      }
+      if (!items.length) throw Object.assign(new AiError("AI tidak menemukan paragraf isi yang perlu diganti dari usulan ini. Usulan mungkin menyangkut bagian lain; sunting bagian itu sendiri."), { model: r.model, usage: r.usage });
+      const costRp = costOf(r.model, r.usage);
+      const rows = await db.transaction(async (tx) => {
+        await tx.insert(studioAiUsage).values({
+          userId: u.id, projectId: p.id, task: "EDIT_PLAN", ok: true, model: r.model,
+          promptTokens: r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens,
+          completionTokens: r.usage.output_tokens, costRp,
+        });
+        const now = Date.now();
+        return tx.insert(studioAiChats).values([
+          { projectId: p.id, userId: u.id, role: "USER", mode: m.mode, itemIndex: m.itemIndex, content: "Terapkan usulan perbaikan di atas", costRp: 0, createdAt: new Date(now) },
+          { projectId: p.id, userId: u.id, role: "AI", mode: m.mode, itemIndex: m.itemIndex, content: encodeEditPlan(r.plan.intro, items), costRp, createdAt: new Date(now + 1) },
+        ]).returning();
+      });
+      successResponse(res, { messages: rows.map(chatRow), usage: await usage(u.id) });
+    } catch (e: any) {
+      await db.insert(studioAiUsage).values({
+        userId: u.id, projectId: p.id, task: "EDIT_PLAN", ok: false, model: e?.model ?? modelFor("ASK", quality),
+        promptTokens: e?.usage ? e.usage.input_tokens + e.usage.cache_read_input_tokens + e.usage.cache_creation_input_tokens : null,
+        completionTokens: e?.usage?.output_tokens ?? null, costRp: costOf(e?.model ?? modelFor("ASK", quality), e?.usage),
+      });
+      console.warn(`[studio-ai] gagal task=EDIT_PLAN user=${u.id}: ${e?.message}`);
+      errorResponse(res, e instanceof AiError ? e.message : "AI gagal menyusun perbaikan. Coba lagi.", 502);
+    }
+  } catch (error) {
+    errorResponse(res, "Gagal menerapkan usulan", 500, error);
   }
 };
 

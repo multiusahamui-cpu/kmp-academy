@@ -12,7 +12,7 @@ import { StudioImageSlot } from '../../components/StudioImageSlot';
 import { ImageLightbox } from '../../components/ImageLightbox';
 import { estimateTidyTokens, formatTokens } from '@shared/studio-tokens';
 import { stageEditable, type StudioStage } from '@shared/studio-edition';
-import { findParagraph, insertAfterParagraph, paragraphsOf, type ImageSuggestion } from '@shared/studio-placement';
+import { findParagraph, insertAfterParagraph, paragraphApplied, paragraphsOf, replaceParagraph, type EditSuggestion, type ImageSuggestion } from '@shared/studio-placement';
 import { apiMessage } from '../../services/payments';
 import { toast } from '../../services/toast';
 import {
@@ -574,6 +574,33 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
       toast.success(t('studio.placed', { u, i: place.index + 1, n: spot.para }));
       return true;
     } catch (err) { setDirty(true); toast.error(apiMessage(err, t('studio.saveFail'))); return false; }
+  };
+  /** Terapkan usulan: ganti paragraf yang isinya belum berubah, lalu simpan sekali dengan cadangan di Riwayat. */
+  const applyEdits = async (edits: EditSuggestion[]): Promise<number> => {
+    const curData = dataRef.current;
+    if (!curData) return 0;
+    const ebook = 'chapters' in curData;
+    const items = [...(ebook ? (curData as EbookData).chapters : (curData as MandiriData).sessions)] as { content: string }[];
+    let ok = 0;
+    let missing = 0;
+    for (const e of edits) {
+      const item = items[e.index];
+      const next = item ? replaceParagraph(item.content, e.para, e.before, e.after) : null;
+      if (next === null) { missing++; continue; }
+      items[e.index] = { ...item, content: next };
+      ok++;
+    }
+    if (missing) toast.error(t('studio.editMissing', { n: missing }));
+    if (!ok) return 0;
+    const next = (ebook ? { ...curData, chapters: items } : { ...curData, sessions: items }) as EbookData | MandiriData;
+    dataRef.current = next;
+    setData(next);
+    try {
+      await studioApi.save(p.id, titleRef.current, next, t('studio.editBackup', { n: ok }));
+      setDirty(false);
+      toast.success(t('studio.editApplied', { n: ok }));
+      return ok;
+    } catch (err) { setDirty(true); toast.error(apiMessage(err, t('studio.saveFail'))); return 0; }
   };
   const placeOf = (v: { index: number; para: number }): Place | null => (v.index >= 0 && v.para > 0 ? { index: v.index, para: v.para } : null);
 
@@ -1189,6 +1216,10 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             cost: (s) => (s.kind === 'ILLUSTRATION' ? p.usage.imagePriceRp : infoNeed),
             ready: (s) => (s.kind === 'ILLUSTRATION' ? p.usage.imageReady : p.usage.aiReady),
             busy: !!mediaBusy,
+          }}
+          edits={{
+            apply: applyEdits,
+            applied: (s) => { const it = list[s.index] as { content?: string } | undefined; return !!it?.content && paragraphApplied(it.content, s.after); },
           }} />
       )}
 

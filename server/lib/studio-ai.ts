@@ -513,3 +513,59 @@ export const planImages = async (r: ImagePlanRequest): Promise<{ plan: ImagePlan
   }));
   return { plan: { intro: str(v?.intro, 600), items }, ...done };
 };
+
+
+// ---------------------------------------------------------------------------- Terapkan usulan
+
+export interface EditPlanRequest {
+  kind: "EBOOK" | "MANDIRI";
+  title: string;
+  topic: string;
+  /** Jawaban Tanya AI (hasil pemeriksaan) yang usulannya akan diterapkan. */
+  review: string;
+  /** Bab/sesi yang disebut di jawaban, isi sudah diberi penanda [¶N]. */
+  context: string;
+  max: number;
+  quality?: AiQuality;
+}
+
+export interface EditPlanRaw { intro: string; items: { unit: number; para: number; anchor: string; after: string; reason: string }[] }
+
+const EDIT_SYSTEM = (kind: "EBOOK" | "MANDIRI") => `Anda penyunting naskah KMP Academy (platform belajar koperasi dan UMKM Indonesia). Creator sedang menyusun ${kind === "EBOOK" ? "E-Book" : "Kursus Mandiri"} dan meminta usulan perbaikan dari hasil pemeriksaan diterapkan langsung ke naskah.
+${STANDARD_RULES}
+
+Aturan:
+- Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Anda HANYA boleh mengganti paragraf bernomor itu, satu usulan = satu paragraf.
+- Tulis paragraf pengganti secara utuh ("after"), siap menggantikan paragraf lama. Pertahankan makna, fakta, angka, dan format **tebal**. Jangan menulis penanda [¶N], judul subbab, butir, atau kode gambar.
+- Boleh memecah satu paragraf menjadi dua (pisahkan dengan satu baris kosong) bila memang terlalu panjang.
+- Terapkan hanya usulan dari hasil pemeriksaan yang menyangkut paragraf isi. Usulan untuk bagian lain (tujuan, rangkuman, latihan, judul, daftar pustaka) atau penambahan subbab baru JANGAN dikerjakan; sebutkan singkat di "intro" bahwa bagian itu perlu disunting Creator sendiri.
+- Jangan mengarang data, peraturan, atau kutipan. Bila usulan meminta data yang tidak Anda yakini, tulis penanda ${NEED_SOURCE} di kalimatnya.
+- "anchor" = 5–8 kata awal paragraf LAMA, disalin persis, agar paragrafnya bisa ditemukan kembali.
+- "reason" = 1 kalimat: apa yang diperbaiki.
+Balas HANYA dengan JSON valid: {"intro": string, "items": [{"unit": nomor ${kind === "EBOOK" ? "bab" : "sesi"}, "para": N, "anchor": string, "after": string, "reason": string}]}`;
+
+export const planEdits = async (r: EditPlanRequest): Promise<{ plan: EditPlanRaw; model: string; usage: AiResult["usage"] }> => {
+  if (!aiConfigured()) throw new AiError("Bantuan AI belum dikonfigurasi di server.");
+  const model = modelFor("ASK", r.quality);
+  const head = `Judul: ${r.title}${r.topic.trim() ? `\nCatatan penulis: ${r.topic.trim().slice(0, 3000)}` : ""}`;
+  const msg = await streamMessage({
+    model,
+    max_tokens: 24000,
+    system: [{ type: "text", text: EDIT_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: `${head}\n\n<hasil_pemeriksaan>\n${r.review.slice(0, 20_000)}\n</hasil_pemeriksaan>\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nTerapkan usulan dari hasil pemeriksaan di atas, paling banyak ${r.max} paragraf, urut dari yang paling berdampak.` }],
+    output_config: { effort: "medium" },
+    ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  }, `task=EDIT_PLAN model=${model}`);
+  const done = { model: msg.model || model, usage: usageOf(msg) };
+  if (msg.stop_reason === "refusal") throw Object.assign(new AiError("AI menolak permintaan ini. Coba lagi."), done);
+  if (msg.stop_reason === "max_tokens") throw Object.assign(new AiError("Usulan terlalu banyak untuk sekali proses. Terapkan dari pemeriksaan per bab."), done);
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+  let v: any;
+  try { v = extractJson(text); } catch { throw Object.assign(new AiError("Balasan AI bukan JSON yang sah. Coba lagi."), done); }
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
+  const items = (Array.isArray(v?.items) ? v.items : []).slice(0, r.max).map((it: any) => ({
+    unit: Number(it?.unit), para: Number(it?.para), anchor: str(it?.anchor, 160),
+    after: str(it?.after, 6000).replace(/\[¶\d+\]\s*/g, ""), reason: str(it?.reason, 300),
+  }));
+  return { plan: { intro: str(v?.intro, 800), items }, ...done };
+};

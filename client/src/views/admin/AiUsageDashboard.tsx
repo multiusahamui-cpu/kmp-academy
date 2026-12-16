@@ -5,7 +5,7 @@ import { Bars, Card, Empty, StateBox, Tile, dateTimeId, num, rupiah, useAsync } 
 
 const TASK_LABEL: Record<string, string> = {
   OUTLINE: 'Kerangka', CHAPTER: 'Tulis bab', SESSION: 'Tulis sesi', QUIZ: 'Kuis', EXAM: 'Bank soal ujian', INFOGRAPHIC: 'Infografis',
-  ASK: 'Tanya AI (bebas)', REVIEW: 'Tanya AI (periksa naskah)', IMAGE_PLAN: 'Usulan gambar', TIDY: 'Rapikan', IMAGE: 'Ilustrasi (fal)', VIDEO: 'Klip video (fal)',
+  ASK: 'Tanya AI (bebas)', REVIEW: 'Tanya AI (periksa naskah)', IMAGE_PLAN: 'Usulan gambar', EDIT_PLAN: 'Terapkan usulan', TIDY: 'Rapikan', IMAGE: 'Ilustrasi (fal)', VIDEO: 'Klip video (fal)',
 };
 const th = 'px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400';
 const td = 'px-3 py-2 text-sm text-gray-700 dark:text-slate-200';

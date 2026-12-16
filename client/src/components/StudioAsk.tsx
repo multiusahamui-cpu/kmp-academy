@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, Bot, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, RotateCcw, Send, Trash2, User, Wand2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bot, CheckCheck, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, PencilLine, RotateCcw, Send, SkipForward, Trash2, User, Wand2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
 import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } from '../services/studio';
 import type { EbookData, MandiriData } from '@shared/studio';
 import { formatTokens, type AiQuality } from '@shared/studio-tokens';
-import { chatPlainText, decodeAskFailure, decodeImagePlan, type ImageSuggestion } from '@shared/studio-placement';
+import { chatPlainText, decodeAskFailure, decodeEditPlan, decodeImagePlan, type EditSuggestion, type ImageSuggestion } from '@shared/studio-placement';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 
@@ -18,7 +18,9 @@ const StudioAsk: React.FC<{
   tidy?: { run: (index: number) => void; need: (index: number) => number; ok: (index: number) => boolean; busy: number; off: boolean };
   /** Kartu Usulan gambar: buat gambar lalu sisipkan ke paragrafnya (dijalankan oleh editor). */
   images?: { make: (s: ImageSuggestion) => Promise<boolean>; cost: (s: ImageSuggestion) => number; ready: (s: ImageSuggestion) => boolean; busy: boolean };
-}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage, tidy, images }) => {
+  /** Kartu Terapkan usulan: ganti paragraf di naskah (dijalankan oleh editor, dengan cadangan di Riwayat). */
+  edits?: { apply: (items: EditSuggestion[]) => Promise<number>; applied: (s: EditSuggestion) => boolean };
+}> = ({ projectId, isEbook, itemTitles, currentIdx, title, topic, data, usage, quality, disabled, onUsage, tidy, images, edits }) => {
   const t = useT();
   const unit = isEbook ? t('studio.askUnitChapter') : t('studio.askUnitSession');
   const [msgs, setMsgs] = useState<StudioChatMessage[] | null>(null);
@@ -33,6 +35,10 @@ const StudioAsk: React.FC<{
   // Kartu yang sedang dibuat / sudah disisipkan pada sesi ini (kunci: id pesan + urutan kartu).
   const [making, setMaking] = useState('');
   const [made, setMade] = useState<Set<string>>(() => new Set());
+  // Terapkan usulan: jawaban yang sedang diproses AI, kartu yang sedang diterapkan, dan kartu yang dilewati (sesi ini).
+  const [editFor, setEditFor] = useState('');
+  const [applying, setApplying] = useState('');
+  const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -77,6 +83,21 @@ const StudioAsk: React.FC<{
     try { if (await images.make(s)) setMade((cur) => new Set(cur).add(key)); } finally { setMaking(''); }
   };
   const planNeed = usage.estimates[mode === 'ALL' ? 'ASK_ALL' : 'ASK_ITEM'][quality];
+  const editNeed = (m: StudioChatMessage) => usage.estimates.EDIT_PLAN[qualityOf(m.mode)];
+  const requestEdits = async (m: StudioChatMessage) => {
+    setEditFor(m.id);
+    try {
+      const r = await studioApi.editPlan(projectId, { messageId: m.id, title, topic, data, quality: qualityOf(m.mode) });
+      setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
+      onUsage(r.data.data.usage);
+    } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setEditFor(''); }
+  };
+  const applyCards = async (keys: string[], items: EditSuggestion[]) => {
+    if (!edits || !items.length) return;
+    setApplying(keys.length > 1 ? 'all' : keys[0]);
+    try { await edits.apply(items); } finally { setApplying(''); }
+  };
+  const isReview = (m: StudioChatMessage) => m.role === 'AI' && m.mode !== 'FREE' && !decodeAskFailure(m.content) && !decodeImagePlan(m.content) && !decodeEditPlan(m.content);
   const clear = async () => {
     if (!window.confirm(t('studio.askConfirmClear'))) return;
     try { await studioApi.clearChat(projectId); setMsgs([]); } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); }
@@ -112,8 +133,65 @@ const StudioAsk: React.FC<{
                       )}
                     </div>
                   );
+                  const ep = m.role === 'AI' ? decodeEditPlan(m.content) : null;
+                  if (ep) {
+                    const pending = ep.items.map((s, k) => ({ s, key: `${m.id}:${k}` })).filter(({ s, key }) => !skipped.has(key) && !edits?.applied(s));
+                    return (
+                      <div className="space-y-2">
+                        {ep.intro && <p className="whitespace-pre-wrap">{ep.intro}</p>}
+                        {edits && pending.length > 1 && (
+                          <button type="button" disabled={disabled || !!applying} onClick={() => void applyCards(pending.map((x) => x.key), pending.map((x) => x.s))}
+                            className="inline-flex items-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+                            {applying === 'all' ? <Loader2 size={12} className="animate-spin" /> : <CheckCheck size={12} />} {t('studio.editAcceptAll', { n: pending.length })}
+                          </button>
+                        )}
+                        {ep.items.map((s, k) => {
+                          const key = `${m.id}:${k}`;
+                          const done = !!edits?.applied(s);
+                          const skip = skipped.has(key);
+                          return (
+                            <div key={key} className={`rounded-lg border bg-white p-2 dark:bg-slate-900 ${done ? 'border-green-300 dark:border-green-800' : 'border-gray-200 dark:border-slate-700'}`}>
+                              <div className="mb-1 flex items-center gap-1 text-[11px] text-gray-500"><MapPin size={11} /> {t('studio.planWhere', { u: unit, i: s.index + 1, h: s.heading ? ` › ${s.heading}` : '', n: s.para })}</div>
+                              {s.reason && <div className="mb-1 text-xs font-semibold">{s.reason}</div>}
+                              <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('studio.editBefore')}</div>
+                              <div className="mb-1 line-clamp-4 whitespace-pre-wrap rounded bg-red-50/60 p-1.5 text-[11px] text-gray-600 dark:bg-red-900/10 dark:text-slate-400">{s.before}</div>
+                              <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('studio.editAfter')}</div>
+                              <div className="whitespace-pre-wrap rounded bg-green-50 p-1.5 text-xs text-gray-800 dark:bg-green-900/20 dark:text-slate-100">{s.after}</div>
+                              {edits && (
+                                <div className="mt-2 flex justify-end gap-2">
+                                  {done ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700"><CheckCircle2 size={12} /> {t('studio.editDone')}</span>
+                                    : skip ? <button type="button" onClick={() => setSkipped((cur) => { const n = new Set(cur); n.delete(key); return n; })} className="text-[11px] text-gray-500 underline">{t('studio.editSkipped')}</button>
+                                      : (
+                                        <>
+                                          <button type="button" disabled={!!applying} onClick={() => setSkipped((cur) => new Set(cur).add(key))}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1 text-[11px] font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300"><SkipForward size={12} /> {t('studio.editSkip')}</button>
+                                          <button type="button" disabled={disabled || !!applying} onClick={() => void applyCards([key], [s])}
+                                            className="inline-flex items-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+                                            {applying === key ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />} {t('studio.editAccept')}
+                                          </button>
+                                        </>
+                                      )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  }
                   const pl = m.role === 'AI' ? decodeImagePlan(m.content) : null;
-                  if (!pl) return <div className="whitespace-pre-wrap break-words">{m.content}</div>;
+                  if (!pl) return (
+                    <>
+                      <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                      {edits && isReview(m) && (
+                        <button type="button" disabled={disabled || busy || !!editFor || !usage.aiReady || editNeed(m) > usage.aiLeftRp} onClick={() => void requestEdits(m)}
+                          title={editNeed(m) > usage.aiLeftRp ? t('studio.tokNotEnough', { n: formatTokens(editNeed(m)) }) : t('studio.editHint')}
+                          className="mt-2 inline-flex items-center gap-1 rounded-lg bg-digitalcoop-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-digitalcoop-700 disabled:opacity-50">
+                          {editFor === m.id ? <Loader2 size={12} className="animate-spin" /> : <PencilLine size={12} />} {t('studio.editRun')} · {t('studio.tokNeed', { n: formatTokens(editNeed(m)) })}
+                        </button>
+                      )}
+                    </>
+                  );
                   return (
                     <div className="space-y-2">
                       {pl.intro && <p className="whitespace-pre-wrap">{pl.intro}</p>}
@@ -163,6 +241,7 @@ const StudioAsk: React.FC<{
             </div>
           ))}
           {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {busyMode === 'FREE' ? t('studio.askThinking') : busyMode === 'ALL' ? t('studio.askReadingAll') : t('studio.askReading')}</div>}
+          {editFor && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.editWorking')}</div>}
           {planBusy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.planReading')}</div>}
           <div ref={endRef} />
         </div>
