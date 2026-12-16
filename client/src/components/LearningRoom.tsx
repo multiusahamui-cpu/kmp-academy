@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Review, Certificate } from '../types';
-import { ArrowLeft, PlayCircle, CheckCircle, FileText, Star, Send, Loader2, Award, AlignLeft, ExternalLink, Copy, Check } from 'lucide-react';
+import { ArrowLeft, PlayCircle, CheckCircle, FileText, Star, Send, Loader2, Award, AlignLeft } from 'lucide-react';
 import { reviewApi } from '../services/api';
 import { courseAuthoringApi } from '../services/courses';
 import { LearningDetail, LearningModule, findCertificateForCourse, learningApi } from '../services/learning';
@@ -8,7 +8,9 @@ import { apiMessage } from '../services/payments';
 import CertificateTemplate from './CertificateTemplate';
 import ExamRoom from '../views/student/ExamRoom';
 import { COURSE_IMG_LINE } from '@shared/studio';
-import { codeLang, splitCode } from '@shared/studio-code';
+import { splitCode } from '@shared/studio-code';
+import CodeBlock from './CodeBlock';
+import EbookReader from './EbookReader';
 import { useT } from '../i18n';
 
 interface ApiReview {
@@ -25,37 +27,9 @@ interface LearningRoomProps {
   onBack: () => void;
 }
 
-interface ModuleContent { type: 'VIDEO' | 'PDF' | 'TEXT'; text?: string; url?: string; images?: Record<string, string> }
+interface ModuleContent { type: 'VIDEO' | 'PDF' | 'TEXT'; text?: string; url?: string; images?: Record<string, string>; readerParts?: string[] }
 
 /** Isi modul teks: baris `![keterangan](kmpimg:<kunci>)` menjadi gambar (dari Content Studio), sisanya teks biasa. */
-/** Blok kode di materi teks: monospace, label bahasa, dan tombol Salin. */
-const CodeBlock: React.FC<{ lang: string; body: string }> = ({ lang, body }) => {
-  const t = useT();
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(body);
-    } catch {
-      // Cadangan untuk peramban yang menolak clipboard API (mis. bukan HTTPS).
-      const ta = document.createElement('textarea');
-      ta.value = body; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  };
-  return (
-    <div dir="ltr" className="overflow-hidden rounded-lg border border-gray-700 bg-gray-950">
-      <div className="flex items-center justify-between border-b border-gray-800 px-3 py-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{codeLang(lang).label}</span>
-        <button type="button" onClick={() => void copy()} className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-gray-300 hover:bg-gray-800">
-          {copied ? <><Check size={12} className="text-green-400" /> {t('learn.copied')}</> : <><Copy size={12} /> {t('learn.copy')}</>}
-        </button>
-      </div>
-      <pre className="overflow-x-auto p-3 text-[13px] leading-relaxed text-gray-100"><code>{body}</code></pre>
-    </div>
-  );
-};
-
 type TextChunk = string | { img: string; caption: string } | { lang: string; body: string };
 
 const TextModule: React.FC<{ text: string; images: Record<string, string> }> = ({ text, images }) => {
@@ -88,6 +62,8 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
   const [content, setContent] = useState<ModuleContent | null>(null);
   const [contentError, setContentError] = useState('');
   const [contentLoading, setContentLoading] = useState(false);
+  // E-Book dari Studio: baca di aplikasi (bawaan) atau PDF bertanda air.
+  const [pdfView, setPdfView] = useState<'app' | 'pdf'>('app');
   const [completing, setCompleting] = useState(false);
   const [notice, setNotice] = useState('');
   const [showExam, setShowExam] = useState(false);
@@ -247,8 +223,19 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
               )}
               {content?.type === 'PDF' && content.url && (
                 <div>
-                  <iframe key={active.id} src={content.url} title={active.title} className="w-full h-[70vh] bg-white" />
-                  <a href={content.url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1 bg-gray-800 py-2 text-xs text-digitalcoop-400 hover:underline"><ExternalLink size={12} /> {t('learn.openNewTab')}</a>
+                  {!!content.readerParts?.length && (
+                    <div className="flex gap-1 border-b border-gray-800 bg-gray-900 px-3 pt-2">
+                      {(['app', 'pdf'] as const).map((x) => (
+                        <button key={x} type="button" onClick={() => setPdfView(x)}
+                          className={`rounded-t-lg px-3 py-1.5 text-xs font-semibold ${pdfView === x ? 'bg-digitalcoop-600 text-white' : 'text-gray-300 hover:bg-gray-800'}`}>
+                          {x === 'app' ? t('learn.readApp') : t('learn.readPdf')}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {content.readerParts?.length && pdfView === 'app'
+                    ? <EbookReader key={active.id} courseId={courseId} moduleId={active.id} titles={content.readerParts} />
+                    : <iframe key={active.id} src={`${content.url}#toolbar=0`} title={active.title} className="w-full h-[70vh] bg-white" />}
                 </div>
               )}
               {content?.type === 'TEXT' && (

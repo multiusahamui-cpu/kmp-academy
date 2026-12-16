@@ -2,7 +2,7 @@ import { Router } from "express";
 import { authenticateToken } from "../middleware/auth";
 import { getMyLapak, payLapakNodes, payLapakWallet } from "../controllers/studioLapakController";
 import {
-  archiveProject, askStudioAi, planStudioEdits, resolveStudioSources, resumeTranslate, startTranslate, translateQuote, planStudioImages, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf,
+  archiveProject, askStudioAi, planStudioEdits, resolveStudioSources, resumeTranslate, startTranslate, translateQuote, planStudioImages, assetUploadMiddleware, startNextEdition, clearChat, createProject, listChat, deleteAsset, deleteProject, generateIllustration, getAuthorProfile, getProject, listMediaJobs, listProjects, listSnapshots, previewPdf, downloadEpub,
   requestVideo, restoreSnapshot, runAi, saveAuthorProfile, saveProject, sendToAcademy, streamAsset, tidyItem, uploadAsset, uploadVideo, videoUploadMiddleware,
 } from "../controllers/studioController";
 import { aiLimiter } from "../lib/security";
@@ -24,6 +24,7 @@ router.delete("/projects/:id", deleteProject);
 router.post("/projects/:id/assets", assetUploadMiddleware, uploadAsset);
 router.post("/projects/:id/videos", videoUploadMiddleware, uploadVideo);
 router.get("/projects/:id/pdf", previewPdf);
+router.get("/projects/:id/epub", downloadEpub);
 // Permintaan AI yang lama dijawab 202 { jobId } lalu diambil lewat /ai-jobs/:jobId (lihat lib/detach.ts).
 router.post("/projects/:id/ai", aiLimiter, detach(runAi));
 router.post("/projects/:id/image", aiLimiter, generateIllustration);
