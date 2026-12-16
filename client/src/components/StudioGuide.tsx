@@ -59,6 +59,14 @@ const StudioGuide: React.FC<{ usage: StudioUsage; onClose: () => void; onOpenLap
         </section>
 
         <section className="mt-5 space-y-2">
+          <h3 className="font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{t('studio.gStdTitle')}</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-slate-300">
+            {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`studio.gStd${i}`)}</li>)}
+          </ul>
+          <pre dir="ltr" className="overflow-x-auto rounded-lg bg-gray-100 p-3 font-mono text-xs text-gray-800 dark:bg-slate-800 dark:text-slate-200">{'```bash\npm2 restart garuda-academy\n```'}</pre>
+        </section>
+
+        <section className="mt-5 space-y-2">
           <h3 className="font-bold text-digitalcoop-700 dark:text-digitalcoop-400">{t('studio.gLapakTitle')}</h3>
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="rounded-xl bg-digitalcoop-50 p-3 text-sm dark:bg-digitalcoop-900/20">

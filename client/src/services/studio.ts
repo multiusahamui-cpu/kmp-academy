@@ -175,6 +175,9 @@ export const studioApi = {
   /** Terapkan usulan dari satu jawaban pemeriksaan: AI menyusun paragraf pengganti (kartu sebelum/sesudah). */
   editPlan: (id: string, body: { messageId: string; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/edit-plan`, body, { timeout: 60_000 })),
+  /** Bereskan [PERLU SUMBER]: AI menulis ulang setiap potongan yang masih memuat penanda (kartu sebelum/sesudah). */
+  resolveSources: (id: string, body: { title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
+    followAiJob(api.post(`/studio/projects/${id}/resolve-sources`, body, { timeout: 60_000 })),
   imagePlan: (id: string, body: { scope: 'ITEM' | 'ALL'; index?: number; title: string; topic?: string; quality?: AiQuality; data: EbookData | MandiriData }) =>
     followAiJob(api.post(`/studio/projects/${id}/image-plan`, body, { timeout: 60_000 })),
 };

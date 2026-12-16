@@ -136,6 +136,12 @@ export interface EditSuggestion {
   before: string;
   after: string;
   reason: string;
+  /** Letak di naskah (kolom mana pun); tanpa ini = paragraf `para` di isi bab/sesi `index`. Lihat studio-sources. */
+  path?: (string | number)[];
+  /** para = paragraf; line = satu baris (butir/tabel); whole = seluruh isian. Bawaan: para. */
+  mode?: "para" | "line" | "whole";
+  /** Letak untuk ditampilkan, mis. "Bab 2 › Rangkuman › butir 3". */
+  place?: string;
 }
 
 export const EDIT_PLAN_MARK = "::usulan-edit::";

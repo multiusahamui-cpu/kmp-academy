@@ -13,6 +13,50 @@ const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-
 export const StudioImagesContext = createContext<{ images: StudioAsset[]; onNoImages: () => void; disabled?: boolean } | null>(null);
 
 /**
+ * Tombol "Kode" dengan pilihan bahasa: kerangka blok kode disisipkan setelah baris kursor, kursor diletakkan di dalam blok.
+ * Dipakai di kolom naskah Content Studio dan di modul Teks pada Buat Materi.
+ */
+export const CodeInsertButton: React.FC<{
+  value: string; onChange: (v: string) => void; area: React.RefObject<HTMLTextAreaElement | null>; caret?: React.RefObject<number | null>;
+  disabled?: boolean; open?: boolean; onOpenChange?: (v: boolean) => void;
+}> = ({ value, onChange, area, caret, disabled, open: openProp, onOpenChange }) => {
+  const t = useT();
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (v: boolean) => { setOpenState(v); onOpenChange?.(v); };
+  const insert = (lang: string) => {
+    const el = area.current;
+    const pos = caret?.current ?? el?.selectionStart ?? value.length;
+    const sk = codeSkeleton(lang);
+    const r = insertImageLine(value, pos, sk.text);
+    const at = r.caret - sk.text.length + sk.caretOffset;
+    onChange(r.value);
+    setOpen(false);
+    window.setTimeout(() => { if (!el) return; el.focus(); el.setSelectionRange(at, at); }, 0);
+  };
+  return (
+    <span className="relative inline-block">
+      <button type="button" disabled={disabled} title={t('studio.codeHint')}
+        className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+        onClick={() => setOpen(!open)}>
+        <Code2 size={12} /> {t('studio.codeInsert')}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="mb-1 px-1 text-[11px] text-gray-500">{t('studio.codePick')}</div>
+          <div className="grid grid-cols-2 gap-1">
+            {CODE_LANGS.map((l) => (
+              <button key={l.id} type="button" onClick={() => insert(l.id)} className="rounded-md border border-gray-200 px-2 py-1 text-left text-xs hover:border-digitalcoop-500 dark:border-slate-700 dark:text-slate-200">{l.label}</button>
+            ))}
+          </div>
+          <button type="button" className="mt-2 w-full rounded-md px-2 py-1 text-[11px] text-gray-500 hover:bg-gray-50 dark:hover:bg-slate-800" onClick={() => setOpen(false)}>{t('studio.close')}</button>
+        </div>
+      )}
+    </span>
+  );
+};
+
+/**
  * Kolom teks naskah dengan tombol "Sisipkan gambar": gambar dipilih dari gambar proyek, lalu kodenya
  * ditaruh pada baris sendiri setelah baris tempat kursor berada (paragraf tidak terbelah).
  */
@@ -23,18 +67,6 @@ export const RichArea: React.FC<{ value: string; onChange: (v: string) => void; 
   const caretRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
-
-  /** Sisipkan kerangka blok kode setelah baris kursor; kursor diletakkan di baris kosong di dalam blok. */
-  const insertCode = (lang: string) => {
-    const el = ref.current;
-    const pos = caretRef.current ?? el?.selectionStart ?? value.length;
-    const sk = codeSkeleton(lang);
-    const r = insertImageLine(value, pos, sk.text);
-    const caret = r.caret - sk.text.length + sk.caretOffset;
-    onChange(r.value);
-    setCodeOpen(false);
-    window.setTimeout(() => { if (!el) return; el.focus(); el.setSelectionRange(caret, caret); }, 0);
-  };
 
   const pick = (a: StudioAsset) => {
     const el = ref.current;
@@ -51,11 +83,8 @@ export const RichArea: React.FC<{ value: string; onChange: (v: string) => void; 
       <textarea dir="auto" ref={ref} className={`${input} font-[inherit] leading-relaxed`} rows={rows} value={value} placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)} onSelect={(e) => { caretRef.current = e.currentTarget.selectionStart; }} />
       <div className="mt-1 flex justify-end gap-1">
-        <button type="button" disabled={ctx?.disabled} title={t('studio.codeHint')}
-          className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          onClick={() => { setOpen(false); setCodeOpen((v) => !v); }}>
-          <Code2 size={12} /> {t('studio.codeInsert')}
-        </button>
+        <CodeInsertButton value={value} onChange={onChange} area={ref} caret={caretRef} disabled={ctx?.disabled}
+          open={codeOpen} onOpenChange={(v) => { setCodeOpen(v); if (v) setOpen(false); }} />
       {ctx && (
           <button type="button" disabled={ctx.disabled}
             className="inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -64,17 +93,6 @@ export const RichArea: React.FC<{ value: string; onChange: (v: string) => void; 
           </button>
       )}
       </div>
-      {codeOpen && (
-        <div className="absolute right-0 z-20 mt-1 w-64 rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          <div className="mb-1 px-1 text-[11px] text-gray-500">{t('studio.codePick')}</div>
-          <div className="grid grid-cols-2 gap-1">
-            {CODE_LANGS.map((l) => (
-              <button key={l.id} type="button" onClick={() => insertCode(l.id)} className="rounded-md border border-gray-200 px-2 py-1 text-left text-xs hover:border-digitalcoop-500 dark:border-slate-700 dark:text-slate-200">{l.label}</button>
-            ))}
-          </div>
-          <button type="button" className="mt-2 w-full rounded-md px-2 py-1 text-[11px] text-gray-500 hover:bg-gray-50 dark:hover:bg-slate-800" onClick={() => setCodeOpen(false)}>{t('studio.close')}</button>
-        </div>
-      )}
       {open && ctx && (
         <div className="absolute right-0 z-20 mt-1 max-h-80 w-80 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="mb-1 px-1 text-[11px] text-gray-500">{t('studio.imgInsertHint')}</div>

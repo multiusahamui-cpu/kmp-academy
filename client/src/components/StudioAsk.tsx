@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, Bot, CheckCheck, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, PencilLine, RotateCcw, Send, SkipForward, Trash2, User, Wand2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, BarChart3, BookMarked, Bot, CheckCheck, CheckCircle2, Copy, ImagePlus, Loader2, MapPin, PencilLine, RotateCcw, Send, SkipForward, Trash2, User, Wand2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { apiMessage } from '../services/payments';
 import { toast } from '../services/toast';
@@ -7,6 +7,7 @@ import { studioApi, type AskMode, type StudioChatMessage, type StudioUsage } fro
 import type { EbookData, MandiriData } from '@shared/studio';
 import { formatTokens, type AiQuality } from '@shared/studio-tokens';
 import { chatPlainText, decodeAskFailure, decodeEditPlan, decodeImagePlan, type EditSuggestion, type ImageSuggestion } from '@shared/studio-placement';
+import { sourceSpots } from '@shared/studio-sources';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 
@@ -39,6 +40,9 @@ const StudioAsk: React.FC<{
   const [editFor, setEditFor] = useState('');
   const [applying, setApplying] = useState('');
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
+  // Bereskan [PERLU SUMBER]: banyaknya penanda di seluruh naskah dan proses AI-nya.
+  const srcCount = useMemo(() => sourceSpots(data).length, [data]);
+  const [srcBusy, setSrcBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -91,6 +95,15 @@ const StudioAsk: React.FC<{
       setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
       onUsage(r.data.data.usage);
     } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setEditFor(''); }
+  };
+  const srcNeed = usage.estimates.EDIT_PLAN[allQuality];
+  const resolveSources = async () => {
+    setSrcBusy(true);
+    try {
+      const r = await studioApi.resolveSources(projectId, { title, topic, data, quality: allQuality });
+      setMsgs((cur) => [...(cur ?? []), ...r.data.data.messages]);
+      onUsage(r.data.data.usage);
+    } catch (err) { toast.error(apiMessage(err, t('studio.askFail'))); } finally { setSrcBusy(false); }
   };
   const applyCards = async (keys: string[], items: EditSuggestion[]) => {
     if (!edits || !items.length) return;
@@ -151,7 +164,7 @@ const StudioAsk: React.FC<{
                           const skip = skipped.has(key);
                           return (
                             <div key={key} className={`rounded-lg border bg-white p-2 dark:bg-slate-900 ${done ? 'border-green-300 dark:border-green-800' : 'border-gray-200 dark:border-slate-700'}`}>
-                              <div className="mb-1 flex items-center gap-1 text-[11px] text-gray-500"><MapPin size={11} /> {t('studio.planWhere', { u: unit, i: s.index + 1, h: s.heading ? ` › ${s.heading}` : '', n: s.para })}</div>
+                              <div className="mb-1 flex items-center gap-1 text-[11px] text-gray-500"><MapPin size={11} /> {s.place ?? t('studio.planWhere', { u: unit, i: s.index + 1, h: s.heading ? ` › ${s.heading}` : '', n: s.para })}</div>
                               {s.reason && <div className="mb-1 text-xs font-semibold">{s.reason}</div>}
                               <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('studio.editBefore')}</div>
                               <div dir="auto" className="mb-1 line-clamp-4 whitespace-pre-wrap rounded bg-red-50/60 p-1.5 text-[11px] text-gray-600 dark:bg-red-900/10 dark:text-slate-400">{s.before}</div>
@@ -242,6 +255,7 @@ const StudioAsk: React.FC<{
           ))}
           {busy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {busyMode === 'FREE' ? t('studio.askThinking') : busyMode === 'ALL' ? t('studio.askReadingAll') : t('studio.askReading')}</div>}
           {editFor && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.editWorking')}</div>}
+          {srcBusy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.srcWorking')}</div>}
           {planBusy && <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 size={14} className="animate-spin" /> {t('studio.planReading')}</div>}
           <div ref={endRef} />
         </div>
@@ -261,6 +275,17 @@ const StudioAsk: React.FC<{
       </div>
 
       <div className="space-y-3">
+        {edits && srcCount > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20">
+            <div className="mb-1 flex items-center gap-2 text-sm font-bold text-amber-900 dark:text-amber-200"><BookMarked size={15} /> {t('studio.srcBar', { n: srcCount })}</div>
+            <p className="mb-2 text-[11px] text-amber-900/80 dark:text-amber-200/80">{t('studio.srcHint')}</p>
+            <button type="button" disabled={disabled || busy || srcBusy || !!editFor || !usage.aiReady || srcNeed > usage.aiLeftRp} onClick={() => void resolveSources()}
+              title={srcNeed > usage.aiLeftRp ? t('studio.tokNotEnough', { n: formatTokens(srcNeed) }) : undefined}
+              className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
+              {srcBusy ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} {t('studio.srcFix')} · {t('studio.tokNeed', { n: formatTokens(srcNeed) })}
+            </button>
+          </div>
+        )}
         <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-2 text-sm font-bold dark:text-white">{t('studio.askWhat')}</div>
           {(['FREE', 'ITEM', 'ALL'] as AskMode[]).map((m) => (
