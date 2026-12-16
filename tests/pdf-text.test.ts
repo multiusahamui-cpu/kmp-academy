@@ -66,3 +66,11 @@ describe("huruf PDF per bahasa", () => {
     }, 30000);
   }
 });
+
+describe("infografis Arab", () => {
+  it("SVG berteks Arab tetap tergambar", async () => {
+    const { svgToPng } = await import("../server/lib/studio-media");
+    const png = svgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><text x="380" y="60" font-size="30" text-anchor="end">التعاونية KMP عام 2020</text></svg>', 400, "ar");
+    expect(png.readUInt32BE(0)).toBe(0x89504e47);
+  });
+});

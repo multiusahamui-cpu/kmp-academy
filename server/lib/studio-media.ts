@@ -82,6 +82,8 @@ const fonts = () => (fontFiles ??= FONT_CANDIDATES.filter((f) => { try { return 
  */
 export const svgToPng = (svg: string, width = 1600, lang = "id"): Buffer => {
   const files = [...fonts(), ...svgFontFiles(lang)];
+  // resvg menata setiap baris kiri-ke-kanan; teks Arab dibungkus penanda RLE…PDF agar urutan katanya kanan-ke-kiri.
+  if (lang === "ar") svg = svg.replace(/>([^<]*[\u0600-\u06ff][^<]*)</g, (_m, t: string) => `>\u202b${t}\u202c<`);
   const r = new Resvg(svg, {
     fitTo: { mode: "width", value: width },
     background: "#ffffff",
