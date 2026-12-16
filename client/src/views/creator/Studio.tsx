@@ -24,6 +24,7 @@ import {
   checkEbook, checkMandiri, emptyChapter, emptyQuestion, emptySession, imageCode as imageCodeOf, NEED_SOURCE, tidyInput, totalJp,
   type CheckItem, type CheckWhere, type EbookData, type MandiriData, type StudioKind, type StudioQuestion,
 } from '@shared/studio';
+import { uiLocale } from '@shared/ui-lang';
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white';
 const card = 'rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900';
@@ -168,7 +169,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
     if (!window.confirm(t('studio.confirmDelete').replace('{title}', r.title))) return;
     try { await studioApi.remove(r.id); toast.success(t('studio.deleted')); void load(); } catch (err) { toast.error(apiMessage(err, t('studio.deleteFail'))); }
   };
-  const date = (v: string) => new Date(v).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  const date = (v: string) => new Date(v).toLocaleString(uiLocale(lang), { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

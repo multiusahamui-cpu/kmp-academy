@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import { useI18n } from '../../i18n';
+import { uiLocale } from '@shared/ui-lang';
 
 interface Row {
   id: string;
@@ -18,7 +19,7 @@ interface Row {
   settlement: { id: string; amount: number; transferDate: string; bankRef: string } | null;
 }
 
-const fmt = (d: string | null | undefined, lang: string): string => (d ? new Date(d).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
+const fmt = (d: string | null | undefined, lang: string): string => (d ? new Date(d).toLocaleDateString(uiLocale(lang), { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
 
 // Arsip akun yang ditutup atas permintaan pemilik. Hanya baca: penutupan bersifat final.
 const ArchivedAccounts: React.FC = () => {

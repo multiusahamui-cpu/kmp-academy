@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Settings } from "lucide-react";
 import { NotificationItem, notificationsApi } from "../services/notifications";
 import { useI18n } from "../i18n";
+import { uiLocale } from "@shared/ui-lang";
 
 const POLL_MS = 60_000;
 
@@ -10,7 +11,7 @@ const timeAgo = (iso: string, t: (k: string, v?: Record<string, string | number>
   if (s < 60) return t("help.nbJustNow");
   if (s < 3600) return t("help.nbMin", { n: Math.floor(s / 60) });
   if (s < 86400) return t("help.nbHour", { n: Math.floor(s / 3600) });
-  return new Date(iso).toLocaleDateString(lang === "en" ? "en-US" : "id-ID", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(uiLocale(lang), { day: "numeric", month: "short", year: "numeric" });
 };
 
 interface Props {

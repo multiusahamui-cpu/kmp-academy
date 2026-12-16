@@ -4,6 +4,7 @@ import type { ConfigDefinition, ConfigGroupId } from '@shared/system-config';
 import { configApi } from '../../services/api';
 import { refreshPublicConfig } from '../../services/publicConfig';
 import { useI18n } from '../../i18n';
+import { uiLocale } from '@shared/ui-lang';
 
 interface ConfigItem extends ConfigDefinition {
   value: string;
@@ -32,7 +33,7 @@ const errorMessage = (err: unknown, fallback: string): string =>
   (err as { response?: { data?: { message?: string } } }).response?.data?.message || fallback;
 
 const formatTime = (iso: string | null, lang: string): string =>
-  iso ? new Date(iso).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+  iso ? new Date(iso).toLocaleString(uiLocale(lang), { dateStyle: 'medium', timeStyle: 'short' }) : '-';
 
 // Tampilan nilai di riwayat: on/off dibaca Aktif/Nonaktif, kosong ditandai.
 type TFn = (key: string, vars?: Record<string, string | number>) => string;

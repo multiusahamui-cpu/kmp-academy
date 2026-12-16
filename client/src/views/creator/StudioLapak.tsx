@@ -5,6 +5,7 @@ import { lapakApi, type MyLapak } from '../../services/studioLapak';
 import { apiMessage, rupiah } from '../../services/payments';
 import OrderPanel from '../../components/OrderPanel';
 import { toast } from '../../services/toast';
+import { uiLocale } from '@shared/ui-lang';
 
 const badge: Record<MyLapak['status'], string> = {
   ACTIVE: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
@@ -25,7 +26,7 @@ const StudioLapak: React.FC<{ onOpenStudio?: () => void; onBuyVoucher?: () => vo
   // Pesanan sewa dengan uang dari sistem lama yang masih terbuka tetap bisa diselesaikan di sini.
   const [legacyClosed, setLegacyClosed] = useState(false);
 
-  const date = useCallback((v: string | null) => (v ? new Date(v).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'), [lang]);
+  const date = useCallback((v: string | null) => (v ? new Date(v).toLocaleDateString(uiLocale(lang), { day: 'numeric', month: 'long', year: 'numeric' }) : '-'), [lang]);
 
   const load = useCallback(async () => {
     try {

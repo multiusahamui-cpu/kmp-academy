@@ -1,5 +1,6 @@
 import api from './api';
 import { Certificate, CourseType } from '../types';
+import { uiLocale } from '@shared/ui-lang';
 
 export type ModuleType = 'VIDEO' | 'PDF' | 'TEXT';
 
@@ -93,8 +94,8 @@ export interface VerifiedCertificate {
 }
 
 export const formatLongDate = (iso: string): string => {
-  let loc = 'en-US';
-  try { if (localStorage.getItem('academy_lang') === 'id') loc = 'id-ID'; } catch { /* storage tidak tersedia */ }
+  let loc = uiLocale('en');
+  try { loc = uiLocale(localStorage.getItem('academy_lang')); } catch { /* storage tidak tersedia */ }
   return new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' });
 };
 

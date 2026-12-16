@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Inbox, AlertTriangle, RotateCw } from 'lucide-react';
 import { Skeleton } from './Skeleton';
 import { useT } from '../i18n';
+import { uiLocale } from '@shared/ui-lang';
 
-const loc = (): string => { try { return localStorage.getItem('academy_lang') === 'id' ? 'id-ID' : 'en-US'; } catch { return 'en-US'; } };
+const loc = (): string => { try { return uiLocale(localStorage.getItem('academy_lang')); } catch { return uiLocale('en'); } };
 
 export const rupiah = (n: number): string =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);

@@ -25,6 +25,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx server/db/seed.ts",
+    "i18n:export": "tsx scripts/i18n/export.ts",
+    "i18n:import": "tsx scripts/i18n/import.ts",
     "db:seed-node": "tsx scripts/seed-node-rule.ts",
     "r2:cors": "tsx scripts/set-r2-cors.ts",
     "prepare": "husky"

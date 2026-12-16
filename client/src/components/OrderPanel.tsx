@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle, Clock, Copy, Loader2, Upload, XCircle } from 'lucide-react';
 import { useI18n, useT } from '../i18n';
 import { OPEN_ORDER, PaymentOrder, apiMessage, paymentApi, rupiah } from '../services/payments';
+import { uiLocale } from '@shared/ui-lang';
 
 interface OrderPanelProps {
   orderId: string;
@@ -78,7 +79,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ orderId, initial = null, onPaid
 
   if (!order) return <div className="flex justify-center py-8">{error ? <p className="text-sm text-red-600">{error}</p> : <Loader2 className="animate-spin text-digitalcoop-600" />}</div>;
 
-  const expires = new Date(order.expiresAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  const expires = new Date(order.expiresAt).toLocaleString(uiLocale(lang), { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <div className="space-y-4 text-sm">

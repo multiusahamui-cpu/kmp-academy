@@ -20,6 +20,7 @@ import { reportsApi } from "../services/reports";
 import { classesApi } from "../services/classes";
 import ManagementReports from "../components/ManagementReports";
 import { Bars, Card, Empty, StateBox, dateId, dateTimeId, num, rupiah, uptimeLabel, useAsync } from "../components/ReportBits";
+import { uiLocale } from "@shared/ui-lang";
 
 interface DashboardProps {
   role: UserRole;
@@ -99,7 +100,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           </p>
           <div className="mt-4 pt-4 border-t border-white/20 flex items-center text-sm text-white/80 relative">
             <Clock size={14} className="mr-2" />
-            {new Date().toLocaleDateString(lang === "id" ? "id-ID" : "en-US", {
+            {new Date().toLocaleDateString(uiLocale(lang), {
               weekday: "long",
               day: "numeric",
               month: "long",

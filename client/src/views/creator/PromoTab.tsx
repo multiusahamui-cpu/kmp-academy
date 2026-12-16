@@ -4,6 +4,7 @@ import { DiscountDto, courseAuthoringApi } from '../../services/courses';
 import { apiMessage } from '../../services/payments';
 import { useI18n, useT } from '../../i18n';
 import { btnGhost, btnPrimary, inputClass, nowLocal, toIso } from './ui';
+import { uiLocale } from '@shared/ui-lang';
 
 interface Props {
   courseId: string;
@@ -70,7 +71,7 @@ const PromoTab: React.FC<Props> = ({ courseId, isManager = false }) => {
     URL.revokeObjectURL(a.href);
   };
 
-  const fmt = (s: string) => new Date(s).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  const fmt = (s: string) => new Date(s).toLocaleString(uiLocale(lang), { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <div className="space-y-6">
