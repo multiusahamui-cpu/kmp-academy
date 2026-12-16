@@ -41,6 +41,7 @@ import {
   Store,
   PenTool,
   BookCheck,
+  Briefcase,
   Bot,
 } from "lucide-react";
 import CartDrawer from "./CartDrawer";
@@ -168,6 +169,7 @@ export const Layout: React.FC<LayoutProps> = ({
       { id: "catalog", label: "Etalase Kursus", icon: GraduationCap },
       { id: "classes", label: "Kelas", icon: Users },
       { id: "wallet", label: "Dompet", icon: Wallet },
+      { id: "hr-partner", label: "Mitra HR", icon: Briefcase },
       { isDivider: true, sectionTitle: "Program Node" },
       { id: "node-topup", label: "Atur Node", icon: Coins },
       { id: "daily-bonus", label: "Bonus Harian Saya", icon: CircleDollarSign },
@@ -249,6 +251,7 @@ export const Layout: React.FC<LayoutProps> = ({
           { id: "finance", label: "Keuangan & Settlement", icon: Banknote },
           { id: "ai-usage", label: "Pemakaian AI", icon: Bot },
           { id: "kyc-review", label: "Verifikasi KYC", icon: ShieldCheck },
+          { id: "hr-partner-review", label: "Verifikasi Mitra HR", icon: Briefcase },
           { id: "payouts", label: "Pencairan Bagi Hasil", icon: Wallet },
           { id: "categories", label: "Manajemen Kategori", icon: Tags },
           { id: "proposals", label: "Approval Center", icon: FileCheck },

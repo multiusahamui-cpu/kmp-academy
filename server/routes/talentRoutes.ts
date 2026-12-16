@@ -10,6 +10,6 @@ router.put("/me", authenticateToken, talent.saveMyProfile);
 router.post("/me/hide", authenticateToken, talent.hideMyProfile);
 router.get("/", talentBrowseLimiter, talent.directory);
 router.get("/:slug", talentBrowseLimiter, talent.publicProfile);
-router.post("/:slug/inquiries", talentInquiryLimiter, talent.sendInquiry);
+router.post("/:slug/inquiries", authenticateToken, talentInquiryLimiter, talent.sendInquiry);
 
 export default router;

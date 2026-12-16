@@ -358,6 +358,13 @@
       "when": 1797398560211,
       "tag": "0050_studio_bahasa_thai_vietnam",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797408372998,
+      "tag": "0051_mitra_hr",
+      "breakpoints": true
     }
   ]
 }

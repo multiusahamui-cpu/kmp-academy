@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import { and, count, desc, eq, gte, ilike, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "../db";
-import { certificates, courses, enrollments, talentInquiries, talentProfiles, users } from "../schema/schema";
+import { certificates, courses, enrollments, hrPartners, talentInquiries, talentProfiles, users } from "../schema/schema";
+import { HR_DAILY_MESSAGES, validatePartnerMessage } from "@shared/hr-partner";
 import { successResponse, errorResponse } from "../utils/response";
-import { SLUG_RE, TALENT_CONSENT_TEXT, TALENT_CONSENT_VERSION, slugBase, validateInquiry, validateTalentProfile } from "@shared/talent";
+import { SLUG_RE, TALENT_CONSENT_TEXT, TALENT_CONSENT_VERSION, slugBase, validateTalentProfile } from "@shared/talent";
 import { kycSatisfied } from "./roleApplicationController";
 import { notifyUser } from "../lib/cards";
 
@@ -56,17 +57,25 @@ export const publicProfile = async (req: any, res: any) => {
 export const sendInquiry = async (req: any, res: any) => {
   try {
     const slug = String(req.params.slug ?? "");
-    const v = validateInquiry(req.body ?? {});
-    if (!v.ok) return errorResponse(res, v.message, 400);
+    // Hanya Mitra HR terverifikasi (akun aktif) yang bisa mengirim; identitas pengirim diambil dari data mitra.
+    const [partner] = await db.select({ p: hrPartners }).from(hrPartners).innerJoin(users, eq(users.id, hrPartners.userId))
+      .where(and(eq(hrPartners.userId, req.user.id), eq(hrPartners.status, "VERIFIED"), eq(users.status, "ACTIVE"))).limit(1);
+    if (!partner) return errorResponse(res, "Hanya Mitra HR terverifikasi yang bisa mengirim pesan ke talenta. Ajukan diri di halaman Mitra HR.", 403);
+    const m = validatePartnerMessage(req.body ?? {});
+    if (!m.ok) return errorResponse(res, m.message, 400);
+    const hr = partner.p;
+    const v = { value: { senderName: `${hr.picName} (${hr.picTitle})`.slice(0, 100), company: hr.companyName.slice(0, 120), senderEmail: hr.workEmail, message: m.message } };
     const [p] = await db.select({ id: talentProfiles.id, userId: talentProfiles.userId }).from(talentProfiles).innerJoin(users, eq(users.id, talentProfiles.userId))
       .where(and(eq(talentProfiles.slug, slug), eq(talentProfiles.isPublic, true), eq(users.status, "ACTIVE"))).limit(1);
     if (!p) return errorResponse(res, "Profil tidak ditemukan", 404);
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const [{ n }] = await db.select({ n: count() }).from(talentInquiries).where(and(eq(talentInquiries.profileId, p.id), gte(talentInquiries.createdAt, since)));
     if (Number(n) >= DAILY_INQUIRY_CAP) return errorResponse(res, "Talenta ini sudah menerima banyak pesan hari ini. Coba lagi besok.", 429);
+    const [{ sent }] = await db.select({ sent: count() }).from(talentInquiries).where(and(eq(talentInquiries.partnerId, hr.id), gte(talentInquiries.createdAt, since)));
+    if (Number(sent) >= HR_DAILY_MESSAGES) return errorResponse(res, `Batas ${HR_DAILY_MESSAGES} pesan per hari untuk Mitra HR sudah tercapai. Coba lagi besok.`, 429);
     await db.transaction(async (tx) => {
-      await tx.insert(talentInquiries).values({ profileId: p.id, ...v.value });
-      await notifyUser(tx, p.userId, `Pesan dari ${v.value.company}`, `${v.value.senderName} (${v.value.company}, ${v.value.senderEmail}) menulis: ${v.value.message}`, "INFO");
+      await tx.insert(talentInquiries).values({ profileId: p.id, partnerId: hr.id, ...v.value });
+      await notifyUser(tx, p.userId, `Pesan dari ${v.value.company} (Mitra HR terverifikasi)`, `${v.value.senderName}, ${v.value.company} (${hr.website}, ${v.value.senderEmail}) menulis: ${v.value.message}`, "INFO");
     });
     successResponse(res, null, "Pesan diteruskan ke talenta.");
   } catch (error) {

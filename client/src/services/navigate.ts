@@ -8,3 +8,10 @@ export const onNavigate = (fn: (view: string) => void): (() => void) => {
   window.addEventListener(EVENT, h);
   return () => window.removeEventListener(EVENT, h);
 };
+
+const NEXT = 'kmp:next-view';
+/** Halaman yang dibuka sesudah masuk (mis. dari halaman publik talenta ke Mitra HR). */
+export const setNextView = (view: string) => { try { sessionStorage.setItem(NEXT, view); } catch { /* mode privat */ } };
+export const takeNextView = (): string | null => {
+  try { const v = sessionStorage.getItem(NEXT); sessionStorage.removeItem(NEXT); return v; } catch { return null; }
+};

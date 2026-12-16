@@ -35,7 +35,9 @@ import NodeTopUp from './views/NodeTopUp';
 import StudioLapak from './views/creator/StudioLapak';
 import Studio from './views/creator/Studio';
 import WritingStandard from './views/creator/WritingStandard';
-import { onNavigate } from './services/navigate';
+import { onNavigate, takeNextView } from './services/navigate';
+import HrPartner from './views/HrPartner';
+import HrPartnerReview from './views/admin/HrPartnerReview';
 import MyDailyBonus from './views/MyDailyBonus';
 import BonusWithdrawal from './views/BonusWithdrawal';
 import NodeTopupVerification from './views/admin/NodeTopupVerification';
@@ -114,7 +116,7 @@ const App: React.FC = () => {
         const role = toUserRole(res.data?.data?.role);
         if (role) {
           setCurrentRole(role);
-          setCurrentView('dashboard');
+          setCurrentView(takeNextView() ?? 'dashboard');
         }
       })
       .catch(() => {
@@ -154,7 +156,7 @@ const App: React.FC = () => {
       setWishlistItems([]);
       endServerSession();
     } else {
-      setCurrentView('dashboard');
+      setCurrentView(takeNextView() ?? 'dashboard');
     }
   };
 
@@ -443,6 +445,10 @@ const App: React.FC = () => {
         return <CourseCreator isCreateMode />;
       case 'studio-lapak':
         return <StudioLapak onOpenStudio={() => setCurrentView('studio')} onBuyVoucher={() => setCurrentView('node-topup')} />;
+      case 'hr-partner':
+        return <HrPartner />;
+      case 'hr-partner-review':
+        return <HrPartnerReview />;
       case 'writing-standard':
         return <WritingStandard />;
       case 'studio':
