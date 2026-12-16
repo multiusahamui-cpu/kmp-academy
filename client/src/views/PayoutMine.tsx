@@ -75,9 +75,9 @@ const PayoutMine: React.FC = () => {
                         <span className="shrink-0 flex gap-3">{h.hasProof && <button onClick={() => void payoutsApi.myProof(h.batchId).catch(() => setMsg(t('help.pmProofFail')))} className="text-digitalcoop-600 font-bold">{t('help.pmProof')}</button>}<button onClick={() => void open(h.batchId)} className="text-digitalcoop-600 font-bold">{detail?.id === h.batchId ? t('help.pmClose') : t('help.pmDetail')}</button></span>
                       </div>
                       {detail?.id === h.batchId && (
-                        <table className="w-full text-xs text-left mt-2">
-                          <thead className="text-gray-500"><tr><th className="py-1">{t('help.pmColTitle')}</th><th className="text-right">{t('help.pmColSales')}</th><th className="text-right">{t('help.pmColGross')}</th><th className="text-right">{t('help.pmColEscrow')}</th><th className="text-right">{t('help.pmColShare')}</th></tr></thead>
-                          <tbody>{detail.rows.map((r) => <tr key={r.title}><td className="py-1">{r.title}</td><td className="text-right">{num(r.sales)}</td><td className="text-right">{rupiah(r.gross)}</td><td className="text-right">{r.escrowShare ? rupiah(r.escrowShare) : '-'}</td><td className="text-right">{rupiah(r.ownerShare + r.mentorShare)}</td></tr>)}</tbody>
+                        <table className="w-full text-xs text-start mt-2">
+                          <thead className="text-gray-500"><tr><th className="py-1">{t('help.pmColTitle')}</th><th className="text-end">{t('help.pmColSales')}</th><th className="text-end">{t('help.pmColGross')}</th><th className="text-end">{t('help.pmColEscrow')}</th><th className="text-end">{t('help.pmColShare')}</th></tr></thead>
+                          <tbody>{detail.rows.map((r) => <tr key={r.title}><td className="py-1">{r.title}</td><td className="text-end">{num(r.sales)}</td><td className="text-end">{rupiah(r.gross)}</td><td className="text-end">{r.escrowShare ? rupiah(r.escrowShare) : '-'}</td><td className="text-end">{rupiah(r.ownerShare + r.mentorShare)}</td></tr>)}</tbody>
                         </table>
                       )}
                     </li>

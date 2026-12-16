@@ -163,7 +163,7 @@ const UserManagement: React.FC = () => {
                 </li>
               ))}
             </ul>
-            <div className="mt-5 text-right"><button type="button" onClick={() => setHistory(null)} className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700">{t('adm.close')}</button></div>
+            <div className="mt-5 text-end"><button type="button" onClick={() => setHistory(null)} className="rounded-lg border px-4 py-2 text-sm dark:border-slate-700">{t('adm.close')}</button></div>
           </div>
         </div>
       )}
@@ -175,7 +175,7 @@ const UserManagement: React.FC = () => {
         <div className="flex gap-2">
           {activeTab === 'INTERNAL' && (
              <button className="px-4 py-2 bg-digitalcoop-600 text-white rounded hover:bg-digitalcoop-700 text-sm font-medium flex items-center">
-                <Plus size={16} className="mr-2" /> {t('adm4.umAddStaff')}
+                <Plus size={16} className="me-2" /> {t('adm4.umAddStaff')}
              </button>
           )}
         </div>
@@ -187,25 +187,25 @@ const UserManagement: React.FC = () => {
             onClick={() => switchTab('INTERNAL')}
             className={`py-2 rounded-md text-sm font-bold flex items-center justify-center transition ${activeTab === 'INTERNAL' ? 'bg-white dark:bg-slate-700 shadow-sm text-digitalcoop-600 dark:text-white' : 'text-gray-500 hover:text-gray-700'}`}
          >
-            <Shield size={16} className="mr-2 hidden md:block" /> Internal <span className="ml-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">A</span>
+            <Shield size={16} className="me-2 hidden md:block" /> Internal <span className="ms-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">A</span>
          </button>
          <button 
             onClick={() => switchTab('MENTOR')}
             className={`py-2 rounded-md text-sm font-bold flex items-center justify-center transition ${activeTab === 'MENTOR' ? 'bg-white dark:bg-slate-700 shadow-sm text-purple-600 dark:text-white' : 'text-gray-500 hover:text-gray-700'}`}
          >
-            <GraduationCap size={16} className="mr-2 hidden md:block" /> Mentor <span className="ml-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">M</span>
+            <GraduationCap size={16} className="me-2 hidden md:block" /> Mentor <span className="ms-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">M</span>
          </button>
          <button 
             onClick={() => switchTab('CREATOR')}
             className={`py-2 rounded-md text-sm font-bold flex items-center justify-center transition ${activeTab === 'CREATOR' ? 'bg-white dark:bg-slate-700 shadow-sm text-orange-600 dark:text-white' : 'text-gray-500 hover:text-gray-700'}`}
          >
-            <Star size={16} className="mr-2 hidden md:block" /> Creator <span className="ml-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">C</span>
+            <Star size={16} className="me-2 hidden md:block" /> Creator <span className="ms-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">C</span>
          </button>
          <button 
             onClick={() => switchTab('STUDENT')}
             className={`py-2 rounded-md text-sm font-bold flex items-center justify-center transition ${activeTab === 'STUDENT' ? 'bg-white dark:bg-slate-700 shadow-sm text-blue-600 dark:text-white' : 'text-gray-500 hover:text-gray-700'}`}
          >
-            <UserIcon size={16} className="mr-2 hidden md:block" /> Student <span className="ml-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">S</span>
+            <UserIcon size={16} className="me-2 hidden md:block" /> Student <span className="ms-1 hidden md:inline text-[10px] bg-gray-200 dark:bg-slate-600 px-1.5 rounded-full text-gray-600 dark:text-slate-300">S</span>
          </button>
          {isDirector && (         <button 
               onClick={() => switchTab('DAFTAR_TUNGGU')}
@@ -226,13 +226,13 @@ const UserManagement: React.FC = () => {
         {/* Toolbar */}
         <div className="p-4 border-b border-gray-200 dark:border-slate-800 flex gap-4">
            <div className="relative flex-1">
-             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+             <Search className="absolute start-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
              <input
                type="text"
                placeholder={t('adm4.umSearchPh')}
                value={searchTerm}
                onChange={(e) => setSearchTerm(e.target.value)}
-               className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md text-sm focus:ring-1 focus:ring-digitalcoop-500"
+               className="w-full ps-10 pe-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md text-sm focus:ring-1 focus:ring-digitalcoop-500"
              />
            </div>
         </div>
@@ -242,11 +242,11 @@ const UserManagement: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
             <thead className="bg-gray-50 dark:bg-slate-950">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThCard')}</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThName')}</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThRole')}</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThStatus')}</th>
-                <th className="px-6 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThAct')}</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThCard')}</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThName')}</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThRole')}</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThStatus')}</th>
+                <th className="px-6 py-3 text-end text-xs font-bold text-gray-500 uppercase tracking-wider">{t('adm4.umThAct')}</th>
               </tr>
             </thead>
             <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
@@ -263,16 +263,16 @@ const UserManagement: React.FC = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
                       {user.avatar ? (
-                        <img src={user.avatar} alt={user.name} className="h-8 w-8 rounded-full object-cover mr-3" />
+                        <img src={user.avatar} alt={user.name} className="h-8 w-8 rounded-full object-cover me-3" />
                       ) : (
-                        <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 font-bold text-xs mr-3">
+                        <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 font-bold text-xs me-3">
                           {user.name.charAt(0)}
                         </div>
                       )}
                       <div>
                         <div className="text-sm font-medium text-gray-900 dark:text-white">
                           {user.name}
-                          {user.linked && <span className="ml-2 text-[10px] font-normal bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">digitalcoop.id</span>}
+                          {user.linked && <span className="ms-2 text-[10px] font-normal bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">digitalcoop.id</span>}
                         </div>
                         <div className="text-xs text-gray-500">{[user.email, user.phone].filter(Boolean).join(' · ')}</div>
                       </div>
@@ -294,12 +294,12 @@ const UserManagement: React.FC = () => {
                       {KNOWN_STATUS.includes(user.status) ? t(`adm4.um${user.status}`) : user.status}
                     </span>
                     {user.status !== 'ACTIVE' && user.statusReason && (
-                      <button type="button" onClick={() => void openHistory(user)} className="block max-w-[220px] truncate text-left text-xs text-gray-500 underline decoration-dotted dark:text-slate-400" title={user.statusReason}>
+                      <button type="button" onClick={() => void openHistory(user)} className="block max-w-[220px] truncate text-start text-xs text-gray-500 underline decoration-dotted dark:text-slate-400" title={user.statusReason}>
                         {user.statusReason}
                       </button>
                     )}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
                     <div className="flex flex-wrap justify-end gap-1.5">
                     {canActOn(user) && user.status === 'ACTIVE' && (
                       <button onClick={() => askStatus(user, 'SUSPEND')} disabled={busyId === user.id} className="px-3 py-1 text-xs rounded border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 disabled:opacity-50">{t('adm4.umSuspend')}</button>

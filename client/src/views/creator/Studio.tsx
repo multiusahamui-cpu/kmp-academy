@@ -197,7 +197,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
         <div className="grid gap-3 sm:grid-cols-2">
           {(['EBOOK', 'MANDIRI'] as StudioKind[]).map((k) => (
             <button key={k} type="button" onClick={() => setKind(k)}
-              className={`rounded-xl border-2 p-4 text-left transition ${kind === k ? 'border-digitalcoop-600 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 hover:border-gray-300 dark:border-slate-700'}`}>
+              className={`rounded-xl border-2 p-4 text-start transition ${kind === k ? 'border-digitalcoop-600 bg-digitalcoop-50 dark:bg-digitalcoop-900/20' : 'border-gray-200 hover:border-gray-300 dark:border-slate-700'}`}>
               <div className="flex items-center gap-2 font-bold dark:text-white">{k === 'EBOOK' ? <BookOpen size={18} /> : <GraduationCap size={18} />} {k === 'EBOOK' ? 'E-Book' : t('studio.mandiri')}</div>
               <p className="mt-1 text-xs text-gray-600 dark:text-slate-400">{k === 'EBOOK' ? t('studio.ebookDesc') : t('studio.mandiriDesc')}</p>
             </button>
@@ -217,7 +217,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
           <div className="divide-y divide-gray-100 dark:divide-slate-800">
             {rows.filter((r) => !r.archivedAt || showArchived).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt)).map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <button type="button" className="text-left" onClick={() => setOpenId(r.id)}>
+                <button type="button" className="text-start" onClick={() => setOpenId(r.id)}>
                   <div className="flex items-center gap-2 font-semibold text-gray-900 hover:text-digitalcoop-700 dark:text-white">
                     {r.kind === 'EBOOK' ? <BookOpen size={15} /> : <GraduationCap size={15} />} {r.title}
                     {r.courseId && <StageBadge stage={r.stage} live={r.courseEdition ?? 1} next={r.edition} />}
@@ -240,7 +240,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
         {rows.some((r) => r.archivedAt) && (
           <div className="mt-3 border-t border-gray-100 pt-3 dark:border-slate-800">
             <button type="button" className="text-sm font-semibold text-digitalcoop-700 hover:underline dark:text-digitalcoop-300" onClick={() => setShowArchived((v) => !v)}>
-              <Archive size={14} className="mr-1 inline" />{showArchived ? t('studio.hideArchived') : t('studio.showArchived', { n: rows.filter((r) => r.archivedAt).length })}
+              <Archive size={14} className="me-1 inline" />{showArchived ? t('studio.hideArchived') : t('studio.showArchived', { n: rows.filter((r) => r.archivedAt).length })}
             </button>
             {showArchived && <p className="mt-1 text-xs text-gray-500">{t('studio.archivedHint')}</p>}
           </div>
@@ -779,7 +779,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           {dirty && <span className="text-xs text-amber-600">{t('studio.unsaved')}</span>}
           <button type="button" className={btnGhost} onClick={openSnaps}><History size={14} /> {t('studio.versions')}</button>
           {showSnaps && (
-            <div className="absolute right-0 top-11 z-30 w-80 rounded-xl border border-gray-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+            <div className="absolute end-0 top-11 z-30 w-80 rounded-xl border border-gray-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900">
               <div className="mb-1 text-sm font-bold dark:text-white">{t('studio.versions')}</div>
               <p className="mb-2 text-[11px] text-gray-500">{t('studio.versionsHint')}</p>
               {snaps === null ? <Loader2 size={14} className="animate-spin" /> : snaps.length === 0 ? <p className="text-xs text-gray-500">{t('studio.versionsNone')}</p> : (
@@ -845,7 +845,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
         {tabs.map((x) => (
           <button key={x.id} type="button" onClick={() => setTab(x.id)}
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${tab === x.id ? 'border-digitalcoop-600 text-digitalcoop-700 dark:text-digitalcoop-400' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'}`}>
-            {x.label}{x.id === 'check' && blocks.length > 0 && <span className="ml-1 rounded-full bg-red-100 px-1.5 text-[10px] text-red-700">{blocks.length}</span>}
+            {x.label}{x.id === 'check' && blocks.length > 0 && <span className="ms-1 rounded-full bg-red-100 px-1.5 text-[10px] text-red-700">{blocks.length}</span>}
           </button>
         ))}
       </div>
@@ -875,7 +875,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           {!p.usage.aiReady && <p className="text-xs text-gray-500">{t('studio.aiOffHint')}</p>}
           <div className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-300">
             <div className="mb-1 font-semibold">{t('studio.flowTitle')}</div>
-            <ol className="list-decimal space-y-0.5 pl-4">
+            <ol className="list-decimal space-y-0.5 ps-4">
               {(isEbook ? [t('studio.flowE1'), t('studio.flowE2'), t('studio.flowE3'), t('studio.flowE4')] : [t('studio.flowM1'), t('studio.flowM2'), t('studio.flowM3'), t('studio.flowM4')]).map((s) => <li key={s}>{s}</li>)}
             </ol>
           </div>
@@ -928,7 +928,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           <div className={`${card} space-y-1 p-3`}>
             {list.map((x, i) => (
               <button key={i} type="button" onClick={() => setIdx(i)}
-                className={`block w-full truncate rounded px-2 py-1.5 text-left text-sm ${i === cur ? 'bg-digitalcoop-50 font-semibold text-digitalcoop-800 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300' : 'hover:bg-gray-50 dark:hover:bg-slate-800'}`}>
+                className={`block w-full truncate rounded px-2 py-1.5 text-start text-sm ${i === cur ? 'bg-digitalcoop-50 font-semibold text-digitalcoop-800 dark:bg-digitalcoop-900/30 dark:text-digitalcoop-300' : 'hover:bg-gray-50 dark:hover:bg-slate-800'}`}>
                 {isEbook ? `Bab ${i + 1}` : `Sesi ${i + 1}`}: {x.title || '…'}
               </button>
             ))}
@@ -1079,7 +1079,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                     <div key={a.id} className="rounded-lg border border-gray-200 p-2 dark:border-slate-700">
                       <button type="button" title={t('studio.zoomHint')} className="group relative block w-full" onClick={() => setZoomAt(images.indexOf(a))}>
                         <img src={assetUrl(a.id)} alt={a.caption ?? ''} className="h-32 w-full cursor-zoom-in rounded bg-gray-50 object-contain" loading="lazy" />
-                        <span className="absolute bottom-1 right-1 rounded-full bg-black/50 p-1 text-white opacity-70 group-hover:opacity-100"><ZoomIn size={13} /></span>
+                        <span className="absolute bottom-1 end-1 rounded-full bg-black/50 p-1 text-white opacity-70 group-hover:opacity-100"><ZoomIn size={13} /></span>
                       </button>
                       <div className="mt-1 truncate text-xs font-semibold">{a.caption || '—'}</div>
                       <div className="text-[11px] text-gray-500">{a.source === 'INFOGRAPHIC' ? t('studio.sourceInfographic') : a.source === 'AI_IMAGE' ? t('studio.sourceAiImage') : t('studio.sourceUpload')} · {(a.bytes / 1024).toFixed(0)} KB</div>
@@ -1087,7 +1087,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                         <button type="button" disabled={!canWrite || locked}
                           className={`flex-1 rounded border px-2 py-1 text-[11px] ${data.coverAssetId === a.id ? 'border-amber-400 bg-amber-50 font-semibold text-amber-800' : 'border-gray-300 dark:border-slate-700'}`}
                           onClick={() => (data.coverAssetId === a.id ? undefined : commit({ coverAssetId: a.id }, t('studio.coverSet')))}>
-                          <Star size={11} className="mr-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
+                          <Star size={11} className="me-0.5 inline" /> {data.coverAssetId === a.id ? t('studio.coverIs') : t('studio.coverMake')}
                         </button>
                         {isEbook && (
                           <button type="button" disabled={!canWrite || locked}
@@ -1288,7 +1288,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 {p.course.reviewNote && <div className="mt-1 text-xs text-gray-600">{t('studio.reviewNote')}: {p.course.reviewNote}</div>}
               </div>
             )}
-            {sendProblems.length > 0 && <ul className="list-disc pl-5 text-sm text-red-700">{sendProblems.map((x) => <li key={x}>{x}</li>)}</ul>}
+            {sendProblems.length > 0 && <ul className="list-disc ps-5 text-sm text-red-700">{sendProblems.map((x) => <li key={x}>{x}</li>)}</ul>}
             <div className="flex flex-wrap gap-2">
               {isEbook && (
                 <button type="button" className={btnGhost} onClick={async () => { if (dirty && !(await save())) return; window.open(pdfUrl(p.id), '_blank', 'noopener'); }}>

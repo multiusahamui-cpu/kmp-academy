@@ -198,7 +198,7 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
           <div>
             <h1 className="font-bold text-sm md:text-base line-clamp-1">{detail.course.title}</h1>
             <div className="flex items-center gap-2 text-xs text-gray-400">
-              <span className="flex items-center"><PlayCircle size={12} className="mr-1" /> {modules.length ? activeIdx + 1 : 0} / {modules.length}</span>
+              <span className="flex items-center"><PlayCircle size={12} className="me-1" /> {modules.length ? activeIdx + 1 : 0} / {modules.length}</span>
               <span>•</span>
               <span>{detail.course.instructorName}</span>
             </div>
@@ -290,12 +290,12 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
                         {[1, 2, 3, 4, 5].map((star) => (
                           <button type="button" key={star} onClick={() => setNewRating(star)} className={`transition ${star <= newRating ? 'text-yellow-400' : 'text-gray-600'}`}><Star size={24} fill="currentColor" /></button>
                         ))}
-                        <span className="ml-2 text-sm text-gray-400">{newRating === 5 ? t('learn.ratingVerySatisfied') : newRating === 4 ? t('learn.ratingSatisfied') : t('learn.ratingOk')}</span>
+                        <span className="ms-2 text-sm text-gray-400">{newRating === 5 ? t('learn.ratingVerySatisfied') : newRating === 4 ? t('learn.ratingSatisfied') : t('learn.ratingOk')}</span>
                       </div>
                       <textarea className="w-full bg-gray-900 border border-gray-700 rounded p-3 text-sm text-white focus:ring-1 focus:ring-digitalcoop-500 outline-none mb-3" rows={3}
                         placeholder={t('learn.reviewPlaceholder')} value={newComment} onChange={(e) => setNewComment(e.target.value)} required />
                       <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-digitalcoop-600 text-white rounded font-bold text-sm hover:bg-digitalcoop-700 flex items-center disabled:opacity-50">
-                        {isSubmitting ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Send size={14} className="mr-2" />} {t('learn.sendReview')}
+                        {isSubmitting ? <Loader2 size={14} className="me-2 animate-spin" /> : <Send size={14} className="me-2" />} {t('learn.sendReview')}
                       </button>
                     </form>
                   </div>
@@ -317,9 +317,9 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
                             </div>
                           </div>
                         </div>
-                        <p className="text-sm text-gray-300 leading-relaxed ml-11">{rev.comment}</p>
+                        <p className="text-sm text-gray-300 leading-relaxed ms-11">{rev.comment}</p>
                         {rev.reply && (
-                          <div className="ml-11 mt-3 bg-gray-800/50 p-3 rounded border-l-2 border-digitalcoop-500">
+                          <div className="ms-11 mt-3 bg-gray-800/50 p-3 rounded border-s-2 border-digitalcoop-500">
                             <p className="text-xs font-bold text-digitalcoop-400 mb-1">{t('learn.instructorReply')}</p>
                             <p className="text-xs text-gray-400">{rev.reply.comment}</p>
                           </div>
@@ -333,7 +333,7 @@ const LearningRoom: React.FC<LearningRoomProps> = ({ courseId, onBack }) => {
           </div>
         </div>
 
-        <div className="w-full md:w-80 bg-gray-800 border-l border-gray-700 flex flex-col shrink-0 h-1/2 md:h-auto">
+        <div className="w-full md:w-80 bg-gray-800 border-s border-gray-700 flex flex-col shrink-0 h-1/2 md:h-auto">
           <div className="p-4 border-b border-gray-700 bg-gray-800 sticky top-0 z-10">
             <h3 className="font-bold text-sm">{t('learn.courseContent')}</h3>
             <p className="text-xs text-gray-400">{t('learn.modulesDone', { done: detail.completedModules, total: detail.totalModules })}</p>

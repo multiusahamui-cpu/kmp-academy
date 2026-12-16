@@ -24,14 +24,14 @@ const Block: React.FC<{ b: StdBlock }> = ({ b }) => {
   if ('p' in b) return <p className="leading-relaxed"><Inline text={b.p} /></p>;
   if ('list' in b) {
     const items = b.list.map((x, i) => <li key={i}><Inline text={x} /></li>);
-    return b.ordered ? <ol className="list-decimal space-y-1 pl-6">{items}</ol> : <ul className="list-disc space-y-1 pl-6">{items}</ul>;
+    return b.ordered ? <ol className="list-decimal space-y-1 ps-6">{items}</ol> : <ul className="list-disc space-y-1 ps-6">{items}</ul>;
   }
   if ('table' in b) {
     const [head, ...rows] = b.table;
     return (
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
-          <thead><tr>{head.map((h) => <th key={h} className="border border-gray-200 bg-gray-50 px-3 py-1.5 text-left font-semibold dark:border-slate-700 dark:bg-slate-800">{h}</th>)}</tr></thead>
+          <thead><tr>{head.map((h) => <th key={h} className="border border-gray-200 bg-gray-50 px-3 py-1.5 text-start font-semibold dark:border-slate-700 dark:bg-slate-800">{h}</th>)}</tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={`border border-gray-200 px-3 py-1.5 align-top dark:border-slate-700 ${j === 0 ? 'whitespace-nowrap font-mono text-xs' : ''}`}>{c}</td>)}</tr>)}</tbody>
         </table>
       </div>
@@ -53,7 +53,7 @@ const Block: React.FC<{ b: StdBlock }> = ({ b }) => {
       {b.note && <p className="text-xs text-gray-500">{b.note}</p>}
     </div>
   );
-  return <p className="rounded-lg border-l-4 border-digitalcoop-500 bg-digitalcoop-50 p-3 text-sm dark:bg-digitalcoop-900/20"><Inline text={b.note} /></p>;
+  return <p className="rounded-lg border-s-4 border-digitalcoop-500 bg-digitalcoop-50 p-3 text-sm dark:bg-digitalcoop-900/20"><Inline text={b.note} /></p>;
 };
 
 /** Pedoman Standar Penulisan KMP Academy: dibaca Creator; angka dan aturannya sama dengan daftar periksa dan AI Content Studio. */

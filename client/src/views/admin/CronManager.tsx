@@ -16,15 +16,15 @@ const RunHistory: React.FC<{ id: string; label: string; onBack: () => void }> = 
           {data && data.length === 0 ? (
             <Empty>{t('adm6.cNoHist')}</Empty>
           ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm6.cThStart')}</th><th>{t('adm6.cThTrig')}</th><th>{t('adm6.cThStatus')}</th><th className="text-right">{t('adm6.cThProc')}</th><th>{t('adm6.cThErr')}</th></tr></thead>
+            <table className="w-full text-sm text-start">
+              <thead className="text-gray-500 dark:text-slate-400"><tr><th className="py-2">{t('adm6.cThStart')}</th><th>{t('adm6.cThTrig')}</th><th>{t('adm6.cThStatus')}</th><th className="text-end">{t('adm6.cThProc')}</th><th>{t('adm6.cThErr')}</th></tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {data?.map((r) => (
                   <tr key={r.id}>
                     <td className="py-2 whitespace-nowrap">{dateTimeId(r.startedAt)}</td>
                     <td>{r.trigger === 'MANUAL' ? t('adm6.cManual') : t('adm6.cSched')}</td>
                     <td className={r.status === 'OK' ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>{r.status === 'OK' ? t('adm6.cOk') : t('adm6.cFail')}</td>
-                    <td className="text-right font-mono">{r.affected}</td>
+                    <td className="text-end font-mono">{r.affected}</td>
                     <td className="text-xs text-red-600">{r.error ?? ''}</td>
                   </tr>
                 ))}
@@ -63,7 +63,7 @@ const CronManager: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Activity className="mr-3 text-digitalcoop-600" /> {t('adm6.cTitle')}</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><Activity className="me-3 text-digitalcoop-600" /> {t('adm6.cTitle')}</h2>
         <p className="text-gray-500 dark:text-slate-400">{t('adm6.cSub')}</p>
       </div>
       {msg && <p role="status" className="text-sm text-gray-700 dark:text-slate-300">{msg}</p>}

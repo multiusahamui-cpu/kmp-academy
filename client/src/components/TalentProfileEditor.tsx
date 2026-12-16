@@ -42,7 +42,7 @@ const TalentProfileEditor: React.FC = () => {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center"><Globe className="mr-2 text-blue-600" /> Industry Hub KMP - ADNG</h3>
+        <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center"><Globe className="me-2 text-blue-600" /> Industry Hub KMP - ADNG</h3>
         <span className={`text-sm font-bold ${live ? 'text-green-600' : 'text-gray-500'}`}>{live ? t('acct.tpLive') : t('acct.tpPrivate')}</span>
       </div>
       <p className="text-sm text-gray-600 dark:text-slate-400">{t('acct.tpIntro')}</p>

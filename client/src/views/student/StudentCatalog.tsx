@@ -194,14 +194,14 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                onClick={() => setIsRedeemOpen(!isRedeemOpen)}
                className="flex-1 md:flex-none flex items-center justify-center px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg shadow-sm text-sm font-bold transition"
             >
-               <Key size={16} className="mr-2" /> {t('catalog.redeemBtn')}
+               <Key size={16} className="me-2" /> {t('catalog.redeemBtn')}
             </button>
             {!enrolledOnly && (
                <button 
                   onClick={() => setIsFilterOpen(!isFilterOpen)}
                   className="md:hidden flex items-center px-4 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg shadow-sm text-sm font-medium"
                >
-                  <Filter size={16} className="mr-2" /> {t('catalog.filterCategory')}
+                  <Filter size={16} className="me-2" /> {t('catalog.filterCategory')}
                </button>
             )}
          </div>
@@ -219,7 +219,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
             
             {redeemSuccessMsg ? (
                <div className="bg-white/20 p-4 rounded-lg flex items-center text-white font-bold animate-pulse">
-                  <CheckCircle size={24} className="mr-2" />
+                  <CheckCircle size={24} className="me-2" />
                   {redeemSuccessMsg}
                </div>
             ) : (
@@ -253,7 +253,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                   <div className="space-y-1">
                      <button
                         onClick={() => setSelectedCategory(null)}
-                        className={`w-full text-left px-3 py-2 rounded text-sm transition ${!selectedCategory ? 'bg-digitalcoop-50 dark:bg-digitalcoop-900/30 text-digitalcoop-700 dark:text-digitalcoop-300 font-bold' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800'}`}
+                        className={`w-full text-start px-3 py-2 rounded text-sm transition ${!selectedCategory ? 'bg-digitalcoop-50 dark:bg-digitalcoop-900/30 text-digitalcoop-700 dark:text-digitalcoop-300 font-bold' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800'}`}
                      >
                         {t('catalog.allCategories')}
                      </button>
@@ -262,7 +262,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                            key={cat.id}
                            title={cat.description ?? undefined}
                            onClick={() => setSelectedCategory(cat.id)}
-                           className={`w-full text-left px-3 py-2 rounded text-sm flex justify-between items-center transition ${selectedCategory === cat.id ? 'bg-digitalcoop-50 dark:bg-digitalcoop-900/30 text-digitalcoop-700 dark:text-digitalcoop-300 font-bold' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800'}`}
+                           className={`w-full text-start px-3 py-2 rounded text-sm flex justify-between items-center transition ${selectedCategory === cat.id ? 'bg-digitalcoop-50 dark:bg-digitalcoop-900/30 text-digitalcoop-700 dark:text-digitalcoop-300 font-bold' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800'}`}
                         >
                            {cat.name}
                            <span className="text-xs bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-gray-500">{cat.count}</span>
@@ -283,11 +283,11 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                         {[{ code: 'ALL', count: shelf.length }, ...shelfLangCounts].map((l) => (
                            <button key={l.code} type="button" onClick={() => pickLang(l.code)} title={l.code === 'ALL' ? undefined : l.code.toUpperCase()}
                               className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${contentLang === l.code ? 'border-sky-600 bg-sky-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                              {l.code === 'ALL' ? t('catalog.fLangAll') : langNative(l.code)} <span className="ml-1 opacity-75">{l.count}</span>
+                              {l.code === 'ALL' ? t('catalog.fLangAll') : langNative(l.code)} <span className="ms-1 opacity-75">{l.count}</span>
                            </button>
                         ))}
                         {contentLang !== 'ALL' && !shelfLangCounts.some((l) => l.code === contentLang) && (
-                           <button type="button" onClick={() => pickLang(contentLang)} className="rounded-full border border-sky-600 bg-sky-600 px-3 py-1 text-xs font-semibold text-white">{langNative(contentLang)} <span className="ml-1 opacity-75">0</span></button>
+                           <button type="button" onClick={() => pickLang(contentLang)} className="rounded-full border border-sky-600 bg-sky-600 px-3 py-1 text-xs font-semibold text-white">{langNative(contentLang)} <span className="ms-1 opacity-75">0</span></button>
                         )}
                      </div>
                   )}
@@ -295,7 +295,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                      {(['ALL', CourseType.EBOOK, CourseType.MANDIRI, CourseType.WORKSHOP, ...(typeCounts[CourseType.CERTIFICATION] ? [CourseType.CERTIFICATION] : [])] as const).map((k) => (
                         <button key={k} type="button" onClick={() => setTypeFilter(k)}
                            className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${typeFilter === k ? 'border-digitalcoop-600 bg-digitalcoop-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                           {t(`catalog.fType_${k}`)} <span className="ml-1 text-xs opacity-75">{k === 'ALL' ? baseCourses.length : typeCounts[k] ?? 0}</span>
+                           {t(`catalog.fType_${k}`)} <span className="ms-1 text-xs opacity-75">{k === 'ALL' ? baseCourses.length : typeCounts[k] ?? 0}</span>
                         </button>
                      ))}
                   </div>
@@ -351,7 +351,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                            <div className="relative h-48">
                               <img src={course.thumbnail} className="w-full h-full object-cover transition duration-500 group-hover:scale-110" alt="" />
                               {course.type === CourseType.CERTIFICATION && (
-                                 <div className="absolute top-0 right-0 bg-amber-500 text-white text-xs font-bold px-3 py-1 rounded-bl-lg shadow-sm z-10">
+                                 <div className="absolute top-0 end-0 bg-amber-500 text-white text-xs font-bold px-3 py-1 rounded-es-lg shadow-sm z-10">
                                     {t('catalog.partnerCert')}
                                  </div>
                               )}
@@ -379,7 +379,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                                        onClick={() => onOpenLearning(course.id)}
                                        className="px-4 py-2 bg-white/90 text-gray-900 rounded-full font-bold text-sm hover:bg-white flex items-center shadow-lg transform translate-y-2 group-hover:translate-y-0 transition"
                                     >
-                                       <Play size={16} className="mr-1 fill-current" /> {t('catalog.continueLearning')}
+                                       <Play size={16} className="me-1 fill-current" /> {t('catalog.continueLearning')}
                                     </button>
                                  )}
                               </div>
@@ -421,14 +421,14 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                                           onClick={() => onOpenLearning(course.id)}
                                           className="flex-1 py-2 bg-digitalcoop-600 text-white rounded font-medium text-xs flex items-center justify-center hover:bg-digitalcoop-700 transition shadow-sm"
                                        >
-                                          <Play size={14} className="mr-2" /> {t('catalog.material')}
+                                          <Play size={14} className="me-2" /> {t('catalog.material')}
                                        </button>
                                        {course.examEnabled && course.type !== CourseType.CERTIFICATION && (
                                           <button 
                                             onClick={() => setActiveExamCourseId(course.id)}
                                             className="flex-1 py-2 bg-green-600 text-white rounded font-medium text-xs flex items-center justify-center hover:bg-green-700 shadow-sm transition"
                                           >
-                                             <Award size={14} className="mr-2" /> {t('catalog.finalExam')}
+                                             <Award size={14} className="me-2" /> {t('catalog.finalExam')}
                                           </button>
                                        )}
                                     </div>
@@ -439,13 +439,13 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                                        {course.price === 0
                                           ? t('catalog.free')
                                           : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(course.price)}
-                                       {course.price > 0 && <span className="ml-2 text-[10px] font-medium text-gray-400">{t('catalog.comingSoon')}</span>}
+                                       {course.price > 0 && <span className="ms-2 text-[10px] font-medium text-gray-400">{t('catalog.comingSoon')}</span>}
                                     </span>
                                     <button 
                                        onClick={(e) => openDetailModal(e, course)}
                                        className="px-4 py-2 border border-digitalcoop-600 text-digitalcoop-600 dark:text-digitalcoop-400 dark:border-digitalcoop-400 rounded text-sm font-medium hover:bg-digitalcoop-50 dark:hover:bg-digitalcoop-900/30 transition flex items-center"
                                     >
-                                       <Info size={14} className="mr-2" /> {t('catalog.courseDetail')}
+                                       <Info size={14} className="me-2" /> {t('catalog.courseDetail')}
                                     </button>
                                  </div>
                               )}

@@ -56,7 +56,7 @@ const TopUpModal: React.FC<TopUpModalProps> = ({ onClose, onPaid, existingOrderI
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <button onClick={onClose} className="absolute right-4 top-4 text-gray-400 hover:text-red-500"><X size={22} /></button>
+        <button onClick={onClose} className="absolute end-4 top-4 text-gray-400 hover:text-red-500"><X size={22} /></button>
         <h3 className="mb-4 text-lg font-bold text-gray-900 dark:text-white">{t('wal.tmTitle')}</h3>
 
         {orderId ? (
@@ -73,9 +73,9 @@ const TopUpModal: React.FC<TopUpModalProps> = ({ onClose, onPaid, existingOrderI
                 ))}
               </div>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-gray-500">Rp</span>
+                <span className="absolute start-3 top-1/2 -translate-y-1/2 font-bold text-gray-500">Rp</span>
                 <input type="number" min={10000} step={1000} value={amount} onChange={(e) => setAmount(Math.floor(Number(e.target.value)))}
-                  className="w-full rounded-lg border border-gray-300 py-3 pl-10 pr-4 text-lg font-bold outline-none focus:ring-2 focus:ring-digitalcoop-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                  className="w-full rounded-lg border border-gray-300 py-3 ps-10 pe-4 text-lg font-bold outline-none focus:ring-2 focus:ring-digitalcoop-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
               </div>
               <p className="mt-1 text-xs text-gray-400">{t('wal.tmLimits', { min: rupiah(10000), max: rupiah(20000000) })}</p>
             </div>

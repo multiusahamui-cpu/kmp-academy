@@ -174,7 +174,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
           <tbody>
             {baris.map(([k, v]) => (
               <tr key={k}>
-                <td className="py-0.5 pr-3 text-gray-500">{k}</td>
+                <td className="py-0.5 pe-3 text-gray-500">{k}</td>
                 <td className="py-0.5">{v || '-'}</td>
               </tr>
             ))}
@@ -268,7 +268,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
           className="flex flex-1 items-center justify-center rounded-lg bg-digitalcoop-600 py-3 font-bold text-white disabled:bg-digitalcoop-400"
           data-testid="btn-onboarding"
         >
-          {busy && <Loader2 size={18} className="mr-2 animate-spin" />} {akunLama ? t('sso.linkSubmit') : t('sso.submitCreate')}
+          {busy && <Loader2 size={18} className="me-2 animate-spin" />} {akunLama ? t('sso.linkSubmit') : t('sso.submitCreate')}
         </button>
         <a href={DIGITALCOOP_ACADEMY} className="rounded-lg border px-4 py-3 text-sm">
           {t('common.cancel')}

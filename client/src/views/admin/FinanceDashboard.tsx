@@ -55,7 +55,7 @@ const SalesTab: React.FC = () => {
           }}
           className="px-4 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm font-medium flex items-center hover:bg-gray-50 dark:hover:bg-slate-700"
         >
-          <Download size={16} className="mr-2" /> Export CSV
+          <Download size={16} className="me-2" /> Export CSV
         </button>
       </div>
       {dlError && <p role="alert" className="text-sm text-red-600">{dlError}</p>}
@@ -66,9 +66,9 @@ const SalesTab: React.FC = () => {
           data && (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left text-gray-500 dark:text-slate-400">
+                <table className="w-full text-sm text-start text-gray-500 dark:text-slate-400">
                   <thead className="text-xs text-gray-700 dark:text-slate-300 uppercase bg-gray-50 dark:bg-slate-800">
-                    <tr><th className="px-4 py-3">{t('adm5.fdThTime')}</th><th className="px-4 py-3">{t('adm5.fdThBuyer')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPrice')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPaid')}</th><th className="px-4 py-3">{t('adm5.fdThChan')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThCreator')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThMentor')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPlatform')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThEscrow')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThPoints')}</th></tr>
+                    <tr><th className="px-4 py-3">{t('adm5.fdThTime')}</th><th className="px-4 py-3">{t('adm5.fdThBuyer')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThPrice')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThPaid')}</th><th className="px-4 py-3">{t('adm5.fdThChan')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThCreator')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThMentor')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThPlatform')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThEscrow')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThPoints')}</th></tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                     {data.rows.map((r: SaleRow) => (
@@ -76,15 +76,15 @@ const SalesTab: React.FC = () => {
                         <td className="px-4 py-3 whitespace-nowrap">{dateTimeId(r.at)}</td>
                         <td className="px-4 py-3 text-gray-900 dark:text-white">{r.buyer}</td>
                         <td className="px-4 py-3">{r.course}</td>
-                        <td className="px-4 py-3 text-right font-mono">{r.base_price == null ? '-' : rupiah(r.base_price)}</td>
-                        <td className="px-4 py-3 text-right font-mono">{r.discount_percent ? `${r.discount_percent}%` : '-'}</td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-gray-900 dark:text-white">{rupiah(r.amount_paid ?? 0)}</td>
+                        <td className="px-4 py-3 text-end font-mono">{r.base_price == null ? '-' : rupiah(r.base_price)}</td>
+                        <td className="px-4 py-3 text-end font-mono">{r.discount_percent ? `${r.discount_percent}%` : '-'}</td>
+                        <td className="px-4 py-3 text-end font-mono font-bold text-gray-900 dark:text-white">{rupiah(r.amount_paid ?? 0)}</td>
                         <td className="px-4 py-3">{r.channel === 'DOMPET' || r.channel === 'GRATIS' ? t(`adm5.fd${r.channel}`) : r.channel}</td>
-                        <td className="px-4 py-3 text-right font-mono">{share(r.creator_share)}</td>
-                        <td className="px-4 py-3 text-right font-mono">{share(r.mentor_share)}</td>
-                        <td className="px-4 py-3 text-right font-mono">{share(r.platform_share)}</td>
-                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">{share(r.escrow_share)}</td>
-                        <td className="px-4 py-3 text-right font-mono">{r.points ? num(Number(r.points)) : '-'}</td>
+                        <td className="px-4 py-3 text-end font-mono">{share(r.creator_share)}</td>
+                        <td className="px-4 py-3 text-end font-mono">{share(r.mentor_share)}</td>
+                        <td className="px-4 py-3 text-end font-mono">{share(r.platform_share)}</td>
+                        <td className="px-4 py-3 text-end font-mono text-amber-700 dark:text-amber-300">{share(r.escrow_share)}</td>
+                        <td className="px-4 py-3 text-end font-mono">{r.points ? num(Number(r.points)) : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -117,16 +117,16 @@ const SettlementsTab: React.FC = () => {
         ) : (
           data && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left text-gray-500 dark:text-slate-400">
+              <table className="w-full text-sm text-start text-gray-500 dark:text-slate-400">
                 <thead className="text-xs text-gray-700 dark:text-slate-300 uppercase bg-gray-50 dark:bg-slate-800">
-                  <tr><th className="px-4 py-3">{t('adm5.fdThDate')}</th><th className="px-4 py-3">{t('adm5.fdThRecv')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThAmt')}</th><th className="px-4 py-3">{t('adm5.fdThRef')}</th><th className="px-4 py-3">{t('adm5.fdThBy')}</th><th className="px-4 py-3">{t('adm5.fdThNote')}</th></tr>
+                  <tr><th className="px-4 py-3">{t('adm5.fdThDate')}</th><th className="px-4 py-3">{t('adm5.fdThRecv')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThAmt')}</th><th className="px-4 py-3">{t('adm5.fdThRef')}</th><th className="px-4 py-3">{t('adm5.fdThBy')}</th><th className="px-4 py-3">{t('adm5.fdThNote')}</th></tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {data.map((s) => (
                     <tr key={s.id}>
                       <td className="px-4 py-3">{dateId(s.transfer_date)}</td>
                       <td className="px-4 py-3 text-gray-900 dark:text-white">{s.recipient}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold">{rupiah(s.amount)}</td>
+                      <td className="px-4 py-3 text-end font-mono font-bold">{rupiah(s.amount)}</td>
                       <td className="px-4 py-3 font-mono">{s.bank_ref}</td>
                       <td className="px-4 py-3">{s.settled_by_name ?? '-'}</td>
                       <td className="px-4 py-3">{s.note ?? '-'}</td>
@@ -191,7 +191,7 @@ const VouchersTab: React.FC = () => {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <p className="text-sm text-gray-600 dark:text-slate-300">{t('adm5.fdVInfo')}</p>
-        <button onClick={() => setOpen(!open)} className="px-4 py-2 bg-digitalcoop-600 text-white rounded-lg text-sm font-bold flex items-center"><Ticket size={16} className="mr-2" /> {t('adm5.fdMake')}</button>
+        <button onClick={() => setOpen(!open)} className="px-4 py-2 bg-digitalcoop-600 text-white rounded-lg text-sm font-bold flex items-center"><Ticket size={16} className="me-2" /> {t('adm5.fdMake')}</button>
       </div>
 
       {open && (
@@ -239,9 +239,9 @@ const VouchersTab: React.FC = () => {
         ) : (
           data && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left text-gray-500 dark:text-slate-400">
+              <table className="w-full text-sm text-start text-gray-500 dark:text-slate-400">
                 <thead className="text-xs text-gray-700 dark:text-slate-300 uppercase bg-gray-50 dark:bg-slate-800">
-                  <tr><th className="px-4 py-3">{t('adm5.fdThMade')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3">{t('adm5.fdThSponsor')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-right">{t('adm5.fdThUsed')}</th><th className="px-4 py-3">{t('adm5.fdThValid')}</th><th className="px-4 py-3">{t('adm5.fdThStatus')}</th></tr>
+                  <tr><th className="px-4 py-3">{t('adm5.fdThMade')}</th><th className="px-4 py-3">{t('adm5.fdThCourse')}</th><th className="px-4 py-3">{t('adm5.fdThSponsor')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThDisc')}</th><th className="px-4 py-3 text-end">{t('adm5.fdThUsed')}</th><th className="px-4 py-3">{t('adm5.fdThValid')}</th><th className="px-4 py-3">{t('adm5.fdThStatus')}</th></tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {data.map((b) => (
@@ -249,8 +249,8 @@ const VouchersTab: React.FC = () => {
                       <td className="px-4 py-3 whitespace-nowrap">{dateId(b.created_at)}<div className="text-xs text-gray-400">{b.created_by}</div></td>
                       <td className="px-4 py-3 text-gray-900 dark:text-white">{b.course_title}</td>
                       <td className="px-4 py-3">{b.reason ?? '-'}</td>
-                      <td className="px-4 py-3 text-right font-mono">{b.percent}%</td>
-                      <td className="px-4 py-3 text-right font-mono">{num(b.used_codes)}/{num(b.total_codes)}</td>
+                      <td className="px-4 py-3 text-end font-mono">{b.percent}%</td>
+                      <td className="px-4 py-3 text-end font-mono">{num(b.used_codes)}/{num(b.total_codes)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{dateId(b.starts_at)} - {dateId(b.ends_at)}</td>
                       <td className="px-4 py-3">{b.cancelled ? t('adm5.fdCancelled') : new Date(b.ends_at) < new Date() ? t('adm5.fdEnded') : t('adm5.fdActive')}</td>
                     </tr>

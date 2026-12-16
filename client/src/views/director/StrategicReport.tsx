@@ -27,12 +27,12 @@ const StrategicReport: React.FC = () => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center">
-            <PieChart className="mr-3 text-digitalcoop-600" /> {t('dir.srTitle')}
+            <PieChart className="me-3 text-digitalcoop-600" /> {t('dir.srTitle')}
           </h2>
           <p className="text-gray-500 dark:text-slate-400">{t('dir.srSub')}</p>
         </div>
         <button onClick={download} disabled={downloading} className="flex items-center px-4 py-2 bg-digitalcoop-600 text-white rounded-lg hover:bg-digitalcoop-700 font-bold text-sm shadow-sm disabled:opacity-50">
-          <Download size={16} className="mr-2" /> {downloading ? t('dir.srDownloading') : t('dir.srDl')}
+          <Download size={16} className="me-2" /> {downloading ? t('dir.srDownloading') : t('dir.srDl')}
         </button>
       </div>
       {dlError && <p role="alert" className="text-sm text-red-600">{dlError}</p>}
@@ -75,17 +75,17 @@ const StrategicReport: React.FC = () => {
                 {data.topCreators.length === 0 ? (
                   <Empty>{t('dir.srNoData')}</Empty>
                 ) : (
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full text-sm text-start">
                     <thead className="text-gray-500 dark:text-slate-400">
-                      <tr><th className="py-2">#</th><th>{t('dir.srName')}</th><th className="text-right">{t('dir.qcStudents')}</th><th className="text-right">{t('dir.srRevenue')}</th></tr>
+                      <tr><th className="py-2">#</th><th>{t('dir.srName')}</th><th className="text-end">{t('dir.qcStudents')}</th><th className="text-end">{t('dir.srRevenue')}</th></tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                       {data.topCreators.map((c, i) => (
                         <tr key={c.id}>
                           <td className="py-2 font-bold">{i + 1}</td>
                           <td className="font-medium text-gray-900 dark:text-white">{c.name} <span className="text-xs text-gray-400">{t('dir.srCourses', { n: c.courses })}</span></td>
-                          <td className="text-right font-mono">{num(c.students)}</td>
-                          <td className="text-right font-mono font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{rupiah(c.revenue)}</td>
+                          <td className="text-end font-mono">{num(c.students)}</td>
+                          <td className="text-end font-mono font-bold text-digitalcoop-600 dark:text-digitalcoop-400">{rupiah(c.revenue)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -96,16 +96,16 @@ const StrategicReport: React.FC = () => {
                 {data.topCourses.length === 0 ? (
                   <Empty>{t('dir.srNoCourses')}</Empty>
                 ) : (
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full text-sm text-start">
                     <thead className="text-gray-500 dark:text-slate-400">
-                      <tr><th className="py-2">{t('dir.qcCourse')}</th><th className="text-right">{t('dir.qcStudents')}</th><th className="text-right">{t('dir.qcRating')}</th></tr>
+                      <tr><th className="py-2">{t('dir.qcCourse')}</th><th className="text-end">{t('dir.qcStudents')}</th><th className="text-end">{t('dir.qcRating')}</th></tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                       {data.topCourses.map((c) => (
                         <tr key={c.id}>
                           <td className="py-2 font-medium text-gray-900 dark:text-white">{c.title}</td>
-                          <td className="text-right font-mono">{num(c.students)}</td>
-                          <td className="text-right font-mono">{c.totalReviews > 0 ? c.rating.toFixed(1) : '-'}</td>
+                          <td className="text-end font-mono">{num(c.students)}</td>
+                          <td className="text-end font-mono">{c.totalReviews > 0 ? c.rating.toFixed(1) : '-'}</td>
                         </tr>
                       ))}
                     </tbody>

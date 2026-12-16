@@ -19,7 +19,7 @@ const HelpdeskTickets: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><LifeBuoy className="mr-3 text-digitalcoop-600" /> Helpdesk</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><LifeBuoy className="me-3 text-digitalcoop-600" /> Helpdesk</h2>
         <p className="text-gray-500 dark:text-slate-400">{t('adm.hdSub')}</p>
       </div>
       <Card>
@@ -37,7 +37,7 @@ const HelpdeskTickets: React.FC = () => {
                 <ul className="divide-y divide-gray-100 dark:divide-slate-800">
                   {data.rows.map((tk) => (
                     <li key={tk.id}>
-                      <button onClick={() => setOpenId(tk.id)} className="w-full text-left py-3 px-2 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded">
+                      <button onClick={() => setOpenId(tk.id)} className="w-full text-start py-3 px-2 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded">
                         <p className="font-bold text-gray-900 dark:text-white">{tk.subject}</p>
                         <p className="text-xs text-gray-500">
                           {tk.userName} ({tk.userEmail}), {TICKET_CATEGORIES.some((c) => c.id === tk.category) ? t(`help.cat${tk.category}`) : tk.category}, {t(`help.st${tk.status}`)}, {dateTimeId(tk.updatedAt)}

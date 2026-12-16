@@ -41,7 +41,7 @@ const Support: React.FC = () => {
     <div className="space-y-6 max-w-3xl">
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><LifeBuoy className="mr-3 text-digitalcoop-600" /> {t('help.spTitle')}</h2>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><LifeBuoy className="me-3 text-digitalcoop-600" /> {t('help.spTitle')}</h2>
           <p className="text-gray-500 dark:text-slate-400">{t('help.spSub')}</p>
         </div>
         <button onClick={() => setForm(!form)} className="px-4 py-2 bg-digitalcoop-600 text-white rounded-lg text-sm font-bold">{t('help.spNew')}</button>
@@ -75,7 +75,7 @@ const Support: React.FC = () => {
             <ul className="divide-y divide-gray-100 dark:divide-slate-800">
               {data?.map((tk) => (
                 <li key={tk.id}>
-                  <button onClick={() => setOpenId(tk.id)} className="w-full text-left py-3 hover:bg-gray-50 dark:hover:bg-slate-800/50 px-2 rounded">
+                  <button onClick={() => setOpenId(tk.id)} className="w-full text-start py-3 hover:bg-gray-50 dark:hover:bg-slate-800/50 px-2 rounded">
                     <p className="font-bold text-gray-900 dark:text-white">{tk.subject}</p>
                     <p className="text-xs text-gray-500">{t('help.spUpdated', { status: t(`help.st${tk.status}`), date: dateTimeId(tk.updatedAt) })}</p>
                   </button>

@@ -369,7 +369,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 {t("shell.navAbout")}
               </a>
 
-              <div className="flex items-center gap-2 border-l border-gray-200 dark:border-slate-700 pl-4">
+              <div className="flex items-center gap-2 border-s border-gray-200 dark:border-slate-700 ps-4">
                 <LanguageSwitcher />
                 {/* Information Center Button */}
                 <button
@@ -393,7 +393,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 onClick={onOpenAuth}
                 className="px-5 py-2.5 bg-digitalcoop-600 hover:bg-digitalcoop-700 text-white font-bold rounded-full text-sm shadow-lg hover:shadow-digitalcoop-500/30 transition transform hover:-translate-y-0.5 flex items-center"
               >
-                <LogIn size={16} className="mr-2" /> {t("shell.loginRegister")}
+                <LogIn size={16} className="me-2" /> {t("shell.loginRegister")}
               </button>
             </div>
 
@@ -454,13 +454,13 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Sidebar */}
       <aside
         className={`
-        fixed inset-y-0 left-0 z-40 w-64 bg-digitalcoop-900 dark:bg-slate-900 text-white transform transition-transform duration-200 ease-in-out border-r border-transparent dark:border-slate-800
-        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
-        lg:translate-x-0 lg:static lg:inset-auto flex flex-col
+        fixed inset-y-0 start-0 z-40 w-64 bg-digitalcoop-900 dark:bg-slate-900 text-white transform transition-transform duration-200 ease-in-out border-e border-transparent dark:border-slate-800
+        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}
+        lg:translate-x-0 lg:rtl:translate-x-0 lg:static lg:inset-auto flex flex-col
       `}
       >
         <div className="h-16 flex items-center px-6 bg-digitalcoop-950 dark:bg-slate-950/50 shrink-0">
-          <GraduationCap className="mr-2 text-digitalcoop-400" />
+          <GraduationCap className="me-2 text-digitalcoop-400" />
           <span className="font-sans font-bold text-lg tracking-tight">
             KMP - ADNG LMS
           </span>
@@ -518,7 +518,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   {item.icon && (
                     <item.icon
                       size={18}
-                      className={`mr-3 transition-transform duration-200 ${activeView === item.id ? "scale-110" : "group-hover:scale-110"}`}
+                      className={`me-3 transition-transform duration-200 ${activeView === item.id ? "scale-110" : "group-hover:scale-110"}`}
                     />
                   )}
                   {item.id ? tr(`nav.${item.id}`, item.label ?? "") : item.label}
@@ -533,7 +533,7 @@ export const Layout: React.FC<LayoutProps> = ({
             onClick={() => onRoleChange(UserRole.PUBLIC)}
             className="w-full flex items-center justify-center px-4 py-2 text-sm text-red-300 hover:text-red-100 hover:bg-red-900/30 rounded-lg transition font-medium"
           >
-            <LogOut size={16} className="mr-2" />
+            <LogOut size={16} className="me-2" />
             {t("common.logout")}
           </button>
         </div>
@@ -545,7 +545,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <div className="flex items-center">
             <button
               onClick={() => toggleSidebar()}
-              className="text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200 lg:hidden mr-4"
+              className="text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200 lg:hidden me-4"
             >
               <Menu size={24} />
             </button>
@@ -565,7 +565,7 @@ export const Layout: React.FC<LayoutProps> = ({
               >
                 <ShoppingBag size={20} />
                 {cartItems.length > 0 && (
-                  <span className="absolute top-1 right-1 h-4 w-4 bg-red-500 rounded-full border border-white dark:border-slate-900 text-[10px] text-white flex items-center justify-center font-bold">
+                  <span className="absolute top-1 end-1 h-4 w-4 bg-red-500 rounded-full border border-white dark:border-slate-900 text-[10px] text-white flex items-center justify-center font-bold">
                     {cartItems.length}
                   </span>
                 )}

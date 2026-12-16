@@ -103,14 +103,14 @@ const NotificationBell: React.FC<Props> = ({ onOpenSettings }) => {
       >
         <Bell size={20} />
         {unread > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 bg-red-500 rounded-full border border-white dark:border-slate-900 text-[10px] text-white flex items-center justify-center font-bold">
+          <span className="absolute top-0.5 end-0.5 min-w-4 h-4 px-1 bg-red-500 rounded-full border border-white dark:border-slate-900 text-[10px] text-white flex items-center justify-center font-bold">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden">
+        <div className="absolute end-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-slate-800">
             <span className="font-semibold text-sm text-gray-900 dark:text-white">{t("help.nbTitle")}</span>
             <div className="flex items-center gap-3">
@@ -142,7 +142,7 @@ const NotificationBell: React.FC<Props> = ({ onOpenSettings }) => {
               <button
                 key={n.id}
                 onClick={() => readOne(n)}
-                className={`w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-800 transition ${n.readAt ? "" : "bg-digitalcoop-50/60 dark:bg-slate-800/60"}`}
+                className={`w-full text-start px-4 py-3 hover:bg-gray-50 dark:hover:bg-slate-800 transition ${n.readAt ? "" : "bg-digitalcoop-50/60 dark:bg-slate-800/60"}`}
               >
                 <div className="flex items-start gap-2">
                   {!n.readAt && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-digitalcoop-600" aria-label={t("help.nbUnread")} />}

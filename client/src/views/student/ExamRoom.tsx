@@ -134,7 +134,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ courseId, onExit }) => {
                 <div className="rounded-lg bg-gray-50 p-3 dark:bg-slate-800"><p className="text-xs text-gray-500">{t("exam.passGrade")}</p><p className="font-bold">{summary.passingGrade}</p></div>
                 <div className="rounded-lg bg-gray-50 p-3 dark:bg-slate-800"><p className="text-xs text-gray-500">{t("exam.attemptsUsed")}</p><p className="font-bold">{summary.attemptsUsed} / {summary.maxAttempts}</p></div>
               </div>
-              <ul className="mb-6 list-disc space-y-1 pl-5 text-xs text-gray-500">
+              <ul className="mb-6 list-disc space-y-1 ps-5 text-xs text-gray-500">
                 <li>{t("exam.rule1")}</li>
                 <li>{t("exam.rule2")}</li>
                 <li>{t("exam.rule3")}</li>
@@ -175,7 +175,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ courseId, onExit }) => {
           <p className="mb-6 whitespace-pre-line text-lg font-medium text-gray-900 dark:text-white">{q.question}</p>
           <div className="space-y-3">
             {q.options.map((opt, i) => (
-              <button key={i} onClick={() => choose(i)} className={`flex w-full items-start gap-3 rounded-lg border-2 p-4 text-left text-sm transition ${answers[idx] === i ? "border-digitalcoop-600 bg-digitalcoop-50 dark:bg-digitalcoop-900/20" : "border-gray-200 hover:border-gray-300 dark:border-slate-700"}`}>
+              <button key={i} onClick={() => choose(i)} className={`flex w-full items-start gap-3 rounded-lg border-2 p-4 text-start text-sm transition ${answers[idx] === i ? "border-digitalcoop-600 bg-digitalcoop-50 dark:bg-digitalcoop-900/20" : "border-gray-200 hover:border-gray-300 dark:border-slate-700"}`}>
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${answers[idx] === i ? "bg-digitalcoop-600 text-white" : "bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300"}`}>{String.fromCharCode(65 + i)}</span>
                 <span className="text-gray-800 dark:text-slate-200">{opt}</span>
               </button>

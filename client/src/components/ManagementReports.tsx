@@ -85,7 +85,7 @@ const ManagementReports: React.FC<{ canGenerate?: boolean; canMarkRead?: boolean
           <ul className="divide-y divide-gray-100 dark:divide-slate-800">
             {data?.map((r) => (
               <li key={r.id}>
-                <button onClick={() => setOpenId(r.id)} className="w-full text-left py-3 px-2 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded flex justify-between">
+                <button onClick={() => setOpenId(r.id)} className="w-full text-start py-3 px-2 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded flex justify-between">
                   <span><b className="text-gray-900 dark:text-white">{t(`dir.mr${r.kind}`)}</b>, {dateId(r.periodStart)} - {dateId(r.periodEnd)}<span className="block text-xs text-gray-500">{t('dir.mrCreatedBy', { c: dateTimeId(r.createdAt), by: r.author ?? '-' })}</span></span>
                   {!r.readAt && canMarkRead && <span className="text-xs font-bold text-orange-600 self-center">{t('dir.mrNew')}</span>}
                 </button>

@@ -49,7 +49,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
       )}
 
       {/* Drawer */}
-      <div className={`fixed inset-y-0 right-0 z-[60] w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div className={`fixed inset-y-0 end-0 z-[60] w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl transform transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full rtl:-translate-x-full'}`}>
         <div className="h-full flex flex-col">
           {/* Header */}
           <div className="px-6 py-4 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between bg-gray-50 dark:bg-slate-950">
@@ -92,7 +92,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                       <div className="relative">
                         <img src={item.thumbnail} alt={item.title} className="w-20 h-20 object-cover rounded-md flex-shrink-0" />
                         {item.qty > 1 && (
-                          <div className="absolute -top-2 -right-2 bg-digitalcoop-600 text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full shadow-sm">
+                          <div className="absolute -top-2 -end-2 bg-digitalcoop-600 text-white text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full shadow-sm">
                             x{item.qty}
                           </div>
                         )}
@@ -217,7 +217,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
               
               <button disabled className="w-full py-3 bg-gray-300 dark:bg-slate-700 text-gray-600 dark:text-slate-400 rounded-lg font-bold flex items-center justify-center cursor-not-allowed">
-                {t('shop.payComingSoon')} <ArrowRight size={18} className="ml-2" />
+                {t('shop.payComingSoon')} <ArrowRight size={18} className="ms-2" />
               </button>
               <p className="text-[11px] text-center text-gray-500 dark:text-slate-400">{t('shop.payVaNote')}</p>
             </div>

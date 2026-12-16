@@ -116,7 +116,7 @@ const SystemConfig: React.FC = () => {
           onClick={() => setDraft(isOn ? 'off' : 'on')}
           className={`relative inline-flex h-7 w-14 items-center rounded-full transition ${isOn ? 'bg-digitalcoop-600' : 'bg-gray-300 dark:bg-slate-700'}`}
         >
-          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${isOn ? 'translate-x-8' : 'translate-x-1'}`} />
+          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${isOn ? 'translate-x-8 rtl:-translate-x-8' : 'translate-x-1 rtl:-translate-x-1'}`} />
           <span className="sr-only">{tr(`adm6.${item.key}`, item.label)}</span>
         </button>
       );
@@ -186,7 +186,7 @@ const SystemConfig: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-8">
       <div>
         <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center font-sans">
-          <SlidersHorizontal className="mr-3 text-digitalcoop-600" /> {t('adm6.title')}
+          <SlidersHorizontal className="me-3 text-digitalcoop-600" /> {t('adm6.title')}
         </h2>
         <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
           {t('adm6.sub')}
@@ -232,7 +232,7 @@ const SystemConfig: React.FC = () => {
                       onClick={() => void save(item, draft)}
                       className="inline-flex items-center px-3 py-2 rounded-lg text-sm font-bold text-white bg-digitalcoop-600 hover:bg-digitalcoop-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 disabled:cursor-not-allowed transition"
                     >
-                      {isSaving ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Save size={14} className="mr-1" />}
+                      {isSaving ? <Loader2 size={14} className="me-1 animate-spin" /> : <Save size={14} className="me-1" />}
                       {t('adm6.save')}
                     </button>
                     <button
@@ -256,7 +256,7 @@ const SystemConfig: React.FC = () => {
       <section className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800">
         <div className="px-6 py-4 border-b border-gray-100 dark:border-slate-800">
           <h3 className="text-lg font-bold text-gray-900 dark:text-white font-sans flex items-center">
-            <History size={18} className="mr-2 text-gray-500" /> {t('adm6.hist')}
+            <History size={18} className="me-2 text-gray-500" /> {t('adm6.hist')}
           </h3>
           <p className="text-xs text-gray-500 dark:text-slate-400">{t('adm6.hist100')}</p>
         </div>
@@ -264,7 +264,7 @@ const SystemConfig: React.FC = () => {
           <p className="px-6 py-6 text-sm text-gray-500 dark:text-slate-400">{t('adm6.histNone')}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="w-full text-sm text-start">
               <thead className="text-xs uppercase text-gray-500 dark:text-slate-400 bg-gray-50 dark:bg-slate-800/50">
                 <tr>
                   <th className="px-6 py-3">{t('adm6.thTime')}</th>

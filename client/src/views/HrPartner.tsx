@@ -109,7 +109,7 @@ const HrPartner: React.FC = () => {
             <label className="block">
               <span className={label}>{t('misc.hrDoc', { mb: HR_DOC_MAX_BYTES / 1048576 })}</span>
               <span className="flex items-center gap-2">
-                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setDoc(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-semibold dark:text-slate-300 dark:file:bg-slate-800" />
+                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setDoc(e.target.files?.[0] ?? null)} className="block w-full text-sm text-gray-600 file:me-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-semibold dark:text-slate-300 dark:file:bg-slate-800" />
                 {p?.hasDoc && !doc && <span className="whitespace-nowrap text-xs text-green-700">{t('misc.hrDocSaved')}</span>}
               </span>
             </label>

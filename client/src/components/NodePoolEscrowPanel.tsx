@@ -158,16 +158,16 @@ export default function NodePoolEscrowPanel({ escrow, onDeposit, onWithdraw, onS
             <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{t("net.escrowNoDeposit")}</p>
           ) : (
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-start text-xs">
                 <thead className="bg-gray-50 uppercase text-gray-600 dark:bg-slate-800 dark:text-slate-300">
-                  <tr><th className="px-3 py-2">{t("net.escrowThDate")}</th><th className="px-3 py-2">{t("net.escrowThKind")}</th><th className="px-3 py-2 text-right">{t("net.escrowThAmount")}</th><th className="px-3 py-2">{t("net.escrowRef")}</th><th className="px-3 py-2">{t("net.escrowThBy")}</th><th className="px-3 py-2">{t("net.escrowNote")}</th></tr>
+                  <tr><th className="px-3 py-2">{t("net.escrowThDate")}</th><th className="px-3 py-2">{t("net.escrowThKind")}</th><th className="px-3 py-2 text-end">{t("net.escrowThAmount")}</th><th className="px-3 py-2">{t("net.escrowRef")}</th><th className="px-3 py-2">{t("net.escrowThBy")}</th><th className="px-3 py-2">{t("net.escrowNote")}</th></tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {deposits.map((d) => (
                     <tr key={d.id}>
                       <td className="px-3 py-2 whitespace-nowrap">{new Date(d.createdAt).toLocaleString("id-ID")}</td>
                       <td className="px-3 py-2">{t(d.kind === "WITHDRAW" ? "net.kindWithdraw" : "net.kindDeposit")}</td>
-                      <td className="px-3 py-2 text-right font-mono">{rupiah(Number(d.amount))}</td>
+                      <td className="px-3 py-2 text-end font-mono">{rupiah(Number(d.amount))}</td>
                       <td className="px-3 py-2">{d.reference}</td>
                       <td className="px-3 py-2">{d.createdByName ?? "-"}</td>
                       <td className="px-3 py-2">{d.note ?? "-"}</td>

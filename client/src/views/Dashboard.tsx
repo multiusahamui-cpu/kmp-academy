@@ -76,7 +76,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-5 lg:grid-cols-3 gap-6 items-center">
         {/* Welcome Text Section */}
         <div className="order-2 md:order-1 md:col-span-2 lg:col-span-2 bg-digitalcoop-gradient text-white p-6 rounded-2xl shadow-digitalcoop h-full flex flex-col justify-center min-h-[180px] relative overflow-hidden">
-          <div className="absolute -top-16 -right-10 w-56 h-56 rounded-full bg-gold-400/25 blur-3xl pointer-events-none"></div>
+          <div className="absolute -top-16 -end-10 w-56 h-56 rounded-full bg-gold-400/25 blur-3xl pointer-events-none"></div>
           <h1 className="font-sans text-3xl font-bold text-white mb-2 relative">
             {getGreeting()}{displayName ? `, ${displayName}` : ""}!
           </h1>
@@ -99,7 +99,7 @@ const Dashboard: React.FC<DashboardProps> = ({
               t("dashboard.welAdmin")}
           </p>
           <div className="mt-4 pt-4 border-t border-white/20 flex items-center text-sm text-white/80 relative">
-            <Clock size={14} className="mr-2" />
+            <Clock size={14} className="me-2" />
             {new Date().toLocaleDateString(uiLocale(lang), {
               weekday: "long",
               day: "numeric",
@@ -161,7 +161,7 @@ const StudentDashboard: React.FC<StudentDashProps> = ({
       {/* Hero Progress */}
       <div className="bg-gradient-to-r from-digitalcoop-800 to-digitalcoop-600 rounded-xl p-6 text-white shadow-lg flex flex-col md:flex-row items-center gap-6 relative overflow-hidden group">
         {/* Background Decoration */}
-        <div className="absolute -right-10 -bottom-10 opacity-10 transform rotate-12 group-hover:scale-110 transition duration-700">
+        <div className="absolute -end-10 -bottom-10 opacity-10 transform rotate-12 group-hover:scale-110 transition duration-700">
           <BookOpen size={200} />
         </div>
 
@@ -193,7 +193,7 @@ const StudentDashboard: React.FC<StudentDashProps> = ({
             onClick={() => onOpenLearning(lastCourse.id)}
             className="px-6 py-3 bg-white text-digitalcoop-900 rounded-full font-bold text-sm hover:bg-gray-100 shadow-xl flex items-center transform transition hover:-translate-y-1 relative z-10"
           >
-            <Play size={18} className="mr-2 fill-current" /> {t("dashboard.continueLearning")}
+            <Play size={18} className="me-2 fill-current" /> {t("dashboard.continueLearning")}
           </button>
         ) : (
           <button
@@ -210,7 +210,7 @@ const StudentDashboard: React.FC<StudentDashProps> = ({
         <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 p-6 md:col-span-2">
           <div className="flex justify-between items-center mb-4">
             <h3 className="font-bold text-gray-900 dark:text-white flex items-center">
-              <Heart size={18} className="mr-2 text-pink-500 fill-current" />{" "}
+              <Heart size={18} className="me-2 text-pink-500 fill-current" />{" "}
               {t("dashboard.wishlistTitle", { n: wishlistItems.length })}
             </h3>
             <button
@@ -299,15 +299,15 @@ const StudentSchedule: React.FC<{ onNavigate: (view: string) => void }> = ({ onN
         ) : (
           <div className="space-y-3">
             {upcoming.map((s) => (
-              <div key={s.id} className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg border-l-4 border-orange-500">
+              <div key={s.id} className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg border-s-4 border-orange-500">
                 <p className="text-xs font-bold text-orange-700 dark:text-orange-400 mb-1 flex items-center">
-                  <Clock size={12} className="mr-1" /> {dateTimeId(s.startsAt)}
+                  <Clock size={12} className="me-1" /> {dateTimeId(s.startsAt)}
                 </p>
                 <p className="text-sm font-bold text-gray-900 dark:text-white">{s.className}</p>
                 <p className="text-xs text-gray-500 mt-1">{s.title}</p>
                 {s.meetingUrl && (
                   <a href={s.meetingUrl} target="_blank" rel="noopener noreferrer" className="mt-2 text-xs text-blue-600 hover:underline flex items-center">
-                    {t("dashboard.openLink")} <ArrowRight size={10} className="ml-1" />
+                    {t("dashboard.openLink")} <ArrowRight size={10} className="ms-1" />
                   </a>
                 )}
               </div>
@@ -336,14 +336,14 @@ const MentorDashboard: React.FC<{ onNavigate: (view: string) => void }> = ({ onN
           {active.length === 0 ? (
             <Empty>{t("dashboard.mentorEmpty")}</Empty>
           ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="text-gray-500"><tr><th className="py-2">{t("dashboard.colClass")}</th><th className="text-right">{t("dashboard.colStudents")}</th><th className="text-right">{t("dashboard.colNext")}</th></tr></thead>
+            <table className="w-full text-sm text-start">
+              <thead className="text-gray-500"><tr><th className="py-2">{t("dashboard.colClass")}</th><th className="text-end">{t("dashboard.colStudents")}</th><th className="text-end">{t("dashboard.colNext")}</th></tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {active.map((c) => (
                   <tr key={c.id}>
                     <td className="py-2 font-medium text-gray-900 dark:text-white">{c.name}</td>
-                    <td className="text-right font-mono">{num(c.members)}</td>
-                    <td className="text-right">{c.nextSession ? dateTimeId(c.nextSession) : '-'}</td>
+                    <td className="text-end font-mono">{num(c.members)}</td>
+                    <td className="text-end">{c.nextSession ? dateTimeId(c.nextSession) : '-'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -451,7 +451,7 @@ const CreatorDashboard: React.FC<{ onNavigate: (view: string) => void }> = ({
                   onClick={() => onNavigate("wallet")}
                   className="px-3 py-1 bg-digitalcoop-50 dark:bg-digitalcoop-900/30 text-digitalcoop-700 dark:text-digitalcoop-400 border border-digitalcoop-200 dark:border-digitalcoop-700 rounded text-xs font-bold flex items-center"
                 >
-                  <Wallet size={12} className="mr-1" /> {t("dashboard.myWallet")}
+                  <Wallet size={12} className="me-1" /> {t("dashboard.myWallet")}
                 </button>
               }
             >

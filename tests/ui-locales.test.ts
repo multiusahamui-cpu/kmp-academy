@@ -100,9 +100,19 @@ describe("pesan server multi-bahasa", () => {
       .toEqual({ title: "奖金提现已支付", body: "备注：验证码已过期。请申请新的验证码。" });
   });
 
-  it("bahasa yang belum diterjemahkan jatuh ke Inggris", () => {
-    expect(translateMessage("Origin tidak diizinkan.", "ar")).toBe("Origin not allowed.");
-    expect(tr("ar", "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
+  it("Bahasa Arab memakai kamusnya sendiri, termasuk pola dan tr()", () => {
+    expect(translateMessage("Origin tidak diizinkan.", "ar")).toBe("المصدر غير مسموح به.");
+    expect(translateMessage("Akun Budi dibekukan sementara.", "ar")).toBe("الحساب Budi موقوف مؤقتًا.");
+    expect(tr("ar", "Kode verifikasi Anda: {code}", { code: "123456" })).toBe("رمز التحقق الخاص بك: 123456");
+    expect(translateNotification({ title: "Pencairan bonus dibayar", body: "Catatan: Kode sudah kedaluwarsa. Minta kode baru." }, "ar"))
+      .toEqual({ title: "تم دفع سحب المكافأة", body: "ملاحظة: انتهت صلاحية الرمز. اطلب رمزًا جديدًا." });
+  });
+
+  it("bahasa tanpa kamus jatuh ke Inggris; teks asing dikembalikan apa adanya", () => {
+    const noBook = "ja" as Parameters<typeof tr>[0];
+    expect(translateMessage("Origin tidak diizinkan.", noBook)).toBe("Origin not allowed.");
+    expect(tr(noBook, "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
+    expect(translateMessage("Teks yang tidak ada di kamus.", "ar")).toBe("Teks yang tidak ada di kamus.");
     expect(translateMessage("Origin tidak diizinkan.", "id")).toBe("Origin tidak diizinkan.");
   });
 

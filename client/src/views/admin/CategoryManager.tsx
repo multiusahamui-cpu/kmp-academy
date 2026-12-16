@@ -93,7 +93,7 @@ const CategoryManager: React.FC = () => {
           <p className="text-gray-500 dark:text-slate-400">{t('adm4.cmSub')}</p>
         </div>
         <button onClick={openNew} className="flex items-center px-4 py-2 bg-digitalcoop-600 text-white rounded-lg hover:bg-digitalcoop-700 font-bold text-sm shadow-sm">
-          <Plus size={18} className="mr-2" /> {t('adm4.cmAdd')}
+          <Plus size={18} className="me-2" /> {t('adm4.cmAdd')}
         </button>
       </div>
 
@@ -160,13 +160,13 @@ const CategoryManager: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-lg shadow-sm border border-gray-200 dark:border-slate-800 overflow-hidden">
         <div className="p-4 border-b border-gray-200 dark:border-slate-800">
           <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
+            <Search className="absolute start-3 top-2.5 text-gray-400" size={16} />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('adm4.cmSearchPh')}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md text-sm focus:ring-1 focus:ring-digitalcoop-500"
+              className="w-full ps-10 pe-4 py-2 border border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md text-sm focus:ring-1 focus:ring-digitalcoop-500"
             />
           </div>
         </div>
@@ -175,10 +175,10 @@ const CategoryManager: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
             <thead className="bg-gray-50 dark:bg-slate-800">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('adm4.cmThName')}</th>
-                <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Slug</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('adm4.cmThName')}</th>
+                <th className="px-6 py-3 text-start text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Slug</th>
                 <th className="px-6 py-3 text-center text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('adm4.cmThCount')}</th>
-                <th className="px-6 py-3 text-right text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('adm4.umThAct')}</th>
+                <th className="px-6 py-3 text-end text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('adm4.umThAct')}</th>
               </tr>
             </thead>
             <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
@@ -207,7 +207,7 @@ const CategoryManager: React.FC = () => {
                       {t('adm4.cmCourses', { n: cat.totalCourses })}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                  <td className="px-6 py-4 whitespace-nowrap text-end text-sm font-medium">
                     <button onClick={() => openEdit(cat)} className="text-digitalcoop-600 dark:text-digitalcoop-400 hover:text-digitalcoop-900 mx-2" aria-label={t('adm4.cmEditL', { n: cat.name })}><Edit size={16} /></button>
                     <button onClick={() => remove(cat)} className="text-red-600 hover:text-red-900" aria-label={t('adm4.cmDelL', { n: cat.name })}><Trash2 size={16} /></button>
                   </td>

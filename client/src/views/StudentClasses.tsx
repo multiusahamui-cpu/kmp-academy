@@ -30,7 +30,7 @@ const StudentClasses: React.FC = () => {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><GraduationCap className="mr-3 text-digitalcoop-600" /> {t('classes.title')}</h2>
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center"><GraduationCap className="me-3 text-digitalcoop-600" /> {t('classes.title')}</h2>
         <p className="text-gray-500 dark:text-slate-400">{t('classes.subtitle')}</p>
       </div>
       <Card title={t('classes.joinWithCode')}>
