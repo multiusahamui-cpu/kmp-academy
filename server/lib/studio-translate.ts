@@ -7,6 +7,7 @@ import { db } from "../db";
 import { studioAiUsage, studioProjects } from "../schema/schema";
 import { NEED_SOURCE, normEbook, type EbookChapter, type EbookData } from "@shared/studio";
 import { LANGS, type StudioLang, type TranslationState } from "@shared/studio-lang";
+import { codeBlockCount } from "@shared/studio-code";
 import type { AiQuality } from "@shared/studio-tokens";
 import { AiError, aiConfigured, describeAiError, extractJson, modelFor, streamMessage } from "./studio-ai";
 import { claudeCostUsd, usdToRp } from "./studio-pricing";
@@ -79,6 +80,7 @@ Rules:
 - Keep Markdown exactly: "## " and "### " headings, "- " bullets, "1. " numbered steps, **bold**, and "|" tables (translate cell text only). Keep paragraph breaks (blank lines).
 - Image lines "![caption](asset:ID)" stay on their own line with the same ID; translate only the caption.
 - Keep the marker ${NEED_SOURCE} unchanged wherever it appears.
+- Code blocks fenced with three backticks (\`\`\`lang ... \`\`\`) stay exactly as they are: same fences, commands, identifiers, strings, data, and indentation.${["ar", "th"].includes(lang) ? " Do not translate anything inside them, including comments." : " Only translate code comments (after #, //, --, or inside /* */)."}
 - Keep proper names unchanged: KMP Academy, digitalcoop.id, names of people, companies, places, and cooperatives.
 - Indonesian laws, regulations, and institutions: keep the official Indonesian name and add a short ${target} translation in parentheses the first time it appears in a section, e.g. "Undang-Undang Nomor 25 Tahun 1992 (Law No. 25 of 1992 on Cooperatives)".
 - Indonesian cooperative terms with no exact equivalent (e.g. Simpanan Pokok, Simpanan Wajib, Simpanan Sukarela, Sisa Hasil Usaha/SHU, Rapat Anggota): translate them, and add the Indonesian term in parentheses on first use in a section.
@@ -139,7 +141,7 @@ export const applyFront = (title: string, d: EbookData, v: any): { title: string
   };
 };
 
-/** Pasang hasil terjemahan satu bab. Gagal (null) bila ada kode gambar yang hilang atau berubah. */
+/** Pasang hasil terjemahan satu bab. Gagal (null) bila ada kode gambar atau blok kode yang hilang atau berubah. */
 export const applyChapter = (c: EbookChapter, v: any): EbookChapter | null => {
   const next: EbookChapter = {
     ...c,
@@ -148,7 +150,8 @@ export const applyChapter = (c: EbookChapter, v: any): EbookChapter | null => {
   };
   const before = assetIdsIn(`${c.intro}\n${c.content}\n${c.example}`).join(",");
   const after = assetIdsIn(`${next.intro}\n${next.content}\n${next.example}`).join(",");
-  return before === after ? next : null;
+  const blocks = (x: EbookChapter) => [x.intro, x.content, x.example, x.caution].map(codeBlockCount).join(",");
+  return before === after && blocks(c) === blocks(next) ? next : null;
 };
 
 /** Padanan istilah dari glosarium asli → terjemahan, untuk konsistensi antarbab. */

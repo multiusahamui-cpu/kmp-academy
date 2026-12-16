@@ -6,7 +6,8 @@ import zlib from "node:zlib";
 import { chapterLabel, pdfLabels } from "@shared/studio-lang";
 import PDFDocument from "pdfkit";
 import type { EbookData } from "@shared/studio";
-import { langFonts } from "./pdf-fonts";
+import { langFonts, monoFont } from "./pdf-fonts";
+import { CODE_CLOSE, CODE_OPEN, codeLang, splitCode } from "@shared/studio-code";
 import { makeWriter, pdfSafe } from "./pdf-text";
 
 export { pdfSafe };
@@ -73,7 +74,8 @@ type Block =
   | { t: "h2" | "h3" | "p"; text: string }
   | { t: "ul" | "ol"; items: string[] }
   | { t: "img"; id: string; caption: string }
-  | { t: "table"; rows: string[][] };
+  | { t: "table"; rows: string[][] }
+  | { t: "code"; lang: string; body: string };
 
 /** Format teks ringkas Studio → blok. */
 export const parseBlocks = (src: string): Block[] => {
@@ -86,6 +88,15 @@ export const parseBlocks = (src: string): Block[] => {
     const l = line.trim();
     if (!l) { flush(); continue; }
     let m: RegExpExecArray | null;
+    if ((m = CODE_OPEN.exec(l))) {
+      // Blok kode: isi apa adanya (indentasi dipertahankan) sampai pagar penutup.
+      flush();
+      const body: string[] = [];
+      i++;
+      while (i < lines.length && !CODE_CLOSE.test(lines[i].trim())) body.push(lines[i++].trimEnd());
+      out.push({ t: "code", lang: m[1], body: body.join("\n").replace(/\t/g, "    ") });
+      continue;
+    }
     if ((m = /^###\s+(.+)/.exec(l))) { flush(); out.push({ t: "h3", text: m[1] }); continue; }
     if ((m = /^##\s+(.+)/.exec(l))) { flush(); out.push({ t: "h2", text: m[1] }); continue; }
     if ((m = /^!\[([^\]]*)\]\(asset:([0-9a-f-]{36})\)$/i.exec(l))) { flush(); out.push({ t: "img", id: m[2], caption: m[1] }); continue; }
@@ -217,6 +228,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       } else if (b.t === "p") rich(b.text);
       else if (b.t === "ul" || b.t === "ol") listRender(b.items, b.t === "ol");
       else if (b.t === "table") tableRender(b.rows);
+      else if (b.t === "code") codeRender(b.lang, b.body);
       else if (b.t === "img") {
         const img = input.images.get(b.id);
         if (!img) return;
@@ -243,8 +255,92 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       }
     };
 
+    // ---- blok kode: kotak abu-abu, huruf monospace, baris panjang dipotong dengan tanda sambungan (gambar vektor,
+    // tidak ikut tersalin), dan isi blok disematkan sebagai lampiran berkas PDF agar bisa disimpan utuh.
+    let codeOwner = "0";
+    const codeCount = new Map<string, number>();
+    let monoName: string | null = null;
+    const mono = () => {
+      if (monoName) return monoName;
+      const f = monoFont(lang);
+      if (f) { doc.registerFont("KMP-mono", f.file, f.family as string); monoName = "KMP-mono"; } else monoName = "Courier";
+      return monoName;
+    };
+    const codeRender = (rawLang: string, body: string) => {
+      const cl = codeLang(rawLang);
+      const k = (codeCount.get(codeOwner) ?? 0) + 1;
+      codeCount.set(codeOwner, k);
+      const name = `kode-${codeOwner}-${k}.${cl.ext}`;
+      const font = mono();
+      const text = font === "Courier" ? pdfSafe(body) : body;
+      const size = 8, pad = 6, gutter = 9, head = 8;
+      const x0 = left(), W = width(), textW = W - 2 * pad - gutter;
+      doc.font(font).fontSize(size);
+      const rows: { s: string; cont: boolean }[] = [];
+      for (const line of text.split("\n")) {
+        let rest = line, cont = false;
+        if (!rest) { rows.push({ s: "", cont: false }); continue; }
+        while (rest.length) {
+          let n = rest.length;
+          if (doc.widthOfString(rest) > textW) {
+            let lo = 1, hi = rest.length;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (doc.widthOfString(rest.slice(0, mid)) <= textW) lo = mid; else hi = mid - 1; }
+            const sp = rest.lastIndexOf(" ", lo);
+            n = sp > lo * 0.6 ? sp + 1 : lo;
+          }
+          rows.push({ s: rest.slice(0, n), cont });
+          rest = rest.slice(n); cont = true;
+        }
+      }
+      const rowH = doc.currentLineHeight(true) + 1.5;
+      const total = 2 * pad + head + rows.length * rowH;
+      // Blok pendek tidak dipecah antarhalaman; blok panjang mulai bila muat minimal 3 baris.
+      ensure(rows.length <= 25 ? total + 14 : 2 * pad + head + 3 * rowH);
+      doc.moveDown(0.2);
+      let i = 0, first = true;
+      while (first || i < rows.length) {
+        const top = doc.y;
+        const hd = first ? head : 0;
+        const fit = Math.max(1, Math.floor((doc.page.height - doc.page.margins.bottom - top - 2 * pad - hd) / rowH));
+        const n = Math.min(fit, rows.length - i);
+        const h = 2 * pad + hd + n * rowH;
+        doc.save().lineWidth(0.6).rect(x0, top, W, h).fillAndStroke("#f4f5f7", "#d0d5dd").restore();
+        if (first) doc.font("Helvetica").fontSize(6.5).fillColor("#667085").text(cl.label.toUpperCase(), x0, top + 4, { width: W - pad, align: "right", lineBreak: false });
+        let y = top + pad + hd;
+        doc.font(font).fontSize(size).fillColor("#1f2937");
+        for (const r of rows.slice(i, i + n)) {
+          if (r.cont) {
+            const gx = x0 + pad + 1, gy = y + 1.5;
+            doc.save().lineWidth(0.6).strokeColor("#98a2b3").moveTo(gx, gy).lineTo(gx, gy + 3.5).lineTo(gx + 5, gy + 3.5)
+              .moveTo(gx + 3.5, gy + 2).lineTo(gx + 5, gy + 3.5).lineTo(gx + 3.5, gy + 5).stroke().restore();
+            doc.font(font).fontSize(size).fillColor("#1f2937");
+          }
+          if (r.s) doc.text(r.s, x0 + pad + gutter, y, { lineBreak: false });
+          y += rowH;
+        }
+        doc.fillColor("black");
+        doc.x = x0; doc.y = top + h;
+        i += n; first = false;
+        if (i < rows.length) newPage();
+      }
+      (doc as unknown as { file(b: Buffer, o: object): void }).file(Buffer.from(body, "utf8"), { name, type: cl.mime, description: `${cl.label} – ${name}` });
+      doc.y += 2;
+      doc.fillColor("#667085");
+      w.text("sans", 7, L.codeFile(name), { x: x0, y: doc.y, width: W, align: "left" });
+      doc.fillColor("black").moveDown(0.6);
+    };
+
     const box = (title: string, text: string, color: string) => {
       if (!text.trim()) return;
+      // Contoh berisi blok kode atau gambar: tanpa kotak latar (tinggi tidak bisa dihitung di muka), judul berwarna lalu isinya.
+      if (splitCode(text).some((s) => s.code) || /!\[[^\]]*\]\(asset:/.test(text)) {
+        ensure(50);
+        doc.fillColor(color);
+        w.text("head", 10.5, title, { x: left(), y: doc.y, width: width(), align: "left" });
+        doc.fillColor("black").moveDown(0.3);
+        paragraphs(text);
+        return;
+      }
       const inner = width() - 8 * MM;
       const h = w.height("body", 10.5, text, { width: inner, lineGap: 2 }) + 30;
       ensure(Math.min(h, 200));
@@ -367,6 +463,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     // ---- 8. Bab
     d.chapters.forEach((c, i) => {
       const n = i + 1;
+      codeOwner = String(n);
       currentChapter = `${chapterLabel(lang, n)} ${c.title}`;
       newPage();
       toc.push({ label: `${chapterLabel(lang, n)} ${c.title}`, level: 1, page: pageIndex() });
@@ -387,6 +484,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
       bulletsTitled(L.exercises, c.exercises, true);
     });
     currentChapter = "";
+    codeOwner = "0";
 
     // ---- 9-13. Bagian belakang
     newPage(); sectionTitle(L.closing, L.closing); paragraphs(d.closing);
@@ -405,6 +503,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     }
     d.appendices.forEach((a, i) => {
       const label = `${L.appendix} ${String.fromCharCode(65 + i)} ${a.title}`;
+      codeOwner = String.fromCharCode(65 + i);
       newPage(); sectionTitle(label, label);
       const counters = { fig: 0, sub: 0, subsub: 0 };
       for (const b of parseBlocks(a.content)) blockRender(b, 0, counters);

@@ -35,7 +35,8 @@ const STANDARD_RULES = `Ikuti Standar Penulisan KMP Academy:
 - Akurat: jangan mengarang data, angka, nama peraturan, atau kutipan. Bila tidak yakin akan suatu fakta, tulis penanda ${NEED_SOURCE} tepat setelah kalimat itu.
 - Netral: tanpa promosi produk pihak lain, tanpa SARA, tanpa janji keuntungan.
 - Contoh memakai konteks koperasi/UMKM Indonesia dengan nama dan angka rekaan yang wajar.
-Format teks isi: paragraf dipisah satu baris kosong; "## " untuk subbab; "### " untuk sub-subbab; "- " untuk butir; "1. " untuk langkah; **tebal** seperlunya. Jangan memakai HTML.`;
+Format teks isi: paragraf dipisah satu baris kosong; "## " untuk subbab; "### " untuk sub-subbab; "- " untuk butir; "1. " untuk langkah; **tebal** seperlunya. Jangan memakai HTML.
+Blok kode: bila materi memuat perintah terminal, potongan program, konfigurasi, atau data (JSON, YAML, SQL, PowerShell, Bash), tulis di blok kode berpagar tiga backtick dengan nama bahasanya pada baris sendiri, mis. "\`\`\`bash", isi kode, lalu "\`\`\`". Isi blok harus benar dan bisa dijalankan; komentar kode singkat. Jangan memakai blok kode untuk teks biasa, dan jangan menaruh **tebal** atau "## " di dalamnya.`;
 
 const STANDARD_COMMON = `Anda penulis materi KMP Academy (platform belajar koperasi dan UMKM Indonesia).
 ${STANDARD_RULES}
@@ -163,6 +164,7 @@ Aturan merapikan:
 - Perbaiki ejaan dan tata bahasa (KBBI, EYD V), pecah kalimat yang lebih dari 20 kata, satu gagasan per paragraf, kalimat aktif, sapa pembaca dengan "Anda".
 - Lengkapi bagian yang kosong atau kurang sesuai struktur standar (${ebook ? "tujuan 2–5 butir, pengantar bab, 2 subbab atau lebih, contoh/studi kasus, rangkuman 3–7 butir, latihan 3–5 pertanyaan" : "tujuan 1–3 butir, materi, contoh/studi kasus, rangkuman 3–5 butir"}), dengan isi yang diturunkan dari bab ini sendiri.
 - Baris gambar berbentuk ![keterangan](asset:...) wajib tetap ada, tidak diubah, dan tetap pada baris sendiri di dekat paragraf yang sama.
+- Blok kode berpagar \`\`\` wajib tetap ada dengan isi yang sama persis (perintah, indentasi, data); hanya komentar di dalamnya yang boleh dirapikan ejaannya.
 - Penanda ${NEED_SOURCE} jangan dihapus kecuali kalimatnya Anda ubah menjadi pernyataan umum yang tidak memerlukan sumber. Klaim baru yang perlu sumber diberi penanda yang sama.
 - Jangan memperpendek isi secara berarti; panjang akhir kira-kira sama atau lebih panjang.${problems.length ? `\nMasalah dari daftar periksa yang harus dibereskan:\n${problems.map((x) => `- ${x}`).join("\n")}` : ""}
 Isi saat ini (JSON):
@@ -554,7 +556,7 @@ ${STANDARD_RULES}
 
 Aturan:
 - Paragraf di bagian [Isi]/[Materi] diberi penanda [¶N]. Anda HANYA boleh mengganti paragraf bernomor itu, satu usulan = satu paragraf.
-- Tulis paragraf pengganti secara utuh ("after"), siap menggantikan paragraf lama. Pertahankan makna, fakta, angka, dan format **tebal**. Jangan menulis penanda [¶N], judul subbab, butir, atau kode gambar.
+- Tulis paragraf pengganti secara utuh ("after"), siap menggantikan paragraf lama. Pertahankan makna, fakta, angka, dan format **tebal**. Jangan menulis penanda [¶N], judul subbab, butir, kode gambar, atau blok kode \`\`\`. Blok kode tidak bernomor dan tidak boleh diubah; bila ada masalah di kode, sebutkan di "intro" agar Creator memperbaikinya sendiri.
 - Boleh memecah satu paragraf menjadi dua (pisahkan dengan satu baris kosong) bila memang terlalu panjang.
 - Terapkan hanya usulan dari hasil pemeriksaan yang menyangkut paragraf isi. Usulan untuk bagian lain (tujuan, rangkuman, latihan, judul, daftar pustaka) atau penambahan subbab baru JANGAN dikerjakan; sebutkan singkat di "intro" bahwa bagian itu perlu disunting Creator sendiri.
 - Jangan mengarang data, peraturan, atau kutipan. Bila usulan meminta data yang tidak Anda yakini, tulis penanda ${NEED_SOURCE} di kalimatnya.

@@ -949,7 +949,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={3} value={c.objectives} onChange={(v) => set({ objectives: v })} /></Field>
                 <Field spot="intro" title={t('studio.chapterIntro')}><RichArea rows={3} value={c.intro} onChange={(v) => set({ intro: v })} /></Field>
                 <Field spot="content" title={t('studio.content')} hint={t('studio.formatHint')}><RichArea rows={22} value={c.content} onChange={(v) => set({ content: v })} /></Field>
-                <Field spot="example" title={t('studio.example')}><Area rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
+                <Field spot="example" title={t('studio.example')}><RichArea rows={4} value={c.example} onChange={(v) => set({ example: v })} /></Field>
                 <Field spot="caution" title={t('studio.caution')}><Area rows={2} value={c.caution} onChange={(v) => set({ caution: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field spot="summary" title={t('studio.summary')} hint={t('studio.linesHint')}><LinesArea rows={5} value={c.summary} onChange={(v) => set({ summary: v })} /></Field>
