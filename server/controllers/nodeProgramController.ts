@@ -220,6 +220,7 @@ export const claimBonusToWallet = async (req: any, res: any) => {
     const r = await claimBonus(req.user.id, parsed.data.amount);
     if (r.status === "REJECTED") return errorResponse(res, r.message, r.code);
     if (r.status === "PAID") return successResponse(res, { claimId: r.claimId }, "Bonus dicairkan ke dompet digitalcoop.id Anda.", 201);
+    if (r.status === "HELD") return res.status(202).json({ success: true, message: "Pencairan dicatat tetapi ditahan sementara: dana NODE POOL sedang diperkuat. Superadmin akan memprosesnya; bila dibatalkan, saldo bonus Anda dikembalikan.", data: { claimId: r.claimId, held: true } });
     return res.status(202).json({ success: true, message: "Pencairan sedang dikonfirmasi. Saldo diperbarui otomatis bila berhasil.", data: { claimId: r.claimId } });
   } catch (error) {
     errorResponse(res, "Gagal mencairkan bonus", 500, error);

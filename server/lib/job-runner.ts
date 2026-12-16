@@ -9,6 +9,7 @@ import { runDailyPairing, sweepLotBonuses } from "./node-bonus";
 import { getPairingInterval, reconcileBonusClaims, runAutoPayouts } from "./node-claims";
 import { settlePendingVideoJobs } from "../controllers/studioController";
 import { reconcileNodeTopups } from "./node-topup";
+import { runCoverageAlert } from "./escrow-coverage";
 
 export interface JobDef {
   id: string;
@@ -30,6 +31,7 @@ export const JOBS: JobDef[] = [
   { id: "node-pairing-daily", label: "Bonus Team Work harian Node", description: "Menutup Bonus Team Work setiap hari bisnis WIB yang sudah lewat: memasangkan volume kaki kiri dan kanan, membayar sesuai kapasitas, dan membawa sisa kaki kuat.", everyMinutes: 30, run: () => runDailyPairing() },
   { id: "node-auto-payout", label: "Posting otomatis Bonus Node (EOD)", description: "Setelah Bonus Team Work kemarin ditutup, memposting seluruh saldo bonus anggota ke dompet digitalcoop.id (dibayar NODE POOL) bila Superadmin memilih Otomatis. Berjalan antara 00.01–00.30 WIB.", everyMinutes: 30, run: () => runAutoPayouts() },
   { id: "node-claim-reconcile", label: "Rekonsiliasi pencairan Bonus Node", description: "Memastikan pencairan bonus yang jawabannya belum pasti: dibayar NODE POOL, atau dikembalikan ke saldo bonus.", everyMinutes: 2, run: () => reconcileBonusClaims() },
+  { id: "node-escrow-coverage", label: "Pantau cakupan dana NODE POOL", description: "Membandingkan saldo NODE POOL + escrow belum disetor dengan kewajiban Bonus Node. Di bawah ambang: notifikasi ke Superadmin dan Admin Sistem (sekali sehari, diulang bila memburuk). Di bawah 100%: pencairan bonus baru ditahan.", everyMinutes: 60, run: () => runCoverageAlert() },
   { id: "studio-video", label: "Klip video Content Studio", description: "Menyelesaikan antrean klip video AI (fal) yang belum diperiksa Creator: menyimpan videonya ke Lapak atau menandai gagal setelah 1 jam.", everyMinutes: 2, run: () => settlePendingVideoJobs() },
   { id: "notification-mail", label: "Kirim email notifikasi", description: "Mengirim email untuk notifikasi yang pengguna aktifkan lewat email.", everyMinutes: 1, run: () => sendPendingNotificationEmails() },
 ];

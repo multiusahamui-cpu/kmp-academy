@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Loader2, Network, RefreshCw, UserRound } from "lucide-react";
 import { nodeProgramApi, type NetworkNode, type NodeToday } from "../services/nodeProgram";
 import NodePoolEscrowPanel from "../components/NodePoolEscrowPanel";
+import EscrowCoverageCard from "../components/EscrowCoverageCard";
 import { useT } from "../i18n";
 import { useProfile } from "../services/profile";
 
@@ -74,13 +75,7 @@ export default function NodeNetwork() {
             <Row k={t("net.level")} v={rupiah(today.network.bonusCredited.level)} />
             <Row k={t("net.saPairingPaid")} v={rupiah(today.network.bonusCredited.pairing)} />
           </div>
-          <div className={`mt-4 rounded-xl border p-4 text-sm ${today.network.poolBalance !== null && today.network.poolBalance < today.network.outstandingBonus ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-900/20" : "border-gray-200 dark:border-slate-700"}`}>
-            <p className="font-bold text-gray-900 dark:text-white">{t("net.poolTitle")}</p>
-            <Row k={t("net.poolBalance")} v={today.network.poolBalance === null ? t("net.poolUnknown") : rupiah(today.network.poolBalance)} />
-            <Row k={t("net.poolOutstanding")} v={rupiah(today.network.outstandingBonus)} />
-            {today.network.pendingClaims.count > 0 && <Row k={t("net.poolPending")} v={`${num(today.network.pendingClaims.count)} · ${rupiah(today.network.pendingClaims.amount)}`} warn />}
-            {today.network.poolBalance !== null && today.network.poolBalance < today.network.outstandingBonus && <p className="mt-2 text-xs font-semibold text-red-700 dark:text-red-300">{t("net.poolShort")}</p>}
-          </div>
+          <div className="mt-4"><EscrowCoverageCard load={nodeProgramApi.superCoverage} manage={{ save: nodeProgramApi.superCoverageSave, release: nodeProgramApi.superReleaseClaim, cancel: nodeProgramApi.superCancelClaim }} /></div>
           {today.network.escrow && <div className="mt-4"><NodePoolEscrowPanel escrow={today.network.escrow} onDeposit={(d) => nodeProgramApi.superEscrowDeposit(d)} onWithdraw={(d) => nodeProgramApi.superEscrowWithdraw(d)} onSaved={() => void load()} /></div>}
           {today.network.lastPairingRun && (
             <p className="mt-3 text-xs text-gray-500 dark:text-slate-400">{t("net.saLastRun", { d: today.network.lastPairingRun.date, m: num(today.network.lastPairingRun.members), a: rupiah(today.network.lastPairingRun.totalAmount), x: num(today.network.lastPairingRun.expiredPoints) })}</p>

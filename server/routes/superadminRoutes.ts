@@ -5,6 +5,7 @@ import * as appointments from "../controllers/appointmentController";
 import * as nodeRule from "../controllers/nodeRuleController";
 import * as nodeTree from "../controllers/nodeTreeController";
 import * as nodeEscrow from "../controllers/nodeEscrowController";
+import * as nodeCoverage from "../controllers/nodeCoverageController";
 
 const router = Router();
 
@@ -33,6 +34,11 @@ router.post("/node-tree/root", nodeTree.setNodeTreeRoot);
 router.get("/node-escrow", nodeEscrow.getNodeEscrow);
 router.post("/node-escrow/deposits", nodeEscrow.createNodeEscrowDeposit);
 router.post("/node-escrow/withdrawals", nodeEscrow.createNodeEscrowWithdraw);
+// Cakupan dana NODE POOL terhadap kewajiban bonus; pencairan yang ditahan saat dana < 100%
+router.get("/node-escrow/coverage", nodeCoverage.getCoverage);
+router.put("/node-escrow/coverage", nodeCoverage.updateCoverageSettings);
+router.post("/node-claims/:id/release", nodeCoverage.releaseClaim);
+router.post("/node-claims/:id/cancel", nodeCoverage.cancelClaim);
 
 // Pengangkatan Direktur / Admin Sistem
 router.get("/staff", appointments.listStaff);

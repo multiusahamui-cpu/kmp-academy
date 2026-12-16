@@ -365,6 +365,13 @@
       "when": 1797408372998,
       "tag": "0051_mitra_hr",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797409439067,
+      "tag": "0052_pencairan_ditahan",
+      "breakpoints": true
     }
   ]
 }

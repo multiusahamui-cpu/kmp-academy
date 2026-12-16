@@ -7,6 +7,7 @@ import { Router } from "express";
 import * as admin from "../controllers/adminController";
 import { authenticateToken, requireRole } from "../middleware/auth";
 import * as nodeEscrow from "../controllers/nodeEscrowController";
+import * as nodeCoverage from "../controllers/nodeCoverageController";
 import * as deletion from "../controllers/accountDeletionController";
 import { uploadLimiter } from "../lib/security";
 import * as payAdmin from "../controllers/adminPaymentController";
@@ -105,6 +106,7 @@ router.get("/finance/settlements", finance, report.getSettlements);
 router.get("/finance/voucher-batches", finance, report.getVoucherBatches);
 // Escrow NODE POOL: saldo terkumpul/disetor/belum disetor. Admin Sistem mencatat setoran (transfer manual ke dompet NODE POOL).
 router.get("/finance/node-escrow", finance, nodeEscrow.getNodeEscrow);
+router.get("/finance/node-escrow/coverage", finance, nodeCoverage.getCoverage);
 router.post("/finance/node-escrow/deposits", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), nodeEscrow.createNodeEscrowDeposit);
 router.post("/finance/node-escrow/withdrawals", requireRole(["ADMIN_SYSTEM", "SUPERADMIN"]), nodeEscrow.createNodeEscrowWithdraw);
 

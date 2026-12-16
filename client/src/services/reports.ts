@@ -1,4 +1,4 @@
-import type { EscrowData, LapakFinance } from './nodeProgram';
+import type { EscrowCoverage, EscrowData, LapakFinance } from './nodeProgram';
 import api from './api';
 
 export interface AdminStats {
@@ -54,6 +54,7 @@ export const reportsApi = {
     (await api.get('/admin/finance/sales', { params: { q, page } })).data.data as { rows: SaleRow[]; hasMore: boolean; page: number },
   settlements: async () => (await api.get('/admin/finance/settlements')).data.data as SettlementRow[],
   nodeEscrow: async () => (await api.get('/admin/finance/node-escrow')).data.data as EscrowData,
+  nodeEscrowCoverage: async () => (await api.get('/admin/finance/node-escrow/coverage')).data.data as EscrowCoverage,
   nodeEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post('/admin/finance/node-escrow/deposits', data),
   nodeEscrowWithdraw: (data: { amount: number; reference: string; note?: string }) => api.post('/admin/finance/node-escrow/withdrawals', data),
   voucherBatches: async () => (await api.get('/admin/finance/voucher-batches')).data.data as VoucherBatchRow[],

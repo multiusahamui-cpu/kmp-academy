@@ -5,6 +5,7 @@ import { reportsApi, type SaleRow } from '../../services/reports';
 import { useI18n } from '../../i18n';
 import { useProfile } from '../../services/profile';
 import NodePoolEscrowPanel from '../../components/NodePoolEscrowPanel';
+import EscrowCoverageCard from '../../components/EscrowCoverageCard';
 import { Card, Empty, StateBox, Tile, dateId, dateTimeId, num, rupiah, useAsync } from '../../components/ReportBits';
 
 type Tab = 'SALES' | 'NODEPOOL' | 'SETTLEMENTS' | 'VOUCHERS';
@@ -18,6 +19,7 @@ const NodePoolTab: React.FC = () => {
   const canDeposit = profile?.role === 'ADMIN_SYSTEM' || profile?.role === 'SUPERADMIN';
   return (
     <StateBox loading={loading} error={error} onRetry={reload}>
+      <div className="mb-4"><EscrowCoverageCard load={reportsApi.nodeEscrowCoverage} /></div>
       {data && <NodePoolEscrowPanel escrow={data} onDeposit={canDeposit ? (d) => reportsApi.nodeEscrowDeposit(d) : undefined} onWithdraw={canDeposit ? (d) => reportsApi.nodeEscrowWithdraw(d) : undefined} onSaved={reload} />}
     </StateBox>
   );
