@@ -3,6 +3,7 @@ import { CheckCircle, XCircle, Loader2, AlertTriangle, CheckCircle2, ShieldAlert
 import ReasonDialog, { type ReasonRequest } from '../../components/ReasonDialog';
 import { adminApi } from '../../services/api';
 import { useI18n } from '../../i18n';
+import { uiLocale } from '@shared/ui-lang';
 
 interface Application {
   id: string;
@@ -117,7 +118,7 @@ const RoleApplications: React.FC = () => {
                     ))}
                   </ul>
                 )}
-                <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US')}</p>
+                <p className="text-xs text-gray-400">{new Date(item.createdAt).toLocaleDateString(uiLocale(lang))}</p>
               </div>
               <div className="flex flex-wrap gap-2 shrink-0">
                 {forceable(item) ? (

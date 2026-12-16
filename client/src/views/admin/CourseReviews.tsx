@@ -5,6 +5,7 @@ import { apiMessage, rupiah } from '../../services/payments';
 import PromoTab from '../creator/PromoTab';
 import { STATUS_LABEL, btnPrimary, inputClass } from '../creator/ui';
 import { useI18n } from '../../i18n';
+import { uiLocale } from '@shared/ui-lang';
 
 interface ReviewRow {
   id: string; title: string; status: string; price: number; type: string; instructorName: string | null;
@@ -24,7 +25,7 @@ interface RevisionRow {
 /** Revisi edisi dari Content Studio: edisi yang tayang tetap dijual sampai diputuskan. */
 const RevisionReviews: React.FC = () => {
   const { t, lang } = useI18n();
-  const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US') : '-');
+  const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(uiLocale(lang)) : '-');
   const [rows, setRows] = useState<RevisionRow[] | null>(null);
   const [sel, setSel] = useState<RevisionRow | null>(null);
   const [preview, setPreview] = useState<{ title: string; text?: string; url?: string } | null>(null);
@@ -120,7 +121,7 @@ const RevisionReviews: React.FC = () => {
 
 const CourseReviews: React.FC = () => {
   const { t, lang } = useI18n();
-  const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US') : '-');
+  const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(uiLocale(lang)) : '-');
   const [filter, setFilter] = useState('PENDING_REVIEW');
   const [rows, setRows] = useState<ReviewRow[] | null>(null);
   const [selected, setSelected] = useState<ReviewRow | null>(null);

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { apiMessage, paymentAdminApi, rupiah } from '../../services/payments';
+import { uiLocale } from '@shared/ui-lang';
 
 interface Item {
   id: string;
@@ -80,7 +81,7 @@ const DecisionForm: React.FC<{ item: Item; onDone: (msg: string) => void }> = ({
 
 const PaymentVerification: React.FC = () => {
   const { t, lang } = useI18n();
-  const loc = lang === 'id' ? 'id-ID' : 'en-US';
+  const loc = uiLocale(lang);
   const [tab, setTab] = useState('VERIFYING');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Item[]>([]);

@@ -1,6 +1,7 @@
 
 import axios from 'axios';
 import { WishlistItem } from '../types';
+import { isUiLang } from '@shared/ui-lang';
 
 interface ApiWishlistItem {
   course: { id: string; title: string; price: number; thumbnail?: string | null };
@@ -22,7 +23,7 @@ const api = axios.create({
 // Sumbernya sama dengan LanguageProvider (localStorage "academy_lang", bawaan Inggris).
 api.interceptors.request.use((config) => {
   let lang = 'en';
-  try { if (localStorage.getItem('academy_lang') === 'id') lang = 'id'; } catch { /* abaikan */ }
+  try { const v = localStorage.getItem('academy_lang'); if (isUiLang(v)) lang = v; } catch { /* abaikan */ }
   config.headers.set('X-Lang', lang);
   return config;
 });

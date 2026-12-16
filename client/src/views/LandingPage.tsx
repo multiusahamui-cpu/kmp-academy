@@ -11,6 +11,7 @@ import {
   Shield,
   Zap,
 } from "lucide-react";
+import { uiLocale } from "@shared/ui-lang";
 
 interface LandingCourse {
   id: string;
@@ -57,9 +58,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onRegister }) => {
 
   const topCourses = summary?.courses ?? [];
   const stats = summary?.stats;
-  const fmtNumber = (n: number | undefined) => (n === undefined ? "–" : new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US").format(n));
+  const fmtNumber = (n: number | undefined) => (n === undefined ? "–" : new Intl.NumberFormat(uiLocale(lang)).format(n));
   const rupiah = (n: number) =>
-    n === 0 ? t("landing.free") : new Intl.NumberFormat(lang === "id" ? "id-ID" : "en-US", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
+    n === 0 ? t("landing.free") : new Intl.NumberFormat(uiLocale(lang), { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
   const scrollToCourses = (e: React.MouseEvent) => {
     e.preventDefault();

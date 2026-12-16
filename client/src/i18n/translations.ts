@@ -1,4 +1,5 @@
-export type Lang = "en" | "id";
+/** Bahasa sumber yang selalu lengkap; bahasa tampilan lain ada di ./locales dan jatuh ke Inggris. */
+export type BaseLang = "en" | "id";
 
 /**
  * Kamus terjemahan. Struktur bertingkat, diakses lewat dot-path, mis. t("nav.dashboard").
@@ -6147,4 +6148,4 @@ const id: typeof en = {
   },
 };
 
-export const dict: Record<Lang, Record<string, unknown>> = { en, id };
+export const dict: Record<BaseLang, Record<string, unknown>> = { en, id };

@@ -9,7 +9,7 @@ const CTX = /(?:errorResponse\(\s*res\s*,\s*|successResponse\(\s*res\s*,[^;]*?,\
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);
-  return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") && !p.includes("messages-en") ? [p] : [];
+  return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") && !/[\\/]i18n[\\/]messages-/.test(p) ? [p] : [];
 });
 
 /** `${...}` (boleh bersarang) → {} */
