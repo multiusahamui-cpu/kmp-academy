@@ -84,9 +84,17 @@ describe("pesan server multi-bahasa", () => {
       .toEqual({ title: "จ่ายการถอนโบนัสแล้ว", body: "หมายเหตุ: รหัสหมดอายุแล้ว ขอรหัสใหม่" });
   });
 
+  it("Bahasa Vietnam memakai kamusnya sendiri, termasuk pola dan tr()", () => {
+    expect(translateMessage("Origin tidak diizinkan.", "vi")).toBe("Nguồn gốc không được phép.");
+    expect(translateMessage("Akun Budi dibekukan sementara.", "vi")).toBe("Tài khoản Budi tạm thời bị đình chỉ.");
+    expect(tr("vi", "Kode verifikasi Anda: {code}", { code: "123456" })).toBe("Mã xác minh của bạn: 123456");
+    expect(translateNotification({ title: "Pencairan bonus dibayar", body: "Catatan: Kode sudah kedaluwarsa. Minta kode baru." }, "vi"))
+      .toEqual({ title: "Đã trả lệnh rút thưởng", body: "Ghi chú: Mã đã hết hạn. Hãy yêu cầu mã mới." });
+  });
+
   it("bahasa yang belum diterjemahkan jatuh ke Inggris", () => {
     expect(translateMessage("Origin tidak diizinkan.", "zh")).toBe("Origin not allowed.");
-    expect(tr("vi", "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
+    expect(tr("ar", "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
     expect(translateMessage("Origin tidak diizinkan.", "id")).toBe("Origin tidak diizinkan.");
   });
 
