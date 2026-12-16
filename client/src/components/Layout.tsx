@@ -40,6 +40,7 @@ import {
   Network,
   Store,
   PenTool,
+  BookCheck,
   Bot,
 } from "lucide-react";
 import CartDrawer from "./CartDrawer";
@@ -184,6 +185,7 @@ export const Layout: React.FC<LayoutProps> = ({
       { id: "create-course", label: "Buat Materi", icon: GraduationCap },
       { id: "studio", label: "Content Studio", icon: PenTool },
       { id: "studio-lapak", label: "Lapak Studio", icon: Store },
+      { id: "writing-standard", label: "Standar Penulisan", icon: BookCheck },
       { id: "my-payouts", label: "Bagi Hasil Saya", icon: Banknote },
       { isDivider: true, sectionTitle: "Area Student" },
       ...studentItems,
@@ -271,6 +273,7 @@ export const Layout: React.FC<LayoutProps> = ({
           { id: "create-course", label: "Buat Materi", icon: GraduationCap },
           { id: "studio", label: "Content Studio", icon: PenTool },
       { id: "studio-lapak", label: "Lapak Studio", icon: Store },
+      { id: "writing-standard", label: "Standar Penulisan", icon: BookCheck },
           { id: "my-payouts", label: "Bagi Hasil Saya", icon: Banknote },
 
           { isDivider: true, sectionTitle: "Area Student" }, // Separator

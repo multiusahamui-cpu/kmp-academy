@@ -2,6 +2,7 @@
 // Berkas ini murni (tanpa database) agar struktur, daftar periksa, dan NTK bisa diuji.
 
 import { numberParagraphs } from "./studio-placement";
+import { STD, range } from "./studio-standard";
 import { looseCodeLines, mapOutsideCode, unclosedFence, withoutCode } from "./studio-code";
 
 export const STUDIO_KINDS = ["EBOOK", "MANDIRI"] as const;
@@ -182,11 +183,11 @@ export const chapterWords = (c: EbookChapter): number => wordCount(join(c.intro,
 
 /** Menit belajar satu sesi: baca 200 kata/menit + video + 1 menit per soal kuis. */
 export const sessionMinutes = (s: MandiriSession): number =>
-  Math.ceil(wordCount(join(s.content, s.example, s.summary)) / 200) + Math.max(0, s.videoMinutes) + s.quiz.length;
+  Math.ceil(wordCount(join(s.content, s.example, s.summary)) / STD.readWordsPerMinute) + Math.max(0, s.videoMinutes) + s.quiz.length;
 /** Jam Pelajaran (1 JP = 45 menit), dibulatkan ke bawah ke 0,5 JP. Ujian dihitung 1 menit per soal tampil. */
 export const totalJp = (d: MandiriData): number => {
   const minutes = d.sessions.reduce((t, s) => t + sessionMinutes(s), 0) + Math.min(d.examShown, d.exam.length);
-  return Math.floor((minutes / 45) * 2) / 2;
+  return Math.floor((minutes / STD.jpMinutes) * 2) / 2;
 };
 
 // ------------------------------------------------------------------ daftar periksa
@@ -274,37 +275,41 @@ export const questionProblems = (q: StudioQuestion): string | null => {
   return null;
 };
 
-/** Daftar periksa E-Book (Standar Penulisan KMP Academy). BLOCK = pengajuan ditolak; WARN = disarankan diperbaiki. */
+const E = STD.ebook;
+const K = STD.mandiri;
+const out_of = (n: number, r: readonly [number, number]) => n < r[0] || n > r[1];
+
+/** Daftar periksa E-Book (Pedoman Standar Penulisan KMP Academy, shared/studio-standard.ts). BLOCK = pengajuan ditolak; WARN = disarankan diperbaiki. */
 export const checkEbook = (title: string, d: EbookData): CheckItem[] => {
   const out: CheckItem[] = [];
   const B = (m: string, where?: CheckWhere) => out.push({ level: "BLOCK", message: m, where });
   const W = (m: string, where?: CheckWhere) => out.push({ level: "WARN", message: m, where });
-  if (title.trim().length < 5) B("Judul E-Book minimal 5 karakter.");
+  if (title.trim().length < E.titleMin) B(`Judul E-Book minimal ${E.titleMin} karakter.`);
   if (blank(d.audience)) B("Sasaran pembaca wajib diisi.", { tab: "front", key: "audience" });
   if (blank(d.preface)) B("Kata pengantar wajib diisi.", { tab: "front", key: "preface" });
-  else { const w = wordCount(d.preface); if (w < 150 || w > 400) W(`Kata pengantar ${w} kata (standar 150–400).`, { tab: "front", key: "preface" }); }
+  else { const w = wordCount(d.preface); if (out_of(w, E.prefaceWords)) W(`Kata pengantar ${w} kata (standar ${range(E.prefaceWords)}).`, { tab: "front", key: "preface" }); }
   if (blank(d.introduction)) B("Pendahuluan wajib diisi.", { tab: "front", key: "introduction" });
   if (blank(d.closing)) B("Penutup wajib diisi.", { tab: "back", key: "closing" });
   if (blank(d.aboutAuthor)) B("Tentang penulis wajib diisi.", { tab: "back", key: "aboutAuthor" });
-  if (d.chapters.length < 3) B(`Minimal 3 bab (sekarang ${d.chapters.length}).`);
-  if (d.chapters.length > 12) W(`Lebih dari 12 bab (${d.chapters.length}).`);
+  if (d.chapters.length < E.chapters[0]) B(`Minimal ${E.chapters[0]} bab (sekarang ${d.chapters.length}).`);
+  if (d.chapters.length > E.chapters[1]) W(`Lebih dari ${E.chapters[1]} bab (${d.chapters.length}).`);
   d.chapters.forEach((c, i) => {
     const n = `Bab ${i + 1}`;
     const at = out.length;
     if (blank(c.title)) B(`${n}: judul kosong.`);
     if (blank(c.content)) B(`${n}: isi kosong.`);
-    if (c.objectives.filter((x) => !blank(x)).length < 2) B(`${n}: tujuan bab minimal 2 butir.`);
-    if (c.summary.filter((x) => !blank(x)).length < 3) B(`${n}: rangkuman minimal 3 butir.`);
-    if (c.exercises.filter((x) => !blank(x)).length < 3) B(`${n}: latihan/refleksi minimal 3.`);
+    if (c.objectives.filter((x) => !blank(x)).length < E.objectives[0]) B(`${n}: tujuan bab minimal ${E.objectives[0]} butir.`);
+    if (c.summary.filter((x) => !blank(x)).length < E.summary[0]) B(`${n}: rangkuman minimal ${E.summary[0]} butir.`);
+    if (c.exercises.filter((x) => !blank(x)).length < E.exercises[0]) B(`${n}: latihan/refleksi minimal ${E.exercises[0]}.`);
     if (blank(c.example)) W(`${n}: belum ada kotak Contoh/Studi kasus.`);
     const w = chapterWords(c);
-    if (w > 0 && (w < 1500 || w > 4000)) W(`${n}: ${w} kata (standar 1.500–4.000).`);
+    if (w > 0 && out_of(w, E.chapterWords)) W(`${n}: ${w} kata (standar ${range(E.chapterWords)}).`);
     const subs = (c.content.match(/^##\s+/gm) ?? []).length;
     if (subs === 1) W(`${n}: hanya satu subbab; subbab tunggal tidak dianjurkan.`);
     for (let k = at; k < out.length; k++) out[k].where = { tab: "items", index: i, key: itemKey(out[k].message) };
   });
   const total = ebookWords(d);
-  if (total > 0 && (total < 8000 || total > 40000)) W(`Panjang isi ${total.toLocaleString("id-ID")} kata (standar 8.000–40.000).`);
+  if (total > 0 && out_of(total, E.totalWords)) W(`Panjang isi ${total.toLocaleString("id-ID")} kata (standar ${range(E.totalWords)}).`);
   const cites = /\([^()]*\b(19|20)\d{2}[a-z]?(,\s*hlm\.[^)]*)?\)/.test(join(d.introduction, ...d.chapters.map((c) => c.content)));
   if (cites && d.references.filter((r) => !blank(r)).length === 0) B("Ada kutipan di teks tetapi daftar pustaka kosong.", { tab: "back", key: "references" });
   if (d.glossary.length > 0 && d.glossary.some((g) => blank(g.term) || blank(g.definition))) W("Ada istilah glosarium yang belum lengkap.", { tab: "back" });
@@ -322,37 +327,37 @@ export const checkMandiri = (title: string, d: MandiriData): CheckItem[] => {
   const out: CheckItem[] = [];
   const B = (m: string, where?: CheckWhere) => out.push({ level: "BLOCK", message: m, where });
   const W = (m: string, where?: CheckWhere) => out.push({ level: "WARN", message: m, where });
-  if (title.trim().length < 5) B("Judul kursus minimal 5 karakter.");
-  if (title.length > 70) W(`Judul ${title.length} karakter (standar paling banyak 70).`);
+  if (title.trim().length < K.titleMin) B(`Judul kursus minimal ${K.titleMin} karakter.`);
+  if (title.length > K.titleMax) W(`Judul ${title.length} karakter (standar paling banyak ${K.titleMax}).`);
   const dw = wordCount(d.description);
-  if (dw < 30) B("Deskripsi kursus terlalu pendek.", { tab: "front", key: "description" });
-  else if (dw < 150 || dw > 500) W(`Deskripsi ${dw} kata (standar 150–500).`, { tab: "front", key: "description" });
+  if (dw < K.descriptionMinWords) B("Deskripsi kursus terlalu pendek.", { tab: "front", key: "description" });
+  else if (out_of(dw, K.descriptionWords)) W(`Deskripsi ${dw} kata (standar ${range(K.descriptionWords)}).`, { tab: "front", key: "description" });
   if (blank(d.audience)) B("Sasaran peserta wajib diisi.", { tab: "front", key: "audience" });
-  if (d.outcomes.filter((x) => !blank(x)).length < 3) B("Capaian pembelajaran minimal 3 butir.", { tab: "front", key: "outcomes" });
-  if (d.sessions.length < 4) B(`Minimal 4 sesi (sekarang ${d.sessions.length}).`);
-  if (d.sessions.length > 48) W(`Lebih dari 48 sesi (${d.sessions.length}); pertimbangkan memecah menjadi dua kursus.`);
+  if (d.outcomes.filter((x) => !blank(x)).length < K.outcomes[0]) B(`Capaian pembelajaran minimal ${K.outcomes[0]} butir.`, { tab: "front", key: "outcomes" });
+  if (d.sessions.length < K.sessions[0]) B(`Minimal ${K.sessions[0]} sesi (sekarang ${d.sessions.length}).`);
+  if (d.sessions.length > K.sessions[1]) W(`Lebih dari ${K.sessions[1]} sesi (${d.sessions.length}); pertimbangkan memecah menjadi dua kursus.`);
   d.sessions.forEach((s, i) => {
     const n = `Sesi ${i + 1}`;
     const at = out.length;
     if (blank(s.title)) B(`${n}: judul kosong.`);
     if (blank(s.content)) B(`${n}: materi kosong.`);
-    if (s.objectives.filter((x) => !blank(x)).length < 1) B(`${n}: tujuan sesi minimal 1 butir.`);
-    if (s.summary.filter((x) => !blank(x)).length < 3) B(`${n}: rangkuman minimal 3 butir.`);
-    if (s.quiz.length < 5) B(`${n}: kuis minimal 5 soal (sekarang ${s.quiz.length}).`);
+    if (s.objectives.filter((x) => !blank(x)).length < K.objectives[0]) B(`${n}: tujuan sesi minimal ${K.objectives[0]} butir.`);
+    if (s.summary.filter((x) => !blank(x)).length < K.summary[0]) B(`${n}: rangkuman minimal ${K.summary[0]} butir.`);
+    if (s.quiz.length < K.quiz[0]) B(`${n}: kuis minimal ${K.quiz[0]} soal (sekarang ${s.quiz.length}).`);
     s.quiz.forEach((q, j) => { const p = questionProblems(q); if (p) B(`${n}, soal ${j + 1}: ${p}.`); });
     const w = wordCount(s.content);
-    if (w > 0 && (w < 600 || w > 1500)) W(`${n}: materi ${w} kata (standar 600–1.500).`);
-    if (s.videoMinutes > 10) W(`${n}: video ${s.videoMinutes} menit (standar paling lama 10).`);
+    if (w > 0 && out_of(w, K.sessionWords)) W(`${n}: materi ${w} kata (standar ${range(K.sessionWords)}).`);
+    if (s.videoMinutes > K.videoMaxMinutes) W(`${n}: video ${s.videoMinutes} menit (standar paling lama ${K.videoMaxMinutes}).`);
     if (!blank(s.videoUrl) && !/^https:\/\//i.test(s.videoUrl.trim())) B(`${n}: tautan video harus diawali https://.`);
     const m = sessionMinutes(s);
-    if (m > 0 && (m < 30 || m > 60)) W(`${n}: perkiraan ${m} menit (standar 30–60).`);
+    if (m > 0 && out_of(m, K.sessionMinutes)) W(`${n}: perkiraan ${m} menit (standar ${range(K.sessionMinutes)}).`);
     if (blank(s.example)) W(`${n}: belum ada contoh/studi kasus.`);
     for (let k = at; k < out.length; k++) out[k].where = { tab: "items", index: i, key: itemKey(out[k].message) };
   });
-  if (d.exam.length < 3) B(`Bank soal ujian minimal 3 soal (sekarang ${d.exam.length}).`, { tab: "exam" });
+  if (d.exam.length < K.examMin) B(`Bank soal ujian minimal ${K.examMin} soal (sekarang ${d.exam.length}).`, { tab: "exam" });
   d.exam.forEach((q, j) => { const p = questionProblems(q); if (p) B(`Ujian, soal ${j + 1}: ${p}.`, { tab: "exam" }); });
-  if (d.exam.length > 0 && d.exam.length < d.examShown * 2) W(`Bank soal ujian ${d.exam.length}; standar minimal 2× soal tampil (${d.examShown * 2}).`, { tab: "exam" });
-  if (d.examShown < 20 || d.examShown > 50) W(`Soal ujian yang tampil ${d.examShown} (standar 20–50).`, { tab: "exam" });
+  if (d.exam.length > 0 && d.exam.length < d.examShown * K.examPoolFactor) W(`Bank soal ujian ${d.exam.length}; standar minimal ${K.examPoolFactor}× soal tampil (${d.examShown * K.examPoolFactor}).`, { tab: "exam" });
+  if (out_of(d.examShown, K.examShown)) W(`Soal ujian yang tampil ${d.examShown} (standar ${range(K.examShown)}).`, { tab: "exam" });
   const spots: Spot[] = [
     ...MANDIRI_FRONT.map(([k, field]) => ({ tab: "front" as const, key: String(k), field, place: "Info kursus", value: d[k] })),
     ...d.sessions.flatMap((s, i) => SESSION_FIELDS.map(([k, field]) => ({ tab: "items" as const, index: i, key: String(k), field, place: `Sesi ${i + 1}`, value: s[k] }))),
