@@ -12416,6 +12416,10 @@
       "src": "6a1b38c21d",
       "text": "การลบบัญชี"
     },
+    "ui:[\"nav\",\"ai-usage\"]": {
+      "src": "ca38050274",
+      "text": "การใช้งาน AI"
+    },
     "ui:[\"nav\",\"archived-accounts\"]": {
       "src": "19475dd200",
       "text": "บัญชีที่เก็บถาวร"
@@ -12539,6 +12543,14 @@
     "ui:[\"nav\",\"settings\"]": {
       "src": "2c90f783fe",
       "text": "การแต่งตั้งตำแหน่ง"
+    },
+    "ui:[\"nav\",\"studio-lapak\"]": {
+      "src": "890a6fda70",
+      "text": "แผงสตูดิโอ"
+    },
+    "ui:[\"nav\",\"studio\"]": {
+      "src": "15991b0b73",
+      "text": "Content Studio"
     },
     "ui:[\"nav\",\"support\"]": {
       "src": "a19b1c9644",
