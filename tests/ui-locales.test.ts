@@ -76,8 +76,16 @@ describe("pesan server multi-bahasa", () => {
       .toEqual({ title: "Pengeluaran bonus dibayar", body: "Catatan: Kod sudah tamat tempoh. Minta kod baharu." });
   });
 
+  it("Bahasa Thailand memakai kamusnya sendiri, termasuk pola dan tr()", () => {
+    expect(translateMessage("Origin tidak diizinkan.", "th")).toBe("ไม่อนุญาตต้นทางนี้");
+    expect(translateMessage("Akun Budi dibekukan sementara.", "th")).toBe("บัญชี Budi ถูกระงับชั่วคราว");
+    expect(tr("th", "Kode verifikasi Anda: {code}", { code: "123456" })).toBe("รหัสยืนยันของคุณ: 123456");
+    expect(translateNotification({ title: "Pencairan bonus dibayar", body: "Catatan: Kode sudah kedaluwarsa. Minta kode baru." }, "th"))
+      .toEqual({ title: "จ่ายการถอนโบนัสแล้ว", body: "หมายเหตุ: รหัสหมดอายุแล้ว ขอรหัสใหม่" });
+  });
+
   it("bahasa yang belum diterjemahkan jatuh ke Inggris", () => {
-    expect(translateMessage("Origin tidak diizinkan.", "th")).toBe("Origin not allowed.");
+    expect(translateMessage("Origin tidak diizinkan.", "zh")).toBe("Origin not allowed.");
     expect(tr("vi", "Kode verifikasi Anda: {code}", { code: "1" })).toBe("Your verification code: 1");
     expect(translateMessage("Origin tidak diizinkan.", "id")).toBe("Origin tidak diizinkan.");
   });
