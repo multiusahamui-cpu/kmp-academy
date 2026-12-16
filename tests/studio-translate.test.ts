@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyChapter, emptyEbook, type EbookData } from "@shared/studio";
-import { LANGS, TRANSLATE_TARGETS, isStudioLang, pdfLabels } from "@shared/studio-lang";
+import { LANGS, TRANSLATE_TARGETS, chapterLabel, isStudioLang, pdfLabels } from "@shared/studio-lang";
 import { applyChapter, applyFront, assetIdsIn, estimateTranslation, glossaryPairs, unitCount } from "../server/lib/studio-translate";
 import { buildEbookPdf } from "../server/lib/ebook-pdf";
 
@@ -20,9 +20,9 @@ const book = (): EbookData => ({
 });
 
 describe("bahasa Studio", () => {
-  it("Tahap A hanya membuka Inggris, Melayu, Spanyol", () => {
-    expect(TRANSLATE_TARGETS).toEqual(["en", "ms", "es"]);
-    expect(LANGS.ar.ready).toBe(false);
+  it("tujuh bahasa terjemahan terbuka; Arab ditulis kanan-ke-kiri", () => {
+    expect(TRANSLATE_TARGETS).toEqual(["en", "ms", "es", "ar", "zh", "ja", "ko"]);
+    expect(LANGS.ar.rtl).toBe(true);
     expect(isStudioLang("ja")).toBe(true);
     expect(isStudioLang("fr")).toBe(false);
   });
@@ -30,7 +30,12 @@ describe("bahasa Studio", () => {
     expect(pdfLabels("id")).not.toEqual(pdfLabels("en"));
     expect(pdfLabels("ms")).not.toEqual(pdfLabels("en"));
     expect(pdfLabels("es")).not.toEqual(pdfLabels("en"));
-    expect(pdfLabels("ja")).toEqual(pdfLabels("en"));
+    expect(pdfLabels("ja").contents).toBe("目次");
+    expect(pdfLabels("fr")).toEqual(pdfLabels("en"));
+    expect(chapterLabel("zh", 3)).toBe("第3章");
+    expect(chapterLabel("ko", 3)).toBe("제3장");
+    expect(chapterLabel("ar", 3)).toBe("الفصل 3");
+    expect(chapterLabel("en", 3)).toBe("Chapter 3");
   });
 });
 
@@ -48,6 +53,10 @@ describe("mesin terjemahan", () => {
     expect(best).toBeGreaterThan(saver * 10);
     const longer = { ...d, chapters: d.chapters.map((c) => ({ ...c, content: c.content + " kata".repeat(5000) })) };
     expect(estimateTranslation("Judul", longer, "BEST", 16500)).toBeGreaterThan(best);
+  });
+  it("aksara non-Latin diperkirakan lebih boros token", () => {
+    const d = book();
+    expect(estimateTranslation("J", d, "BEST", 16500, "ar")).toBeGreaterThan(estimateTranslation("J", d, "BEST", 16500, "en"));
   });
   it("memasang terjemahan bab dan menjaga kode gambar", () => {
     const c = book().chapters[0];

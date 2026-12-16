@@ -4,6 +4,7 @@
 // Gambar dari fal dikecilkan dan dikompres (JPEG) supaya hemat kuota Lapak 50 MB.
 import fs from "node:fs";
 import { Resvg } from "@resvg/resvg-js";
+import { svgFontFiles } from "./pdf-fonts";
 import sharp from "sharp";
 
 // ---------------------------------------------------------------------------- Unggahan Creator
@@ -75,9 +76,14 @@ const FONT_CANDIDATES = [
 let fontFiles: string[] | null = null;
 const fonts = () => (fontFiles ??= FONT_CANDIDATES.filter((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }));
 
-/** Render SVG bersih menjadi PNG selebar `width` piksel (latar putih). */
-export const svgToPng = (svg: string, width = 1600): Buffer => {
-  const files = fonts();
+/**
+ * Render SVG bersih menjadi PNG selebar `width` piksel (latar putih). Untuk bahasa beraksara lain (Arab, CJK) huruf Noto
+ * ikut dimuat; resvg memakainya sebagai huruf cadangan untuk karakter yang tidak ada di DejaVu, dan menata teks Arab kanan-ke-kiri.
+ */
+export const svgToPng = (svg: string, width = 1600, lang = "id"): Buffer => {
+  const files = [...fonts(), ...svgFontFiles(lang)];
+  // resvg menata setiap baris kiri-ke-kanan; teks Arab dibungkus penanda RLE…PDF agar urutan katanya kanan-ke-kiri.
+  if (lang === "ar") svg = svg.replace(/>([^<]*[\u0600-\u06ff][^<]*)</g, (_m, t: string) => `>\u202b${t}\u202c<`);
   const r = new Resvg(svg, {
     fitTo: { mode: "width", value: width },
     background: "#ffffff",

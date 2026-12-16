@@ -17,7 +17,7 @@ export const langNote = (lang: string | undefined, mode: "WRITE" | "ANSWER"): st
   if (!lang || lang === "id" || !isStudioLang(lang)) return "";
   const l = LANGS[lang];
   return mode === "WRITE"
-    ? `\n\nPENTING — BAHASA NASKAH: ini edisi Bahasa ${l.name} (${l.english}). Semua teks yang masuk ke naskah (termasuk judul, keterangan gambar, dan teks di dalam infografis) ditulis dalam bahasa ${l.english} yang baku dan alami. Aturan "Bahasa Indonesia baku sesuai KBBI" diganti kaidah baku bahasa itu; pertahankan istilah yang sudah dipakai di naskah. Penjelasan untuk Creator (bila ada) tetap dalam Bahasa Indonesia.`
+    ? `\n\nPENTING — BAHASA NASKAH: ini edisi Bahasa ${l.name} (${l.english}). Semua teks yang masuk ke naskah (termasuk judul, keterangan gambar, dan teks di dalam infografis) ditulis dalam bahasa ${l.english} yang baku dan alami. Aturan "Bahasa Indonesia baku sesuai KBBI" diganti kaidah baku bahasa itu; pertahankan istilah yang sudah dipakai di naskah. Penjelasan untuk Creator (bila ada) tetap dalam Bahasa Indonesia.${l.rtl ? ` Di infografis SVG, teks ${l.english} diberi atribut direction="rtl" dan text-anchor="end" lalu diletakkan dari sisi kanan kotak; gunakan angka 0-9.` : ["zh", "ja", "ko"].includes(lang) ? ` Di infografis SVG, pecah baris teks ${l.english} lebih pendek (±12 karakter per baris pada ukuran 22) karena hurufnya lebar.` : ""}`
     : `\n\nCatatan: naskah ini edisi Bahasa ${l.name} (${l.english}). Jawab Creator dalam Bahasa Indonesia, tetapi kutipan dan contoh perbaikan teks naskah ditulis dalam bahasa ${l.english}, dan nilai kebahasaan menurut kaidah bahasa itu.`;
 };
 

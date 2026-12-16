@@ -35,16 +35,35 @@ export const chapterPayload = (c: EbookChapter): ChapterPayload => ({
   title: c.title, objectives: c.objectives, intro: c.intro, content: c.content, example: c.example, caution: c.caution, summary: c.summary, exercises: c.exercises,
 });
 
-/** Perkiraan Token AI KMP untuk menerjemahkan seluruh naskah (keluaran ±1,15× masukan untuk bahasa berhuruf Latin). */
-export const estimateTranslation = (title: string, d: EbookData, quality: AiQuality, usdIdr: number): number => {
+/**
+ * Rasio token keluaran terhadap masukan (naskah Indonesia) per bahasa tujuan: bahasa berhuruf Latin ±1,15×;
+ * aksara lain lebih boros token per kata.
+ */
+const OUTPUT_RATIO: Partial<Record<string, number>> = { ar: 1.8, zh: 1.3, ja: 1.5, ko: 1.6 };
+
+/** Perkiraan Token AI KMP untuk menerjemahkan seluruh naskah ke bahasa `lang`. */
+export const estimateTranslation = (title: string, d: EbookData, quality: AiQuality, usdIdr: number, lang = "en"): number => {
+  const ratio = OUTPUT_RATIO[lang] ?? 1.15;
   const price = quality === "BEST" ? { input: 2, output: 10 } : { input: 0.1, output: 0.5 };
   const units = [JSON.stringify(frontPayload(title, d)), ...d.chapters.map((c) => JSON.stringify(chapterPayload(c)))];
   let usd = 0;
   for (const u of units) {
     const body = Math.ceil(u.length / 3.5);
-    usd += ((2500 + body) * price.input + (500 + Math.ceil(body * 1.15)) * price.output) / 1_000_000;
+    usd += ((2500 + body) * price.input + (500 + Math.ceil(body * ratio)) * price.output) / 1_000_000;
   }
   return Math.max(1, Math.ceil(usd * 1.1 * Math.max(1, usdIdr)));
+};
+
+/** Aturan tambahan per aksara. */
+const SCRIPT_RULES: Partial<Record<StudioLang, string>> = {
+  ar: `- Write Modern Standard Arabic. Use Western digits (0-9) for all numbers, years, and amounts. Use Arabic punctuation (، ؛ ؟).
+- Keep Latin-script names (KMP Academy, digitalcoop.id, people, companies) in Latin letters.`,
+  zh: `- Use Simplified Chinese characters and full-width Chinese punctuation (，。：；？！（）). Use Western digits (0-9).
+- Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
+  ja: `- Use natural Japanese (です・ます調) with kanji and kana, and Japanese punctuation (、。「」（）). Use Western digits (0-9).
+- Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
+  ko: `- Use natural Korean (합니다체) in Hangul with normal Korean spacing. Use Western digits (0-9).
+- Markdown markers ("## ", "- ", "1. ", "**", "|") stay ASCII.`,
 };
 
 const SYSTEM = (lang: StudioLang) => {
@@ -63,7 +82,7 @@ Rules:
 - Keep currency as Rupiah ("Rp") with the same amounts; use the ${target} digit grouping convention.
 - In-text citations such as (Author, 2020, hlm. 5): keep author and year; translate only the page abbreviation.
 - Address the reader directly in the polite form usual for educational books in ${target}.
-- Do not add, remove, summarise, or explain content. Do not add notes from the translator.
+- Do not add, remove, summarise, or explain content. Do not add notes from the translator.${SCRIPT_RULES[lang] ? `\n${SCRIPT_RULES[lang]}` : ""}
 Reply ONLY with the translated JSON, no other text and no code block.`;
 };
 
@@ -173,7 +192,7 @@ const runJob = async (projectId: string) => {
     const unit = state.done;
     const payload = unit === 0 ? frontPayload(title, data) : chapterPayload(data.chapters[unit - 1]);
     const label = unit === 0 ? "bagian depan & belakang" : `Bab ${unit}`;
-    const need = estimateTranslation(title, { ...data, chapters: unit === 0 ? [] : [data.chapters[unit - 1]] }, state.quality, rate);
+    const need = estimateTranslation(title, { ...data, chapters: unit === 0 ? [] : [data.chapters[unit - 1]] }, state.quality, rate, lang);
     if ((await aiLeftRp(p0.userId)) < need) {
       await setState(projectId, { status: "PAUSED", error: `Saldo Token AI KMP tidak cukup untuk ${label} (perlu ±${need.toLocaleString("id-ID")} token). Sewa Lapak lagi dengan Voucher KMP, lalu klik Lanjutkan.` });
       return;

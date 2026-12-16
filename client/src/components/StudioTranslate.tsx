@@ -37,7 +37,8 @@ export const TranslatePanel: React.FC<{ p: StudioProject; disabled: boolean; onO
     studioApi.translateQuote(p.id).then((r) => setQuote(r.data.data as TranslateQuote)).catch((err) => { toast.error(apiMessage(err, t('studio.trFail'))); setOpen(false); });
   }, [open, p.id, t]);
 
-  const need = quote?.estimates[quality] ?? 0;
+  const est = (q: AiQuality) => (lang && quote?.byLang?.[lang]?.[q]) || quote?.estimates[q] || 0;
+  const need = est(quality);
   const taken = new Set((quote?.existing ?? []).map((e) => e.language));
   const enough = !!quote && quote.aiLeftRp >= need;
   const start = async () => {
@@ -108,7 +109,7 @@ export const TranslatePanel: React.FC<{ p: StudioProject; disabled: boolean; onO
                         <span className="font-semibold dark:text-white">{q === 'BEST' ? t('studio.trBest') : t('studio.trSaver')}</span>
                         <span className="block text-xs text-gray-500">{q === 'BEST' ? t('studio.trBestHint') : t('studio.trSaverHint')}</span>
                       </span>
-                      <span className="whitespace-nowrap text-xs font-bold dark:text-white">±{formatTokens(quote.estimates[q])} {t('studio.tokens')}</span>
+                      <span className="whitespace-nowrap text-xs font-bold dark:text-white">±{formatTokens(est(q))} {t('studio.tokens')}</span>
                     </label>
                   ))}
                 </div>

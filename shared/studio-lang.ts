@@ -1,6 +1,6 @@
 // Bahasa edisi E-Book Content Studio. Satu E-Book = satu bahasa; edisi terjemahan adalah proyek (dan kelak kursus) tersendiri
-// dengan NTK sendiri yang merujuk ke edisi aslinya. Tahap A membuka bahasa berhuruf Latin (PDF memakai font standar);
-// Arab, Mandarin, Jepang, dan Korea menunggu dukungan font dan tulisan kanan-ke-kiri di PDF (Tahap B).
+// dengan NTK sendiri yang merujuk ke edisi aslinya. Bahasa berhuruf Latin dasar memakai huruf standar PDF; Arab, Mandarin,
+// Jepang, dan Korea memakai huruf Noto di server (Arab ditulis kanan-ke-kiri).
 
 export const STUDIO_LANGS = ["id", "en", "ms", "es", "ar", "zh", "ja", "ko"] as const;
 export type StudioLang = (typeof STUDIO_LANGS)[number];
@@ -13,8 +13,10 @@ export interface LangInfo {
   native: string;
   /** Nama bahasa dalam Bahasa Inggris (untuk perintah AI). */
   english: string;
-  /** Sudah bisa dipilih sebagai bahasa terjemahan. */
+  /** Sudah bisa dipilih sebagai bahasa terjemahan (server juga memeriksa huruf PDF-nya terpasang). */
   ready: boolean;
+  /** Ditulis kanan-ke-kiri. */
+  rtl?: boolean;
 }
 
 export const LANGS: Record<StudioLang, LangInfo> = {
@@ -22,10 +24,10 @@ export const LANGS: Record<StudioLang, LangInfo> = {
   en: { name: "Inggris", native: "English", english: "English", ready: true },
   ms: { name: "Melayu", native: "Bahasa Melayu", english: "Malay (Malaysia)", ready: true },
   es: { name: "Spanyol", native: "Español", english: "Spanish", ready: true },
-  ar: { name: "Arab", native: "العربية", english: "Arabic", ready: false },
-  zh: { name: "Mandarin", native: "中文", english: "Simplified Chinese (Mandarin)", ready: false },
-  ja: { name: "Jepang", native: "日本語", english: "Japanese", ready: false },
-  ko: { name: "Korea", native: "한국어", english: "Korean", ready: false },
+  ar: { name: "Arab", native: "العربية", english: "Modern Standard Arabic", ready: true, rtl: true },
+  zh: { name: "Mandarin", native: "中文", english: "Simplified Chinese (Mandarin)", ready: true },
+  ja: { name: "Jepang", native: "日本語", english: "Japanese", ready: true },
+  ko: { name: "Korea", native: "한국어", english: "Korean", ready: true },
 };
 
 /** Bahasa tujuan yang bisa dipilih Creator sekarang. */
@@ -98,5 +100,54 @@ const ES: PdfLabels = {
   translatedFrom: (t, n) => `Traducido de: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "Traducido con ayuda de IA y revisado por el autor.",
 };
 
+const AR: PdfLabels = {
+  chapter: "الفصل", preface: "تمهيد", introduction: "مقدمة", contents: "المحتويات", closing: "خاتمة", references: "المراجع",
+  glossary: "مسرد المصطلحات", appendix: "ملحق", aboutAuthor: "عن المؤلف", objectives: "أهداف الفصل", example: "مثال / دراسة حالة",
+  caution: "تنبيه", summary: "ملخص", exercises: "تمارين وتأملات", figure: "شكل", audience: "الفئة المستهدفة", level: "المستوى",
+  levels: { DASAR: "مبتدئ", MENENGAH: "متوسط", LANJUT: "متقدم" }, copyright: "حقوق النشر", rightsReserved: "جميع الحقوق محفوظة.",
+  publishedBy: "نشر بواسطة KMP Academy (academy.digitalcoop.id).", defaultEdition: "الطبعة الأولى",
+  ntk: (n) => `رقم النشر KMP (NTK): ${n ?? "يُمنح عند النشر"}`, ntkNote: "رقم NTK هو رقم الفهرسة الداخلي لـ KMP Academy، وليس رقم ISBN.",
+  prohibited: "يُحظر نسخ أو توزيع أو بيع أي جزء من هذا الكتاب بأي شكل من الأشكال دون إذن كتابي من المؤلف و KMP Academy.",
+  translatedFrom: (t, n) => `مترجم عن: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "تُرجم بمساعدة الذكاء الاصطناعي وراجعه المؤلف.",
+};
+
+const ZH: PdfLabels = {
+  chapter: "第", preface: "前言", introduction: "导论", contents: "目录", closing: "结语", references: "参考文献",
+  glossary: "术语表", appendix: "附录", aboutAuthor: "关于作者", objectives: "本章目标", example: "示例 / 案例研究",
+  caution: "注意", summary: "本章小结", exercises: "练习与思考", figure: "图", audience: "目标读者", level: "难度",
+  levels: { DASAR: "初级", MENENGAH: "中级", LANJUT: "高级" }, copyright: "版权所有", rightsReserved: "保留所有权利。",
+  publishedBy: "由 KMP Academy（academy.digitalcoop.id）出版。", defaultEdition: "第一版",
+  ntk: (n) => `KMP 出版编号（NTK）：${n ?? "出版时分配"}`, ntkNote: "NTK 是 KMP Academy 的内部目录编号，不是 ISBN。",
+  prohibited: "未经作者和 KMP Academy 书面许可，不得以任何形式复制、传播或出售本书的部分或全部内容。",
+  translatedFrom: (t, n) => `译自：${t}${n ? `（NTK ${n}）` : ""}`, translatedNote: "本书借助人工智能翻译，并经作者审阅。",
+};
+
+const JA: PdfLabels = {
+  chapter: "第", preface: "はじめに", introduction: "序論", contents: "目次", closing: "おわりに", references: "参考文献",
+  glossary: "用語集", appendix: "付録", aboutAuthor: "著者について", objectives: "この章の目標", example: "例 / ケーススタディ",
+  caution: "注意", summary: "まとめ", exercises: "演習と振り返り", figure: "図", audience: "対象読者", level: "レベル",
+  levels: { DASAR: "初級", MENENGAH: "中級", LANJUT: "上級" }, copyright: "著作権", rightsReserved: "無断転載を禁じます。",
+  publishedBy: "発行：KMP Academy（academy.digitalcoop.id）", defaultEdition: "初版",
+  ntk: (n) => `KMP 発行番号（NTK）：${n ?? "発行時に付与"}`, ntkNote: "NTK は KMP Academy の内部目録番号であり、ISBN ではありません。",
+  prohibited: "本書の一部または全部を、著者および KMP Academy の書面による許可なく、いかなる形式でも複製・配布・販売することを禁じます。",
+  translatedFrom: (t, n) => `原書：${t}${n ? `（NTK ${n}）` : ""}`, translatedNote: "AI の支援により翻訳し、著者が確認しました。",
+};
+
+const KO: PdfLabels = {
+  chapter: "제", preface: "머리말", introduction: "서론", contents: "목차", closing: "맺음말", references: "참고 문헌",
+  glossary: "용어 해설", appendix: "부록", aboutAuthor: "저자 소개", objectives: "학습 목표", example: "예시 / 사례 연구",
+  caution: "주의", summary: "요약", exercises: "연습 및 성찰", figure: "그림", audience: "대상 독자", level: "수준",
+  levels: { DASAR: "초급", MENENGAH: "중급", LANJUT: "고급" }, copyright: "저작권", rightsReserved: "모든 권리 보유.",
+  publishedBy: "발행: KMP Academy (academy.digitalcoop.id)", defaultEdition: "초판",
+  ntk: (n) => `KMP 발행 번호(NTK): ${n ?? "발행 시 부여"}`, ntkNote: "NTK는 KMP Academy의 내부 목록 번호이며 ISBN이 아닙니다.",
+  prohibited: "저자와 KMP Academy의 서면 허가 없이 이 책의 일부 또는 전부를 어떠한 형태로든 복제, 배포 또는 판매할 수 없습니다.",
+  translatedFrom: (t, n) => `원서: ${t}${n ? ` (NTK ${n})` : ""}`, translatedNote: "AI의 도움으로 번역하고 저자가 검토했습니다.",
+};
+
+const LABELS: Partial<Record<string, PdfLabels>> = { id: ID, en: EN, ms: MS, es: ES, ar: AR, zh: ZH, ja: JA, ko: KO };
 /** Label PDF untuk bahasa edisi; bahasa yang belum punya label memakai Bahasa Inggris. */
-export const pdfLabels = (lang: string): PdfLabels => (lang === "id" ? ID : lang === "ms" ? MS : lang === "es" ? ES : EN);
+export const pdfLabels = (lang: string): PdfLabels => LABELS[lang] ?? EN;
+
+/** Judul bab: "Bab 3", "Chapter 3", "第3章", "제3장", "الفصل 3". */
+export const chapterLabel = (lang: string, n: number): string =>
+  lang === "zh" || lang === "ja" ? `第${n}章` : lang === "ko" ? `제${n}장` : `${pdfLabels(lang).chapter} ${n}`;

@@ -34,7 +34,7 @@ export const RichArea: React.FC<{ value: string; onChange: (v: string) => void; 
 
   return (
     <div className="relative">
-      <textarea ref={ref} className={`${input} font-[inherit] leading-relaxed`} rows={rows} value={value} placeholder={placeholder}
+      <textarea dir="auto" ref={ref} className={`${input} font-[inherit] leading-relaxed`} rows={rows} value={value} placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)} onSelect={(e) => { caretRef.current = e.currentTarget.selectionStart; }} />
       {ctx && (
         <div className="mt-1 flex justify-end">

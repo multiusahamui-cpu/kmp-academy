@@ -47,7 +47,7 @@ const Field: React.FC<{ title: string; hint?: string; spot?: string; children: R
 );
 
 const Area: React.FC<{ value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }> = ({ value, onChange, rows = 4, placeholder }) => (
-  <textarea className={`${input} font-[inherit] leading-relaxed`} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+  <textarea dir="auto" className={`${input} font-[inherit] leading-relaxed`} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
 );
 
 /** Daftar butir: satu butir per baris. Teks mentah disimpan lokal agar baris kosong saat mengetik tidak hilang. */
@@ -77,7 +77,7 @@ const QuestionEditor: React.FC<{ q: StudioQuestion; n: number; onChange: (q: Stu
           <label key={i} className="flex items-center gap-2">
             <input type="radio" checked={q.correctIndex === i} onChange={() => onChange({ ...q, correctIndex: i })} />
             <span className="w-4 text-xs font-bold">{'ABCD'[i]}</span>
-            <input className={input} value={o} onChange={(e) => { const options = [...q.options]; options[i] = e.target.value; onChange({ ...q, options }); }} />
+            <input dir="auto" className={input} value={o} onChange={(e) => { const options = [...q.options]; options[i] = e.target.value; onChange({ ...q, options }); }} />
           </label>
         ))}
       </div>
@@ -202,7 +202,7 @@ const Studio: React.FC<{ onOpenLapak?: () => void; onOpenCourses?: () => void }>
           ))}
         </div>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input className={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('studio.titlePh')} maxLength={150} />
+          <input dir="auto" className={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('studio.titlePh')} maxLength={150} />
           <button type="button" className={btnPrimary} disabled={busy || title.trim().length < 5 || !usage.lapak.usable} onClick={create}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t('studio.create')}
           </button>
@@ -794,7 +794,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
 
       <div className={card}>
         <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-digitalcoop-700">{isEbook ? <BookOpen size={14} /> : <GraduationCap size={14} />} {isEbook ? 'E-Book' : t('studio.mandiri')} <LangBadge lang={p.language} /></div>
-        <input className={`${input} text-lg font-bold`} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={150} />
+        <input dir="auto" className={`${input} text-lg font-bold`} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} maxLength={150} />
         {p.stage === 'REVIEW' && <p className="mt-2 text-xs text-amber-700">{t('studio.locked')}</p>}
         {!canWrite && <p className="mt-2 text-xs text-amber-700">{t('studio.readOnly')}</p>}
       </div>
@@ -881,15 +881,15 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
             selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
             onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
-          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <Field spot="subtitle" title={t('studio.subtitle')}><input dir="auto" className={input} value={eb.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field spot="audience" title={t('studio.audience')}><input className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input dir="auto" className={input} value={eb.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={eb.level} onChange={(e) => update({ level: e.target.value as EbookData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
               </select>
             </Field>
-            <Field spot="edition" title={t('studio.edition')}><input className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
+            <Field spot="edition" title={t('studio.edition')}><input dir="auto" className={input} value={eb.edition} onChange={(e) => update({ edition: e.target.value })} /></Field>
           </div>
           <Field spot="preface" title={t('studio.preface')} hint="150–400 kata"><RichArea rows={6} value={eb.preface} onChange={(v) => update({ preface: v })} /></Field>
           <Field spot="introduction" title={t('studio.introduction')}><RichArea rows={10} value={eb.introduction} onChange={(v) => update({ introduction: v })} /></Field>
@@ -901,10 +901,10 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           <StudioImageSlot title={t('studio.cover')} hint={isEbook ? t('studio.coverHintEbook') : t('studio.coverHintMandiri')} images={images}
             selectedId={data.coverAssetId} disabled={!canWrite || locked} onUpload={uploadForSlot}
             onPick={(id) => commit({ coverAssetId: id }, t('studio.coverSet'))} onClear={() => commit({ coverAssetId: '' }, t('studio.coverRemoved'))} />
-          <Field spot="subtitle" title={t('studio.subtitle')}><input className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
+          <Field spot="subtitle" title={t('studio.subtitle')}><input dir="auto" className={input} value={md.subtitle} onChange={(e) => update({ subtitle: e.target.value })} /></Field>
           <Field spot="description" title={t('studio.description')} hint="150–500 kata"><Area rows={6} value={md.description} onChange={(v) => update({ description: v })} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field spot="audience" title={t('studio.audience')}><input className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
+            <Field spot="audience" title={t('studio.audience')}><input dir="auto" className={input} value={md.audience} onChange={(e) => update({ audience: e.target.value })} /></Field>
             <Field title={t('studio.level')}>
               <select className={input} value={md.level} onChange={(e) => update({ level: e.target.value as MandiriData['level'] })}>
                 <option value="DASAR">{t('studio.lvBasic')}</option><option value="MENENGAH">{t('studio.lvInter')}</option><option value="LANJUT">{t('studio.lvAdv')}</option>
@@ -912,7 +912,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             </Field>
           </div>
           <Field spot="outcomes" title={t('studio.outcomes')} hint={t('studio.linesHint')}><LinesArea rows={5} value={md.outcomes} onChange={(v) => update({ outcomes: v })} /></Field>
-          <Field spot="prerequisites" title={t('studio.prerequisites')}><input className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
+          <Field spot="prerequisites" title={t('studio.prerequisites')}><input dir="auto" className={input} value={md.prerequisites} onChange={(e) => update({ prerequisites: e.target.value })} /></Field>
         </div>
       )}
 
@@ -941,7 +941,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field spot="title" title={`${t('studio.chapterTitle')} ${cur + 1}`}><input className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.chapterTitle')} ${cur + 1}`}><input dir="auto" className={input} value={c.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('CHAPTER', t('studio.aiChapter'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={eb.chapters.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ chapters: eb.chapters.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
@@ -965,7 +965,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
             return (
               <div className={`${card} grid gap-4`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <div className="flex-1"><Field spot="title" title={`${t('studio.sessionTitle')} ${cur + 1}`}><input className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
+                  <div className="flex-1"><Field spot="title" title={`${t('studio.sessionTitle')} ${cur + 1}`}><input dir="auto" className={input} value={s.title} onChange={(e) => set({ title: e.target.value })} /></Field></div>
                   {aiBtn('SESSION', t('studio.aiSession'), { index: cur })}
                   {tidyBtn(cur)}
                   <button type="button" className={`${btn} text-red-600`} disabled={md.sessions.length <= 1} onClick={() => { if (window.confirm(t('studio.confirmRemoveItem'))) { update({ sessions: md.sessions.filter((_, j) => j !== cur) }); setIdx(Math.max(0, cur - 1)); } }}><Trash2 size={14} /></button>
@@ -973,7 +973,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 <Field spot="objectives" title={t('studio.objectives')} hint={t('studio.linesHint')}><LinesArea rows={2} value={s.objectives} onChange={(v) => set({ objectives: v })} /></Field>
                 <Field spot="content" title={t('studio.content')} hint={t('studio.formatHintText')}><RichArea rows={18} value={s.content} onChange={(v) => set({ content: v })} /></Field>
                 <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                  <Field spot="videoUrl" title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
+                  <Field spot="videoUrl" title={t('studio.videoUrl')} hint={t('studio.videoHint')}><input dir="auto" className={input} value={s.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} placeholder="https://" /></Field>
                   <Field spot="videoMinutes" title={t('studio.videoMinutes')}><input type="number" min={0} max={120} className={input} value={s.videoMinutes} onChange={(e) => set({ videoMinutes: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} /></Field>
                 </div>
                 {videos.length > 0 && (
@@ -1016,7 +1016,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
                 <div key={i} className="rounded-lg border border-gray-200 p-3 dark:border-slate-700">
                   <div className="mb-2 flex items-center gap-2">
                     <span className="text-xs font-bold">Lampiran {String.fromCharCode(65 + i)}</span>
-                    <input className={input} value={a.title} placeholder={t('studio.appendixTitle')} onChange={(e) => update({ appendices: eb.appendices.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+                    <input dir="auto" className={input} value={a.title} placeholder={t('studio.appendixTitle')} onChange={(e) => update({ appendices: eb.appendices.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
                     <button type="button" className="text-red-600" onClick={() => update({ appendices: eb.appendices.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
                   </div>
                   <RichArea rows={5} value={a.content} onChange={(v) => update({ appendices: eb.appendices.map((x, j) => (j === i ? { ...x, content: v } : x)) })} />
@@ -1049,7 +1049,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
           <div className={`${card} space-y-3`}>
             <p className="text-sm text-gray-600 dark:text-slate-300">{t('studio.mediaIntro')}</p>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <input className={input} value={upCaption} onChange={(e) => setUpCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
+              <input dir="auto" className={input} value={upCaption} onChange={(e) => setUpCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
               <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
               <button type="button" className={btnPrimary} disabled={uploading || !canWrite || locked} onClick={() => fileRef.current?.click()}>
                 {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t('studio.upload')}
@@ -1152,7 +1152,7 @@ const Editor: React.FC<{ id: string; onBack: () => void; onOpenCourses?: () => v
               <div className="flex items-center gap-2 font-bold dark:text-white"><Upload size={16} className="text-digitalcoop-600" /> {t('studio.vidUpTitle')}</div>
               <p className="text-xs text-gray-500">{t('studio.vidUpHint', { n: p.usage.videoUploadMb })}</p>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <input className={input} value={vidCaption} onChange={(e) => setVidCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
+                <input dir="auto" className={input} value={vidCaption} onChange={(e) => setVidCaption(e.target.value)} placeholder={t('studio.captionPh')} maxLength={200} />
                 <select className={`${input} sm:w-64`} value={vidSession} onChange={(e) => setVidSession(Number(e.target.value))}>
                   <option value={-1}>{t('studio.vidNoSession')}</option>
                   {md.sessions.map((x, i) => <option key={i} value={i}>{`Sesi ${i + 1}: ${x.title || '…'}`.slice(0, 60)}</option>)}

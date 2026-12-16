@@ -25,6 +25,7 @@ import {
 import { detectImageType } from "@shared/profile";
 import { LANGS, TRANSLATE_TARGETS, isStudioLang, type TranslationState } from "@shared/studio-lang";
 import { estimateTranslation, startTranslation, unitCount } from "../lib/studio-translate";
+import { pdfFontsReady } from "../lib/pdf-fonts";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
   STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
@@ -390,7 +391,7 @@ export const runAi = async (req: any, res: any) => {
       let result: unknown = r.json;
       if (task === "INFOGRAPHIC") {
         let png: Buffer;
-        try { png = svgToPng(sanitizeSvg(r.json?.svg)); } catch (e: any) { await log(false, r.model, r.usage); return errorResponse(res, e?.message ?? "Infografis gagal digambar. Coba lagi.", 502); }
+        try { png = svgToPng(sanitizeSvg(r.json?.svg), 1600, p.language); } catch (e: any) { await log(false, r.model, r.usage); return errorResponse(res, e?.message ?? "Infografis gagal digambar. Coba lagi.", 502); }
         const caption = typeof r.json?.caption === "string" ? r.json.caption.trim() : brief.slice(0, 120);
         result = { asset: await saveAsset(u, p.id, png, "image/png", "png", caption, "INFOGRAPHIC"), caption };
       } else if (task === "OUTLINE") result = p.kind === "EBOOK" ? normEbook({ ...emptyEbook(), ...r.json }) : normMandiri({ ...emptyMandiri(), ...r.json });
@@ -1344,10 +1345,12 @@ export const translateQuote = async (req: any, res: any) => {
     const rate = await getConfigInt("studio_usd_idr_rate");
     const existing = await db.select({ id: studioProjects.id, language: studioProjects.language }).from(studioProjects).where(eq(studioProjects.sourceProjectId, p.id));
     const use = await usage(u.id);
+    const targets = TRANSLATE_TARGETS.filter((l) => l !== p.language && pdfFontsReady(l));
     successResponse(res, {
       estimates: { BEST: estimateTranslation(p.title, data, "BEST", rate), SAVER: estimateTranslation(p.title, data, "SAVER", rate) },
+      byLang: Object.fromEntries(targets.map((l) => [l, { BEST: estimateTranslation(p.title, data, "BEST", rate, l), SAVER: estimateTranslation(p.title, data, "SAVER", rate, l) }])),
       aiLeftRp: use.aiLeftRp, aiReady: use.aiReady, words: data.chapters.reduce((n, c) => n + wordCount(c.content), wordCount(`${data.preface} ${data.introduction} ${data.closing}`)),
-      targets: TRANSLATE_TARGETS.filter((l) => l !== p.language), existing,
+      targets, existing,
     }, "Perkiraan terjemahan");
   } catch (error) {
     errorResponse(res, "Gagal menghitung perkiraan terjemahan", 500, error);
@@ -1368,6 +1371,7 @@ export const startTranslate = async (req: any, res: any) => {
     if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
     const lang = req.body?.lang;
     if (!isStudioLang(lang) || !TRANSLATE_TARGETS.includes(lang) || lang === p.language) return errorResponse(res, "Pilih bahasa tujuan yang tersedia.", 400);
+    if (!pdfFontsReady(lang)) return errorResponse(res, `Huruf untuk Bahasa ${LANGS[lang].name} belum terpasang di server. Hubungi admin.`, 503);
     if (req.body?.confirmCost !== true) return errorResponse(res, "Setujui perkiraan biaya terjemahan dulu.", 400);
     const quality = qualityOf(req.body?.quality);
     const data = normEbook(p.data);
@@ -1375,7 +1379,7 @@ export const startTranslate = async (req: any, res: any) => {
     const [n] = await db.select({ n: count() }).from(studioProjects).where(eq(studioProjects.userId, u.id));
     if (Number(n?.n ?? 0) >= 50) return errorResponse(res, "Maksimal 50 proyek per Creator. Hapus proyek lama dulu.", 409);
     const rate = await getConfigInt("studio_usd_idr_rate");
-    const need = estimateTranslation(p.title, data, quality, rate);
+    const need = estimateTranslation(p.title, data, quality, rate, lang);
     if (!(await budgetLeft(res, u.id, need, `menerjemahkan seluruh naskah ke Bahasa ${LANGS[lang].name}`))) return;
 
     const created = await db.transaction(async (tx) => {

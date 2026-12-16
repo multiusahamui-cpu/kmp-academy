@@ -154,9 +154,9 @@ const StudioAsk: React.FC<{
                               <div className="mb-1 flex items-center gap-1 text-[11px] text-gray-500"><MapPin size={11} /> {t('studio.planWhere', { u: unit, i: s.index + 1, h: s.heading ? ` › ${s.heading}` : '', n: s.para })}</div>
                               {s.reason && <div className="mb-1 text-xs font-semibold">{s.reason}</div>}
                               <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('studio.editBefore')}</div>
-                              <div className="mb-1 line-clamp-4 whitespace-pre-wrap rounded bg-red-50/60 p-1.5 text-[11px] text-gray-600 dark:bg-red-900/10 dark:text-slate-400">{s.before}</div>
+                              <div dir="auto" className="mb-1 line-clamp-4 whitespace-pre-wrap rounded bg-red-50/60 p-1.5 text-[11px] text-gray-600 dark:bg-red-900/10 dark:text-slate-400">{s.before}</div>
                               <div className="text-[10px] uppercase tracking-wide text-gray-400">{t('studio.editAfter')}</div>
-                              <div className="whitespace-pre-wrap rounded bg-green-50 p-1.5 text-xs text-gray-800 dark:bg-green-900/20 dark:text-slate-100">{s.after}</div>
+                              <div dir="auto" className="whitespace-pre-wrap rounded bg-green-50 p-1.5 text-xs text-gray-800 dark:bg-green-900/20 dark:text-slate-100">{s.after}</div>
                               {edits && (
                                 <div className="mt-2 flex justify-end gap-2">
                                   {done ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700"><CheckCircle2 size={12} /> {t('studio.editDone')}</span>

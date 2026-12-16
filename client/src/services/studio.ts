@@ -90,6 +90,8 @@ export interface StudioProject {
 
 export interface TranslateQuote {
   estimates: Record<AiQuality, number>;
+  /** Perkiraan per bahasa tujuan (aksara non-Latin lebih boros token). */
+  byLang?: Record<string, Record<AiQuality, number>>;
   aiLeftRp: number;
   aiReady: boolean;
   words: number;
