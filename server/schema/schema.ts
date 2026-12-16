@@ -144,6 +144,8 @@ export const courses = academySchema.table("courses", {
   ntk: varchar("ntk", { length: 24 }).unique(),
   // Edisi isi kursus. Edisi baru dari Content Studio menggantikan isi kursus yang sama (NTK tetap) setelah revisinya disetujui.
   edition: integer("edition").default(1).notNull(),
+  // Bahasa isi (kode ISO 639-1). Edisi terjemahan dari Content Studio adalah kursus tersendiri dengan NTK sendiri.
+  language: varchar("language", { length: 5 }).default("id").notNull(),
   /**
    * Poin reward yang ditetapkan Creator (persen dari uang yang dibayar pembeli, Rp1.000 = 1 poin). Bisa diubah kapan saja,
    * juga sesudah terbit ("sale"); berlaku untuk pembelian berikutnya. Escrow NODE POOL = persentase yang sama.
@@ -530,11 +532,19 @@ export const studioProjects = academySchema.table("studio_projects", {
   edition: integer("edition").default(1).notNull(),
   editionOpen: boolean("edition_open").default(false).notNull(),
   archivedAt: timestamp("archived_at"),
+  // Bahasa naskah. Edisi terjemahan: proyek tersendiri yang merujuk proyek aslinya (sourceProjectId),
+  // diisi pekerjaan terjemahan latar belakang yang statusnya disimpan di `translation` (lihat shared/studio-lang.ts).
+  language: varchar("language", { length: 5 }).default("id").notNull(),
+  sourceProjectId: uuid("source_project_id").references((): AnyPgColumn => studioProjects.id, { onDelete: "set null" }),
+  translation: jsonb("translation"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [
   index("studio_projects_user_idx").on(t.userId, t.updatedAt),
   check("studio_projects_kind_ck", sql`${t.kind} in ('EBOOK', 'MANDIRI')`),
+  check("studio_projects_language_ck", sql`${t.language} in ('id', 'en', 'ms', 'es', 'ar', 'zh', 'ja', 'ko')`),
+  // Satu edisi per bahasa untuk tiap naskah asli.
+  uniqueIndex("studio_projects_source_lang_unique").on(t.sourceProjectId, t.language).where(sql`${t.sourceProjectId} is not null`),
 ]);
 
 /**

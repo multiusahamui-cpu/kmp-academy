@@ -22,6 +22,7 @@ export interface ApiCourse {
   rewardPointPercentEffective?: number;
   ntk?: string | null;
   edition?: number;
+  language?: string;
   createdAt?: string | null;
 }
 
@@ -49,5 +50,6 @@ export const mapApiCourse = (c: ApiCourse): Course => ({
   rewardPointPercentEffective: c.rewardPointPercentEffective ?? 0,
   ntk: c.ntk ?? null,
   edition: c.edition ?? 1,
+  language: c.language ?? 'id',
   createdAt: c.createdAt ?? undefined,
 });

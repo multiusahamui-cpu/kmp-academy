@@ -4,11 +4,12 @@ import crypto from "node:crypto";
 import multer from "multer";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
-import { courseRevisions, courses, enrollments, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioRentals, studioSnapshots, users } from "../schema/schema";
+import { courseRevisions, courses, enrollments, studioAiChats, studioAiUsage, studioAssets, studioMediaJobs, studioProjects, studioSnapshots, users } from "../schema/schema";
 import { successResponse, errorResponse } from "../utils/response";
 import { isCreatorUser, lapakConfig, lapakStatus } from "../lib/studio-lapak";
 import { getConfigInt } from "../lib/system-config";
 import { deletePrivate, privateAccess, putPrivate, putPublic, readPrivate } from "../lib/storage";
+import { lapakBalance } from "../lib/studio-balance";
 import { newThumbnailKey, removeOldPublicFile } from "../lib/avatar";
 import { buildEbookPdf, imageUsable } from "../lib/ebook-pdf";
 import { notifyUser } from "../lib/cards";
@@ -22,9 +23,11 @@ import {
   shrinkUpload, FAL_IMAGE_MODEL, FAL_VIDEO_MODEL, MediaError, VIDEO_DURATIONS, falConfigured, generateImage, pollVideo, sanitizeSvg, submitVideo, svgToPng, type ImageShape,
 } from "../lib/studio-media";
 import { detectImageType } from "@shared/profile";
+import { LANGS, TRANSLATE_TARGETS, isStudioLang, type TranslationState } from "@shared/studio-lang";
+import { estimateTranslation, startTranslation, unitCount } from "../lib/studio-translate";
 import { isEditableStatus, slugify, DESC_MAX } from "@shared/course";
 import {
-  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages,
+  STUDIO_KINDS, blocking, chapterText, checkEbook, checkMandiri, ebookParts, ebookText, mandiriParts, mandiriText, sessionText as sessionAskText, emptyEbook, emptyMandiri, normEbook, normMandiri, normQuestion, plainText, totalJp, withCourseImages, wordCount,
   type EbookData, type MandiriData, type StudioKind,
 } from "@shared/studio";
 
@@ -49,31 +52,13 @@ const requireLapak = async (res: any, userId: string): Promise<boolean> => {
 
 /** Kuota MB Lapak: gambar dan PDF. Klip video (video/*) tidak dihitung; dibatasi detik per bulan. */
 const usedBytes = async (userId: string): Promise<number> => {
-  const [a] = await db.select({ n: sql<number>`coalesce(sum(${studioAssets.bytes}), 0)::bigint` }).from(studioAssets)
-    .where(and(eq(studioAssets.userId, userId), sql`${studioAssets.mime} not like 'video/%'`));
+  // Edisi terjemahan memakai berkas gambar yang sama dengan naskah aslinya: setiap berkas dihitung sekali.
+  const [a] = await db.execute(sql`select coalesce(sum(bytes), 0)::bigint as n from (select distinct on (storage_key) bytes from academy.studio_assets
+    where user_id = ${userId} and mime not like 'video/%') x`).then((r: any) => (r.rows ?? r) as { n: number }[]);
   const [p] = await db.select({ n: sql<number>`coalesce(sum(${studioProjects.pdfBytes}), 0)::bigint` }).from(studioProjects).where(eq(studioProjects.userId, userId));
   return Number(a?.n ?? 0) + Number(p?.n ?? 0);
 };
 
-
-/**
- * Saldo Token AI KMP (1 token = Rp1 biaya AI): setiap sewa Lapak menambah token; semua pemakaian (teks, infografis,
- * ilustrasi, klip video) dikurangkan dari saldo yang sama sejak awal (tidak di-reset bulanan).
- * Termasuk percobaan gagal yang sudah ditagih; klip video yang masih di antrean sudah memesan tokennya.
- */
-const lapakBalance = async (userId: string) => {
-  const [g] = await db.select({
-    ai: sql<number>`coalesce(sum(${studioRentals.aiBudgetRp}), 0)::bigint`,
-    units: sql<number>`coalesce(sum(${studioRentals.months}), 0)::int`,
-  }).from(studioRentals).where(eq(studioRentals.userId, userId));
-  const [r] = await db.select({
-    spent: sql<number>`coalesce(sum(${studioAiUsage.costRp}), 0)::bigint`,
-    requests: sql<number>`count(*) filter (where ${studioAiUsage.ok})::int`,
-  }).from(studioAiUsage).where(eq(studioAiUsage.userId, userId));
-  const [q] = await db.select({ n: sql<number>`coalesce(sum(${studioMediaJobs.costRp}), 0)::bigint` }).from(studioMediaJobs)
-    .where(and(eq(studioMediaJobs.userId, userId), eq(studioMediaJobs.status, "PENDING")));
-  return { aiBudgetRp: Number(g?.ai ?? 0), lapakUnits: Number(g?.units ?? 0), spentRp: Number(r?.spent ?? 0) + Number(q?.n ?? 0), requests: Number(r?.requests ?? 0) };
-};
 
 const aiPrices = async () => {
   const [rate, imageMilli, videoMilli] = await Promise.all([
@@ -136,6 +121,7 @@ export const listProjects = async (req: any, res: any) => {
       .select({
         id: studioProjects.id, kind: studioProjects.kind, title: studioProjects.title, courseId: studioProjects.courseId, sentAt: studioProjects.sentAt, updatedAt: studioProjects.updatedAt,
         courseStatus: courses.status, courseEdition: courses.edition, edition: studioProjects.edition, editionOpen: studioProjects.editionOpen, archivedAt: studioProjects.archivedAt,
+        language: studioProjects.language, sourceProjectId: studioProjects.sourceProjectId, translation: studioProjects.translation,
         revisionPending: sql<boolean>`exists (select 1 from academy.course_revisions r where r.course_id = ${studioProjects.courseId} and r.status = 'PENDING_REVIEW')`,
       })
       .from(studioProjects).leftJoin(courses, eq(courses.id, studioProjects.courseId))
@@ -180,8 +166,12 @@ export const getProject = async (req: any, res: any) => {
     const [revision] = p.courseId ? await db.select({ id: courseRevisions.id, edition: courseRevisions.edition, status: courseRevisions.status, reviewNote: courseRevisions.reviewNote, submittedAt: courseRevisions.submittedAt, reviewedAt: courseRevisions.reviewedAt })
       .from(courseRevisions).where(and(eq(courseRevisions.courseId, p.courseId), eq(courseRevisions.projectId, p.id))).orderBy(desc(courseRevisions.submittedAt)).limit(1) : [];
     const stage = studioStage(course[0]?.status, p.editionOpen, revision?.status === "PENDING_REVIEW");
+    // Edisi bahasa lain dari naskah yang sama (asli dan terjemahannya).
+    const root = p.sourceProjectId ?? p.id;
+    const editions = await db.select({ id: studioProjects.id, language: studioProjects.language, title: studioProjects.title, translation: studioProjects.translation })
+      .from(studioProjects).where(and(eq(studioProjects.userId, u.id), sql`(${studioProjects.id} = ${root} or ${studioProjects.sourceProjectId} = ${root})`, sql`${studioProjects.id} <> ${p.id}`));
     successResponse(res, {
-      ...p, data, assets, course: course[0] ?? null, usage: use, checks: checksOf(p), stage, revision: revision ?? null,
+      ...p, data, assets, course: course[0] ?? null, usage: use, checks: checksOf(p), stage, revision: revision ?? null, editions,
       jp: p.kind === "MANDIRI" ? totalJp(data as MandiriData) : null,
     }, "Proyek Studio");
   } catch (error) {
@@ -216,9 +206,10 @@ export const deleteProject = async (req: any, res: any) => {
     if (!u) return;
     const p = await loadProject(req, res);
     if (!p) return;
+    if ((p.translation as TranslationState | null)?.status === "RUNNING") return errorResponse(res, "Naskah ini sedang diterjemahkan. Tunggu sampai selesai atau berhenti, lalu hapus.", 409);
     const assets = await db.select({ key: studioAssets.storageKey }).from(studioAssets).where(eq(studioAssets.projectId, p.id));
     await db.delete(studioProjects).where(eq(studioProjects.id, p.id));
-    for (const a of assets) await deletePrivate(a.key);
+    await deleteUnusedFiles(assets.map((a) => a.key));
     successResponse(res, null, "Proyek dihapus. Kursus yang sudah dikirim ke Academy tidak ikut terhapus.");
   } catch (error) {
     errorResponse(res, "Gagal menghapus proyek", 500, error);
@@ -287,7 +278,7 @@ export const deleteAsset = async (req: any, res: any) => {
     const a = await loadAsset(req, res);
     if (!a) return;
     await db.delete(studioAssets).where(eq(studioAssets.id, a.id));
-    await deletePrivate(a.storageKey);
+    await deleteUnusedFiles([a.storageKey]);
     successResponse(res, null, "Gambar dihapus");
   } catch (error) {
     errorResponse(res, "Gagal menghapus gambar", 500, error);
@@ -295,6 +286,22 @@ export const deleteAsset = async (req: any, res: any) => {
 };
 
 // ---------------------------------------------------------------------------- PDF E-Book
+
+/** Hapus berkas gambar Studio yang tidak lagi dipakai baris aset mana pun (edisi terjemahan berbagi berkas dengan aslinya). */
+const deleteUnusedFiles = async (keys: string[]) => {
+  for (const k of [...new Set(keys)]) {
+    const [still] = await db.select({ id: studioAssets.id }).from(studioAssets).where(eq(studioAssets.storageKey, k)).limit(1);
+    if (!still) await deletePrivate(k);
+  }
+};
+
+/** Edisi terjemahan: judul dan NTK naskah aslinya (dari kursus naskah asli bila sudah terbit). */
+const translatedFromOf = async (p: typeof studioProjects.$inferSelect): Promise<{ title: string; ntk: string | null } | undefined> => {
+  if (!p.sourceProjectId) return undefined;
+  const [src] = await db.select({ title: studioProjects.title, ntk: courses.ntk, courseTitle: courses.title }).from(studioProjects)
+    .leftJoin(courses, eq(courses.id, studioProjects.courseId)).where(eq(studioProjects.id, p.sourceProjectId)).limit(1);
+  return src ? { title: src.courseTitle ?? src.title, ntk: src.ntk ?? null } : undefined;
+};
 
 const renderPdf = async (p: typeof studioProjects.$inferSelect, author: string, ntk: string | null): Promise<Buffer> => {
   const data = normEbook(p.data);
@@ -305,7 +312,7 @@ const renderPdf = async (p: typeof studioProjects.$inferSelect, author: string, 
     if (buf && imageUsable(buf)) images.set(a.id, { buffer: buf, caption: a.caption });
   }
   const year = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric" }).format(new Date()));
-  return buildEbookPdf({ title: p.title, author, data, ntk, year, images });
+  return buildEbookPdf({ title: p.title, author, data, ntk, year, images, lang: p.language, translatedFrom: await translatedFromOf(p) });
 };
 
 export const previewPdf = async (req: any, res: any) => {
@@ -337,7 +344,7 @@ const budgetLeft = async (res: any, userId: string, need = 0, what = "permintaan
   const use = await usage(userId);
   const min = Math.max(need, 500);
   if (use.aiLeftRp < min) {
-    errorResponse(res, `Saldo Token AI KMP Anda tidak cukup untuk ${what}: perlu sekitar ${formatTokens(min)} token, sisa ${formatTokens(use.aiLeftRp)} token. Tambah Node di menu Lapak Studio untuk mengisi ulang.`, 402);
+    errorResponse(res, `Saldo Token AI KMP Anda tidak cukup untuk ${what}: perlu sekitar ${formatTokens(min)} token, sisa ${formatTokens(use.aiLeftRp)} token. Sewa Lapak lagi dengan Voucher KMP di menu Lapak Studio untuk mengisi ulang.`, 402);
     return false;
   }
   return true;
@@ -379,7 +386,7 @@ export const runAi = async (req: any, res: any) => {
         costRp: usageT ? usdToRp(claudeCostUsd(model, usageT), rate) : 0,
       });
     try {
-      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, brief, count: Number(req.body?.count) || undefined, data, quality });
+      const r = await callAi({ task, kind: p.kind as StudioKind, title, topic, index, brief, count: Number(req.body?.count) || undefined, data, quality, lang: p.language });
       let result: unknown = r.json;
       if (task === "INFOGRAPHIC") {
         let png: Buffer;
@@ -661,7 +668,7 @@ export const sendToAcademy = async (req: any, res: any) => {
       } else {
         const [row] = await tx.insert(courses).values({
           id: courseId, title: p.title, slug: `${slugify(p.title)}-${crypto.randomBytes(3).toString("hex")}`, description, instructorId: u.id, instructorName: u.name,
-          type: p.kind === "EBOOK" ? "EBOOK" : "MANDIRI", status: "DRAFT", price: 0, categoryIds: [], examEnabled: p.kind === "MANDIRI",
+          type: p.kind === "EBOOK" ? "EBOOK" : "MANDIRI", status: "DRAFT", price: 0, categoryIds: [], examEnabled: p.kind === "MANDIRI", language: p.language,
         }).returning();
         course = row;
       }
@@ -700,6 +707,10 @@ const courseStatusOf = async (p: typeof studioProjects.$inferSelect) =>
 
 /** Tolak perubahan naskah saat proyek terkunci (sedang direview atau sudah tayang tanpa edisi baru). */
 const requireEditable = async (res: any, p: typeof studioProjects.$inferSelect): Promise<boolean> => {
+  if ((p.translation as TranslationState | null)?.status === "RUNNING") {
+    errorResponse(res, "Naskah ini sedang diterjemahkan AI. Tunggu sampai selesai atau sampai terjemahan berhenti, lalu sunting.", 409);
+    return false;
+  }
   const stage = await stageOf(p, await courseStatusOf(p));
   if (stageEditable(stage)) return true;
   errorResponse(res, stage === "LIVE"
@@ -905,7 +916,7 @@ export const planStudioImages = async (req: any, res: any) => {
         costRp: costOf(model, t),
       });
     try {
-      const r = await planImages({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, context, max, quality });
+      const r = await planImages({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, context, max, quality, lang: p.language });
       const items: ImageSuggestion[] = [];
       for (const it of r.plan.items) {
         const i = it.unit - 1;
@@ -979,7 +990,7 @@ export const planStudioEdits = async (req: any, res: any) => {
     const title = typeof req.body?.title === "string" && req.body.title.trim().length >= 5 ? req.body.title.trim().slice(0, 150) : p.title;
     const costOf = (model: string, t?: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }) => (t ? usdToRp(claudeCostUsd(model, t), rate) : 0);
     try {
-      const r = await planEdits({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, review: m.content, context, max, quality });
+      const r = await planEdits({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, review: m.content, context, max, quality, lang: p.language });
       const items: EditSuggestion[] = [];
       for (const it of r.plan.items) {
         const i = it.unit - 1;
@@ -1090,7 +1101,7 @@ export const askStudioAi = async (req: any, res: any) => {
       });
     try {
       const parts = mode === "ALL" ? (isEbook ? ebookParts(data as EbookData, true) : mandiriParts(data as MandiriData, true)) : undefined;
-      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", parts, history, quality });
+      const r = await askAi({ kind: isEbook ? "EBOOK" : "MANDIRI", title, topic, mode, question, context, contextLabel: mode === "ITEM" ? `${unit} ${index + 1}` : "seluruh naskah", parts, history, quality, lang: p.language });
       const costRp = costOf(r.model, r.usage);
       const answer = r.truncated ? `${r.text}\n\n(Jawaban terpotong karena terlalu panjang. Persempit pertanyaan bila perlu.)` : r.text;
       const itemIndex = mode === "ITEM" ? index : null;
@@ -1225,7 +1236,7 @@ export const tidyItem = async (req: any, res: any) => {
       });
     let r: Awaited<ReturnType<typeof callAi>>;
     try {
-      r = await callAi({ task: "TIDY", kind, title, topic: "", index, data, quality, problems });
+      r = await callAi({ task: "TIDY", kind, title, topic: "", index, data, quality, problems, lang: p.language });
     } catch (e: any) {
       await log(false, e?.model ?? modelFor("TIDY", quality), e?.usage);
       console.warn(`[studio-ai] gagal task=TIDY user=${u.id}: ${e?.message}`);
@@ -1315,5 +1326,99 @@ export const saveAuthorProfile = async (req: any, res: any) => {
     successResponse(res, { authorBio: text }, "Profil penulis disimpan");
   } catch (error) {
     errorResponse(res, "Gagal menyimpan profil penulis", 500, error);
+  }
+};
+
+
+// ---------------------------------------------------------------------------- terjemahan
+
+/** Perkiraan biaya menerjemahkan naskah asli ini, sisa saldo, dan bahasa yang sudah punya edisi. */
+export const translateQuote = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (p.kind !== "EBOOK" || p.sourceProjectId) return errorResponse(res, "Terjemahan dibuat dari naskah asli E-Book.", 400);
+    const data = normEbook(p.data);
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const existing = await db.select({ id: studioProjects.id, language: studioProjects.language }).from(studioProjects).where(eq(studioProjects.sourceProjectId, p.id));
+    const use = await usage(u.id);
+    successResponse(res, {
+      estimates: { BEST: estimateTranslation(p.title, data, "BEST", rate), SAVER: estimateTranslation(p.title, data, "SAVER", rate) },
+      aiLeftRp: use.aiLeftRp, aiReady: use.aiReady, words: data.chapters.reduce((n, c) => n + wordCount(c.content), wordCount(`${data.preface} ${data.introduction} ${data.closing}`)),
+      targets: TRANSLATE_TARGETS.filter((l) => l !== p.language), existing,
+    }, "Perkiraan terjemahan");
+  } catch (error) {
+    errorResponse(res, "Gagal menghitung perkiraan terjemahan", 500, error);
+  }
+};
+
+/**
+ * Mulai terjemahan: salin naskah asli (beserta gambarnya, berbagi berkas) ke proyek baru berbahasa tujuan,
+ * lalu jalankan pekerjaan latar belakang. Saldo harus cukup untuk perkiraan seluruh naskah.
+ */
+export const startTranslate = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    if (p.kind !== "EBOOK" || p.sourceProjectId) return errorResponse(res, "Terjemahan dibuat dari naskah asli E-Book.", 400);
+    if (!aiConfigured()) return errorResponse(res, "Bantuan AI belum diaktifkan oleh Lembaga.", 503);
+    const lang = req.body?.lang;
+    if (!isStudioLang(lang) || !TRANSLATE_TARGETS.includes(lang) || lang === p.language) return errorResponse(res, "Pilih bahasa tujuan yang tersedia.", 400);
+    if (req.body?.confirmCost !== true) return errorResponse(res, "Setujui perkiraan biaya terjemahan dulu.", 400);
+    const quality = qualityOf(req.body?.quality);
+    const data = normEbook(p.data);
+    if (!data.chapters.some((c) => wordCount(c.content) >= 50)) return errorResponse(res, "Naskah masih kosong; tulis isinya dulu sebelum diterjemahkan.", 400);
+    const [n] = await db.select({ n: count() }).from(studioProjects).where(eq(studioProjects.userId, u.id));
+    if (Number(n?.n ?? 0) >= 50) return errorResponse(res, "Maksimal 50 proyek per Creator. Hapus proyek lama dulu.", 409);
+    const rate = await getConfigInt("studio_usd_idr_rate");
+    const need = estimateTranslation(p.title, data, quality, rate);
+    if (!(await budgetLeft(res, u.id, need, `menerjemahkan seluruh naskah ke Bahasa ${LANGS[lang].name}`))) return;
+
+    const created = await db.transaction(async (tx) => {
+      const [dup] = await tx.select({ id: studioProjects.id }).from(studioProjects).where(and(eq(studioProjects.sourceProjectId, p.id), eq(studioProjects.language, lang))).limit(1);
+      if (dup) return { dup: dup.id };
+      // Gambar: baris aset baru untuk proyek terjemahan yang menunjuk berkas yang sama; kode gambar di naskah diganti ke id baru.
+      const assets = await tx.select().from(studioAssets).where(and(eq(studioAssets.projectId, p.id), sql`${studioAssets.mime} like 'image/%'`));
+      let json = JSON.stringify(data);
+      const [row] = await tx.insert(studioProjects).values({
+        userId: u.id, kind: "EBOOK", title: p.title, data, language: lang, sourceProjectId: p.id,
+        translation: { status: "RUNNING", quality, total: unitCount(data), done: 0, costRp: 0, startedAt: new Date().toISOString() } satisfies TranslationState,
+      }).returning();
+      for (const a of assets) {
+        const [na] = await tx.insert(studioAssets).values({ projectId: row.id, userId: u.id, storageKey: a.storageKey, mime: a.mime, bytes: a.bytes, caption: a.caption, source: a.source }).returning({ id: studioAssets.id });
+        json = json.split(a.id).join(na.id);
+      }
+      await tx.update(studioProjects).set({ data: JSON.parse(json) }).where(eq(studioProjects.id, row.id));
+      return { id: row.id };
+    });
+    if ("dup" in created) return errorResponse(res, `Naskah ini sudah punya edisi Bahasa ${LANGS[lang].name}. Buka proyek itu, atau hapus dulu bila ingin menerjemahkan ulang.`, 409);
+    console.info(`[terjemah] mulai project=${created.id} dari=${p.id} lang=${lang} quality=${quality} perkiraan=${need}`);
+    startTranslation(created.id);
+    successResponse(res, { projectId: created.id }, `Terjemahan ke Bahasa ${LANGS[lang].name} dimulai. Proses berjalan di latar belakang; Anda boleh menutup halaman ini.`, 201);
+  } catch (error) {
+    errorResponse(res, "Gagal memulai terjemahan", 500, error);
+  }
+};
+
+/** Lanjutkan terjemahan yang berhenti (koneksi putus, saldo habis, atau server dimulai ulang). */
+export const resumeTranslate = async (req: any, res: any) => {
+  try {
+    const u = await loadCreator(req, res);
+    if (!u || !(await requireLapak(res, u.id))) return;
+    const p = await loadProject(req, res);
+    if (!p) return;
+    const st = p.translation as TranslationState | null;
+    if (!st || st.status === "DONE") return errorResponse(res, "Tidak ada terjemahan yang perlu dilanjutkan.", 400);
+    if (st.status === "PAUSED") {
+      await db.update(studioProjects).set({ translation: { ...st, status: "RUNNING", error: undefined }, updatedAt: new Date() }).where(eq(studioProjects.id, p.id));
+    }
+    startTranslation(p.id);
+    successResponse(res, null, "Terjemahan dilanjutkan.");
+  } catch (error) {
+    errorResponse(res, "Gagal melanjutkan terjemahan", 500, error);
   }
 };

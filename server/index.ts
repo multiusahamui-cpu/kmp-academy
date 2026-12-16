@@ -3,6 +3,7 @@ import { checkConnection } from "./db";
 import { connectSessionStore } from "./lib/session";
 import { startJobScheduler } from "./lib/job-runner";
 import { ensureLegalDrafts } from "./controllers/legalController";
+import { resumeTranslations } from "./lib/studio-translate";
 import * as dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
@@ -40,6 +41,11 @@ const startServer = async () => {
 
   // 1c. Job berkala (kedaluwarsa order, rekonsiliasi debit/VA, email notifikasi); riwayatnya di tabel job_runs
   startJobScheduler();
+
+  // 1d. Lanjutkan terjemahan E-Book Content Studio yang terhenti karena server dimulai ulang
+  resumeTranslations()
+    .then((n) => { if (n) console.log(`[terjemah] ${n} terjemahan dilanjutkan`); })
+    .catch((err) => console.error("Gagal melanjutkan terjemahan:", err));
 
   // 2. Start Express Server
   app.listen(PORT, HOST, () => {

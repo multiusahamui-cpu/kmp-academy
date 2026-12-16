@@ -179,6 +179,8 @@ export interface Course {
   rewardPointPercentEffective?: number;
   ntk?: string | null;
   edition?: number;
+  /** Bahasa isi (kode ISO 639-1); "id" = Indonesia. */
+  language?: string;
   /** Waktu dibuat (untuk urutan terbaru). */
   createdAt?: string;
   discountPercent?: number;

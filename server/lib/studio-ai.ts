@@ -7,6 +7,19 @@ import type { EbookData, MandiriData, StudioQuestion } from "@shared/studio";
 import { NEED_SOURCE, normEbook, normMandiri, normQuestion, tidyInput } from "@shared/studio";
 export { tidyInput };
 import { qualityFor, type AiQuality } from "@shared/studio-tokens";
+import { LANGS, isStudioLang } from "@shared/studio-lang";
+
+/**
+ * Catatan bahasa untuk edisi terjemahan (proyek berbahasa selain Indonesia). WRITE: teks naskah ditulis dalam bahasa edisi.
+ * ANSWER: Tanya AI menjawab Creator dalam Bahasa Indonesia, tetapi kutipan dan contoh perbaikan naskah dalam bahasa edisi.
+ */
+export const langNote = (lang: string | undefined, mode: "WRITE" | "ANSWER"): string => {
+  if (!lang || lang === "id" || !isStudioLang(lang)) return "";
+  const l = LANGS[lang];
+  return mode === "WRITE"
+    ? `\n\nPENTING — BAHASA NASKAH: ini edisi Bahasa ${l.name} (${l.english}). Semua teks yang masuk ke naskah (termasuk judul, keterangan gambar, dan teks di dalam infografis) ditulis dalam bahasa ${l.english} yang baku dan alami. Aturan "Bahasa Indonesia baku sesuai KBBI" diganti kaidah baku bahasa itu; pertahankan istilah yang sudah dipakai di naskah. Penjelasan untuk Creator (bila ada) tetap dalam Bahasa Indonesia.`
+    : `\n\nCatatan: naskah ini edisi Bahasa ${l.name} (${l.english}). Jawab Creator dalam Bahasa Indonesia, tetapi kutipan dan contoh perbaikan teks naskah ditulis dalam bahasa ${l.english}, dan nilai kebahasaan menurut kaidah bahasa itu.`;
+};
 
 export const aiConfigured = (): boolean => !!process.env.ANTHROPIC_API_KEY;
 
@@ -57,6 +70,8 @@ export interface AiRequest {
   quality?: AiQuality;
   /** TIDY: masalah dari daftar periksa untuk bab/sesi ini. */
   problems?: string[];
+  /** Bahasa naskah (edisi terjemahan); bawaan Indonesia. */
+  lang?: string;
 }
 
 const outlineEbook = (r: AiRequest) => `Buat kerangka E-Book.
@@ -281,7 +296,7 @@ export const callAi = async (r: AiRequest): Promise<AiResult> => {
     model,
     max_tokens: 32000,
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: user }],
+    messages: [{ role: "user", content: user + langNote(r.lang, "WRITE") }],
     output_config: { effort: writes ? "medium" : "low" },
     ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
   }, `task=${r.task} model=${model}`);
@@ -337,6 +352,7 @@ export interface AskRequest {
   parts?: { label: string; text: string }[];
   history: { role: "USER" | "AI"; content: string }[];
   quality?: AiQuality;
+  lang?: string;
 }
 
 export interface AskResult { text: string; model: string; truncated: boolean; usage: AiResult["usage"] }
@@ -404,7 +420,7 @@ export const askAi = async (r: AskRequest): Promise<AskResult> => {
   const ctx = r.context.trim()
     ? `\n\n<naskah bagian="${r.contextLabel}">\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>`
     : "";
-  messages.push({ role: "user", content: `${head}${ctx}\n\nPertanyaan/permintaan Creator:\n${r.question}` });
+  messages.push({ role: "user", content: `${head}${ctx}\n\nPertanyaan/permintaan Creator:\n${r.question}${langNote(r.lang, "ANSWER")}` });
   return askCall(model, r.kind, messages, r.mode === "FREE" ? 6000 : r.mode === "ALL" ? 24000 : 12000, r.mode === "FREE" ? "low" : "medium", `task=ASK mode=${r.mode} model=${model}`);
 };
 
@@ -422,7 +438,7 @@ const reviewByParts = async (r: AskRequest, model: string, head: string, history
     try {
       const res = await askCall(model, r.kind, [{
         role: "user",
-        content: `${head}\n\n<naskah bagian="${p.label}">\n${p.text.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nIni salah satu bagian dari seluruh naskah. Permintaan Creator untuk seluruh naskah:\n${r.question}\n\nTuliskan HANYA temuan untuk bagian ini (tanpa pembukaan dan penutup), paling banyak sekitar 300 kata: temuan terpenting dulu, masing-masing dengan lokasi (${unit} X › subbab › paragraf N, kutip 5–8 kata awal paragraf) dan contoh perbaikan konkret. Bila tidak ada masalah berarti, tulis satu kalimat penilaian.`,
+        content: `${head}\n\n<naskah bagian="${p.label}">\n${p.text.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nIni salah satu bagian dari seluruh naskah. Permintaan Creator untuk seluruh naskah:\n${r.question}${langNote(r.lang, "ANSWER")}\n\nTuliskan HANYA temuan untuk bagian ini (tanpa pembukaan dan penutup), paling banyak sekitar 300 kata: temuan terpenting dulu, masing-masing dengan lokasi (${unit} X › subbab › paragraf N, kutip 5–8 kata awal paragraf) dan contoh perbaikan konkret. Bila tidak ada masalah berarti, tulis satu kalimat penilaian.`,
       }], 8000, "medium", `task=ASK mode=ALL bagian="${p.label}" model=${model}`);
       usage = addUsage(usage, res.usage);
       usedModel = res.model;
@@ -441,7 +457,7 @@ const reviewByParts = async (r: AskRequest, model: string, head: string, history
   try {
     const sum = await askCall(model, r.kind, [...history, {
       role: "user",
-      content: `${head}\n\nAnda sudah memeriksa seluruh naskah per bagian. Berikut temuan per bagian:\n<temuan>\n${notes}\n</temuan>${missing}\n\nPermintaan Creator:\n${r.question}\n\nSusun satu jawaban utuh untuk Creator dari temuan di atas, mengikuti cara menjawab saat memeriksa naskah (penilaian umum, temuan terpenting dengan lokasinya, 3 langkah perbaikan paling berdampak). Paling banyak sekitar 900 kata.${failed.length ? " Sebutkan di akhir bagian yang belum terperiksa dan sarankan memeriksanya per bab/sesi." : ""}`,
+      content: `${head}\n\nAnda sudah memeriksa seluruh naskah per bagian. Berikut temuan per bagian:\n<temuan>\n${notes}\n</temuan>${missing}\n\nPermintaan Creator:\n${r.question}\n\nSusun satu jawaban utuh untuk Creator dari temuan di atas, mengikuti cara menjawab saat memeriksa naskah (penilaian umum, temuan terpenting dengan lokasinya, 3 langkah perbaikan paling berdampak). Paling banyak sekitar 900 kata.${langNote(r.lang, "ANSWER")}${failed.length ? " Sebutkan di akhir bagian yang belum terperiksa dan sarankan memeriksanya per bab/sesi." : ""}`,
     }], 16000, "medium", `task=ASK mode=ALL rangkuman model=${model}`);
     return { text: sum.text, truncated: sum.truncated, model: sum.model, usage: addUsage(usage, sum.usage) };
   } catch (e: any) {
@@ -463,6 +479,7 @@ export interface ImagePlanRequest {
   /** Paling banyak usulan yang diminta. */
   max: number;
   quality?: AiQuality;
+  lang?: string;
 }
 
 export interface ImagePlanRaw { intro: string; items: { unit: number; para: number; anchor: string; kind: string; brief: string; caption: string; reason: string }[] }
@@ -491,7 +508,7 @@ export const planImages = async (r: ImagePlanRequest): Promise<{ plan: ImagePlan
     model,
     max_tokens: 8000,
     system: [{ type: "text", text: PLAN_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: `${head}\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nBerikan paling banyak ${r.max} usulan gambar, urut dari yang paling membantu pembaca.` }],
+    messages: [{ role: "user", content: `${head}\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nBerikan paling banyak ${r.max} usulan gambar, urut dari yang paling membantu pembaca.${langNote(r.lang, "WRITE")}` }],
     output_config: { effort: "medium" },
     ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
   }, `task=IMAGE_PLAN model=${model}`);
@@ -527,6 +544,7 @@ export interface EditPlanRequest {
   context: string;
   max: number;
   quality?: AiQuality;
+  lang?: string;
 }
 
 export interface EditPlanRaw { intro: string; items: { unit: number; para: number; anchor: string; after: string; reason: string }[] }
@@ -552,7 +570,7 @@ export const planEdits = async (r: EditPlanRequest): Promise<{ plan: EditPlanRaw
     model,
     max_tokens: 24000,
     system: [{ type: "text", text: EDIT_SYSTEM(r.kind), cache_control: { type: "ephemeral" } }],
-    messages: [{ role: "user", content: `${head}\n\n<hasil_pemeriksaan>\n${r.review.slice(0, 20_000)}\n</hasil_pemeriksaan>\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nTerapkan usulan dari hasil pemeriksaan di atas, paling banyak ${r.max} paragraf, urut dari yang paling berdampak.` }],
+    messages: [{ role: "user", content: `${head}\n\n<hasil_pemeriksaan>\n${r.review.slice(0, 20_000)}\n</hasil_pemeriksaan>\n\n<naskah>\n${r.context.slice(0, ASK_CONTEXT_MAX)}\n</naskah>\n\nTerapkan usulan dari hasil pemeriksaan di atas, paling banyak ${r.max} paragraf, urut dari yang paling berdampak.${langNote(r.lang, "WRITE")}` }],
     output_config: { effort: "medium" },
     ...(model.startsWith("claude-sonnet") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
   }, `task=EDIT_PLAN model=${model}`);

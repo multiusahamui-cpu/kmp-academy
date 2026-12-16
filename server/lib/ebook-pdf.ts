@@ -2,6 +2,7 @@
 // daftar isi otomatis dengan nomor halaman (dua lintasan), penomoran bab/subbab/gambar, kotak Contoh/Perhatian, bookmark.
 // Memakai huruf standar PDF (Times/Helvetica) agar tidak bergantung pada berkas huruf di server.
 import zlib from "node:zlib";
+import { pdfLabels } from "@shared/studio-lang";
 import PDFDocument from "pdfkit";
 import type { EbookData } from "@shared/studio";
 
@@ -67,6 +68,10 @@ export interface EbookPdfInput {
   ntk: string | null;
   year: number;
   images: Map<string, { buffer: Buffer; caption: string | null }>;
+  /** Bahasa edisi (label tetap di PDF mengikuti bahasa ini). Bawaan "id". */
+  lang?: string;
+  /** Edisi terjemahan: judul dan NTK edisi aslinya, dicetak di halaman hak cipta. */
+  translatedFrom?: { title: string; ntk: string | null };
 }
 
 interface TocEntry { label: string; level: 1 | 2; page: number }
@@ -134,6 +139,8 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     doc.on("error", reject);
 
     const d = input.data;
+    const L = pdfLabels(input.lang ?? "id");
+    const sortLocale = input.lang ?? "id";
     const toc: TocEntry[] = [];
     const chapterOfPage = new Map<number, string>();
     let arabicStart = -1;
@@ -239,7 +246,7 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
         pdf.image(opened, doc.page.margins.left + (width() - size.w) / 2, top, { width: size.w, height: size.h });
         doc.x = doc.page.margins.left;
         doc.y = top + size.h + 5;
-        const cap = `Gambar ${chapterNo ? `${chapterNo}.` : ""}${counters.fig} ${b.caption || img.caption || ""}`.trim();
+        const cap = `${L.figure} ${chapterNo ? `${chapterNo}.` : ""}${counters.fig} ${b.caption || img.caption || ""}`.trim();
         doc.font(SANS).fontSize(9).text(pdfSafe(cap), doc.page.margins.left, doc.y, { width: width(), align: "center" });
         doc.moveDown(0.8);
       }
@@ -303,28 +310,29 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     doc.font(HEAD).fontSize(20).text(pdfSafe(input.title), PAGE.margins.left, 50 * MM, { width: width(), align: "center" });
     if (d.subtitle) doc.moveDown(0.4).font(SANS).fontSize(12).text(pdfSafe(d.subtitle), { width: width(), align: "center" });
     doc.moveDown(2).font(SANS).fontSize(12).text(pdfSafe(input.author), { width: width(), align: "center" });
-    doc.moveDown(3).font(SANS).fontSize(9.5).text(pdfSafe(`Sasaran pembaca: ${d.audience}`), { width: width(), align: "center" });
-    doc.text(`Tingkat: ${d.level.charAt(0) + d.level.slice(1).toLowerCase()}`, { width: width(), align: "center" });
+    doc.moveDown(3).font(SANS).fontSize(9.5).text(pdfSafe(`${L.audience}: ${d.audience}`), { width: width(), align: "center" });
+    doc.text(pdfSafe(`${L.level}: ${L.levels[d.level] ?? d.level.charAt(0) + d.level.slice(1).toLowerCase()}`), { width: width(), align: "center" });
 
     // ---- 3. Hak cipta
     newPage();
     doc.font(SANS).fontSize(8.5);
     const legal = [
       pdfSafe(input.title), d.subtitle ? pdfSafe(d.subtitle) : "", "",
-      `Hak cipta © ${input.year} ${pdfSafe(input.author)}`, "Hak cipta dilindungi undang-undang.", "",
-      "Diterbitkan oleh KMP Academy (academy.digitalcoop.id).", pdfSafe(d.edition || "Edisi 1"), "",
-      `Nomor Terbitan KMP (NTK): ${input.ntk ?? "diberikan saat terbit"}`, "NTK adalah nomor katalog internal KMP Academy, bukan ISBN.", "",
-      "Dilarang memperbanyak, mengedarkan, atau menjual sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan KMP Academy.",
+      `${L.copyright} © ${input.year} ${pdfSafe(input.author)}`, L.rightsReserved, "",
+      L.publishedBy, pdfSafe(d.edition || L.defaultEdition), "",
+      pdfSafe(L.ntk(input.ntk)), L.ntkNote, "",
+      ...(input.translatedFrom ? [pdfSafe(L.translatedFrom(input.translatedFrom.title, input.translatedFrom.ntk)), L.translatedNote, ""] : []),
+      L.prohibited,
     ].filter((x, i, a) => !(x === "" && a[i - 1] === ""));
     doc.text(legal.join("\n"), PAGE.margins.left, doc.page.height - PAGE.margins.bottom - 70 * MM, { width: width(), lineGap: 2 });
 
     // ---- 4. Kata pengantar
-    newPage(); sectionTitle("Kata Pengantar", "Kata Pengantar"); paragraphs(d.preface);
+    newPage(); sectionTitle(L.preface, L.preface); paragraphs(d.preface);
 
     // ---- 5. Daftar isi (ruang dicadangkan; diisi pada lintasan kedua)
     newPage();
-    doc.outline.addItem("Daftar Isi");
-    doc.font(HEAD).fontSize(18).fillColor(ACCENT).text("Daftar Isi", PAGE.margins.left, doc.y, { width: width() }); doc.fillColor("black").moveDown(0.8);
+    doc.outline.addItem(pdfSafe(L.contents));
+    doc.font(HEAD).fontSize(18).fillColor(ACCENT).text(pdfSafe(L.contents), PAGE.margins.left, doc.y, { width: width() }); doc.fillColor("black").moveDown(0.8);
     const tocDraw = (entries: { label: string; level: 1 | 2 }[], nums: string[]) => {
       entries.forEach((e, i) => {
         ensure(16);
@@ -341,68 +349,68 @@ const renderOnce = (input: EbookPdfInput, tocNumbers: string[] | null): Promise<
     };
 
     // Isi daftar isi ditentukan dari struktur naskah (sama pada kedua lintasan), jadi jumlah halamannya tetap.
-    const planned: { label: string; level: 1 | 2 }[] = [{ label: "Kata Pengantar", level: 1 }, { label: "Pendahuluan", level: 1 }];
+    const planned: { label: string; level: 1 | 2 }[] = [{ label: L.preface, level: 1 }, { label: L.introduction, level: 1 }];
     d.chapters.forEach((c, i) => {
-      planned.push({ label: `Bab ${i + 1} ${c.title}`, level: 1 });
+      planned.push({ label: `${L.chapter} ${i + 1} ${c.title}`, level: 1 });
       let sub = 0;
       for (const b of parseBlocks(c.content)) if (b.t === "h2") planned.push({ label: `${i + 1}.${++sub} ${b.text}`, level: 2 });
     });
-    planned.push({ label: "Penutup", level: 1 });
-    if (d.references.some((r) => r.trim())) planned.push({ label: "Daftar Pustaka", level: 1 });
-    if (d.glossary.length) planned.push({ label: "Glosarium", level: 1 });
-    d.appendices.forEach((a, i) => planned.push({ label: `Lampiran ${String.fromCharCode(65 + i)} ${a.title}`, level: 1 }));
-    planned.push({ label: "Tentang Penulis", level: 1 });
+    planned.push({ label: L.closing, level: 1 });
+    if (d.references.some((r) => r.trim())) planned.push({ label: L.references, level: 1 });
+    if (d.glossary.length) planned.push({ label: L.glossary, level: 1 });
+    d.appendices.forEach((a, i) => planned.push({ label: `${L.appendix} ${String.fromCharCode(65 + i)} ${a.title}`, level: 1 }));
+    planned.push({ label: L.aboutAuthor, level: 1 });
     tocDraw(planned, tocNumbers ?? []);
 
     // ---- 7. Pendahuluan (Arab mulai 1)
     newPage();
     arabicStart = pageIndex();
-    sectionTitle("Pendahuluan", "Pendahuluan"); paragraphs(d.introduction);
+    sectionTitle(L.introduction, L.introduction); paragraphs(d.introduction);
 
     // ---- 8. Bab
     d.chapters.forEach((c, i) => {
       const n = i + 1;
-      currentChapter = `Bab ${n} ${c.title}`;
+      currentChapter = `${L.chapter} ${n} ${c.title}`;
       newPage();
-      toc.push({ label: `Bab ${n} ${c.title}`, level: 1, page: pageIndex() });
-      doc.outline.addItem(pdfSafe(`Bab ${n} ${c.title}`));
-      doc.font(SANS).fontSize(10).fillColor(ACCENT).text(`BAB ${n}`, PAGE.margins.left, doc.y, { width: width(), characterSpacing: 1.5 });
+      toc.push({ label: `${L.chapter} ${n} ${c.title}`, level: 1, page: pageIndex() });
+      doc.outline.addItem(pdfSafe(`${L.chapter} ${n} ${c.title}`));
+      doc.font(SANS).fontSize(10).fillColor(ACCENT).text(pdfSafe(`${L.chapter.toUpperCase()} ${n}`), PAGE.margins.left, doc.y, { width: width(), characterSpacing: 1.5 });
       doc.font(HEAD).fontSize(18).text(pdfSafe(c.title), { width: width() }).fillColor("black").moveDown(0.8);
-      bulletsTitled("Tujuan bab", c.objectives);
+      bulletsTitled(L.objectives, c.objectives);
       if (c.intro.trim()) paragraphs(c.intro);
       const counters = { fig: 0, sub: 0, subsub: 0 };
       for (const b of parseBlocks(c.content)) {
         if (b.t === "p") rich(b.text); else blockRender(b, n, counters);
       }
-      box("Contoh / Studi Kasus", c.example, ACCENT);
-      box("Perhatian", c.caution, "#9a3412");
-      bulletsTitled("Rangkuman", c.summary);
-      bulletsTitled("Latihan dan Refleksi", c.exercises, true);
+      box(L.example, c.example, ACCENT);
+      box(L.caution, c.caution, "#9a3412");
+      bulletsTitled(L.summary, c.summary);
+      bulletsTitled(L.exercises, c.exercises, true);
     });
     currentChapter = "";
 
     // ---- 9-13. Bagian belakang
-    newPage(); sectionTitle("Penutup", "Penutup"); paragraphs(d.closing);
-    const refs = d.references.filter((r) => r.trim()).sort((a, b) => a.localeCompare(b, "id"));
+    newPage(); sectionTitle(L.closing, L.closing); paragraphs(d.closing);
+    const refs = d.references.filter((r) => r.trim()).sort((a, b) => a.localeCompare(b, sortLocale));
     if (refs.length) {
-      newPage(); sectionTitle("Daftar Pustaka", "Daftar Pustaka");
+      newPage(); sectionTitle(L.references, L.references);
       for (const r of refs) { ensure(30); doc.font(BODY).fontSize(10.5).text(pdfSafe(r), PAGE.margins.left + 7 * MM, doc.y, { width: width() - 7 * MM, indent: -7 * MM, lineGap: 2 }); doc.moveDown(0.4); }
     }
     if (d.glossary.length) {
-      newPage(); sectionTitle("Glosarium", "Glosarium");
-      for (const g of [...d.glossary].sort((a, b) => a.term.localeCompare(b.term, "id"))) {
+      newPage(); sectionTitle(L.glossary, L.glossary);
+      for (const g of [...d.glossary].sort((a, b) => a.term.localeCompare(b.term, sortLocale))) {
         ensure(30);
         doc.font(BODY_B).fontSize(10.5).text(pdfSafe(g.term), PAGE.margins.left, doc.y, { continued: true }).font(BODY).text(pdfSafe(`: ${g.definition}`), { width: width(), lineGap: 2 });
         doc.moveDown(0.3);
       }
     }
     d.appendices.forEach((a, i) => {
-      const label = `Lampiran ${String.fromCharCode(65 + i)} ${a.title}`;
+      const label = `${L.appendix} ${String.fromCharCode(65 + i)} ${a.title}`;
       newPage(); sectionTitle(label, label);
       const counters = { fig: 0, sub: 0, subsub: 0 };
       for (const b of parseBlocks(a.content)) blockRender(b, 0, counters);
     });
-    newPage(); sectionTitle("Tentang Penulis", "Tentang Penulis"); paragraphs(d.aboutAuthor);
+    newPage(); sectionTitle(L.aboutAuthor, L.aboutAuthor); paragraphs(d.aboutAuthor);
 
     // ---- Sampul belakang (tanpa nomor halaman): gambar pilihan Creator memenuhi halaman terakhir.
     const backImg = d.backCoverAssetId ? input.images.get(d.backCoverAssetId) : undefined;
