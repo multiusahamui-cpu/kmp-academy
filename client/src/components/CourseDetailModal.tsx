@@ -4,9 +4,8 @@ import { Course, CourseType } from '../types';
 import { X, PlayCircle, Clock, User, Star, ShoppingBag, Heart, Globe2 } from 'lucide-react';
 import { useT } from '../i18n';
 import { courseApi } from '../services/api';
-import { LANGS, isStudioLang } from '@shared/studio-lang';
+import { langNative as nativeName } from '@shared/content-lang';
 
-const nativeName = (code: string) => (isStudioLang(code) ? LANGS[code].native : code.toUpperCase());
 
 interface CourseDetailModalProps {
   course: Course;

@@ -54,7 +54,7 @@ export const getLandingSummary = async (_req: any, res: any) => {
 
     const top = await db
       .select({
-        id: courses.id, title: courses.title, thumbnail: courses.thumbnail, type: courses.type, price: courses.price,
+        id: courses.id, title: courses.title, thumbnail: courses.thumbnail, type: courses.type, price: courses.price, language: courses.language,
         categoryIds: courses.categoryIds, studentsEnrolled: enrolledCount,
       })
       .from(courses)
@@ -83,7 +83,7 @@ export const getLandingSummary = async (_req: any, res: any) => {
       courses: top.map((c) => {
         const a = autos.get(c.id);
         return {
-          id: c.id, title: c.title, thumbnail: c.thumbnail, type: c.type, price: c.price,
+          id: c.id, title: c.title, thumbnail: c.thumbnail, type: c.type, price: c.price, language: c.language,
           finalPrice: applyPercent(c.price, a?.percent ?? 0), discountPercent: a?.percent ?? 0,
           studentsEnrolled: c.studentsEnrolled,
           categories: (c.categoryIds ?? []).map((id) => catName.get(id)).filter((n): n is string => Boolean(n)).slice(0, 2),

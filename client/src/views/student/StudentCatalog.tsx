@@ -3,7 +3,9 @@ import { CardSkeleton } from "../../components/Skeleton";
 import React, { useCallback, useEffect, useState } from 'react';
 import { Play, Heart, Filter, X, Award, Key, CheckCircle, Info, Gift } from 'lucide-react';
 import { CourseType, Course, WishlistItem } from '../../types';
-import { ContentTypeBadge, RewardBadge, rewardPointsFor } from '../../components/ContentBadges';
+import { ContentTypeBadge, LangBadge, RewardBadge, rewardPointsFor } from '../../components/ContentBadges';
+import { countLangs, langMatchesQuery, langNative, resolveContentLang } from '@shared/content-lang';
+import { browserLangs, loadContentLang, onContentLangChange, saveContentLang } from '../../services/contentLang';
 import ExamRoom from './ExamRoom';
 import CourseDetailModal from '../../components/CourseDetailModal';
 import CheckoutModal from '../../components/CheckoutModal';
@@ -33,6 +35,9 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
   const [typeFilter, setTypeFilter] = useState<'ALL' | CourseType>('ALL');
   const [rewardOnly, setRewardOnly] = useState(false);
   const [search, setSearch] = useState('');
+  // Bahasa isi: null = belum dipilih di sesi ini (pakai pilihan tersimpan / bahasa browser).
+  const [langPick, setLangPick] = useState<string | null>(null);
+  useEffect(() => onContentLangChange(setLangPick), []);
   const [sortBy, setSortBy] = useState<'newest' | 'rewardPct' | 'rewardPts' | 'popular' | 'cheap'>('newest');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [activeExamCourseId, setActiveExamCourseId] = useState<string | null>(null);
@@ -84,17 +89,26 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
   // Filter Logic: status → kategori → jenis konten → berpoin → pencarian, lalu urutan.
   const priceOf = (c: Course) => c.finalPrice ?? c.price;
   const pointsOf = (c: Course) => rewardPointsFor(priceOf(c), c.rewardPointPercentEffective ?? 0);
-  const baseCourses = courses.filter(c => {
+  const shelf = courses.filter(c => {
     if (!enrolledOnly && c.status !== 'PUBLISHED') return false;
     if (selectedCategory && !c.categoryIds?.includes(selectedCategory)) return false;
     return true;
   });
+  // Bahasa isi (hanya di Etalase): pilihan disimpan di browser; tanpa pilihan, bahasa browser bila ada kontennya.
+  const langCounts = countLangs(courses.filter((c) => enrolledOnly || c.status === 'PUBLISHED').map((c) => c.language ?? 'id'));
+  const multiLang = langCounts.length > 1;
+  const contentLang = enrolledOnly || !multiLang ? 'ALL' : langPick ?? resolveContentLang(loadContentLang(), browserLangs(), langCounts.map((l) => l.code));
+  const pickLang = (v: string) => { setLangPick(v); saveContentLang(v); };
+  // Pilihan otomatis dari bahasa browser disimpan, agar pemilih di navbar menampilkan bahasa yang sama.
+  useEffect(() => { if (langPick === null && contentLang !== 'ALL' && loadContentLang() === null) saveContentLang(contentLang); }, [langPick, contentLang]);
+  const shelfLangCounts = countLangs(shelf.map((c) => c.language ?? 'id'));
+  const baseCourses = shelf.filter((c) => contentLang === 'ALL' || (c.language ?? 'id') === contentLang);
   const typeCounts = baseCourses.reduce<Record<string, number>>((m, c) => { m[c.type] = (m[c.type] ?? 0) + 1; return m; }, {});
   const q = search.trim().toLowerCase();
   const filteredCourses = baseCourses
     .filter(c => (typeFilter === 'ALL' || c.type === typeFilter)
       && (!rewardOnly || ((c.rewardPointPercentEffective ?? 0) > 0 && priceOf(c) > 0))
-      && (!q || c.title.toLowerCase().includes(q) || c.instructor.toLowerCase().includes(q)))
+      && (!q || c.title.toLowerCase().includes(q) || c.instructor.toLowerCase().includes(q) || langMatchesQuery(c.language ?? 'id', q)))
     .sort((a, b) => {
       switch (sortBy) {
         case 'rewardPct': return (b.rewardPointPercentEffective ?? 0) - (a.rewardPointPercentEffective ?? 0) || pointsOf(b) - pointsOf(a);
@@ -263,6 +277,20 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
          <div className="flex-1">
             {!enrolledOnly && (
                <div className="mb-5 space-y-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                  {multiLang && (
+                     <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-gray-500 dark:text-slate-400">{t('catalog.fLang')}</span>
+                        {[{ code: 'ALL', count: shelf.length }, ...shelfLangCounts].map((l) => (
+                           <button key={l.code} type="button" onClick={() => pickLang(l.code)} title={l.code === 'ALL' ? undefined : l.code.toUpperCase()}
+                              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${contentLang === l.code ? 'border-sky-600 bg-sky-600 text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                              {l.code === 'ALL' ? t('catalog.fLangAll') : langNative(l.code)} <span className="ml-1 opacity-75">{l.count}</span>
+                           </button>
+                        ))}
+                        {contentLang !== 'ALL' && !shelfLangCounts.some((l) => l.code === contentLang) && (
+                           <button type="button" onClick={() => pickLang(contentLang)} className="rounded-full border border-sky-600 bg-sky-600 px-3 py-1 text-xs font-semibold text-white">{langNative(contentLang)} <span className="ml-1 opacity-75">0</span></button>
+                        )}
+                     </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
                      {(['ALL', CourseType.EBOOK, CourseType.MANDIRI, CourseType.WORKSHOP, ...(typeCounts[CourseType.CERTIFICATION] ? [CourseType.CERTIFICATION] : [])] as const).map((k) => (
                         <button key={k} type="button" onClick={() => setTypeFilter(k)}
@@ -285,7 +313,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                      </label>
                   </div>
                   <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
-                     <span>{t('catalog.fCount', { n: filteredCourses.length })}</span>
+                     <span>{t('catalog.fCount', { n: filteredCourses.length })}{contentLang !== 'ALL' && filteredCourses.length === 0 && shelf.length > 0 && <> · <button type="button" onClick={() => pickLang('ALL')} className="font-semibold text-sky-700 hover:underline dark:text-sky-300">{t('catalog.fLangShowAll')}</button></>}</span>
                      {filtersActive && <button type="button" onClick={() => { setTypeFilter('ALL'); setRewardOnly(false); setSearch(''); setSortBy('newest'); }} className="font-semibold text-red-500 hover:underline">{t('catalog.fReset')}</button>}
                   </div>
                </div>
@@ -359,7 +387,7 @@ const StudentCatalog: React.FC<StudentCatalogProps> = ({
                            
                            <div className="p-5 flex-1 flex flex-col">
                               <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-                                 <ContentTypeBadge type={course.type} />
+                                 <span className="flex flex-wrap items-center gap-1"><ContentTypeBadge type={course.type} />{multiLang && <LangBadge code={course.language} />}</span>
                                  {enrolledOnly ? <span className="text-xs text-green-600 font-bold">{t('catalog.running')}</span> : <RewardBadge percent={course.rewardPointPercentEffective} price={priceOf(course)} />}
                               </div>
                               <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2 leading-tight">{course.title}</h3>
