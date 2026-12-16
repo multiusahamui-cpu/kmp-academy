@@ -1,0 +1,2 @@
+ALTER TABLE "academy_node"."bonus_claims" DROP CONSTRAINT "node_bonus_claims_status_ck";--> statement-breakpoint
+ALTER TABLE "academy_node"."bonus_claims" ADD CONSTRAINT "node_bonus_claims_status_ck" CHECK ("academy_node"."bonus_claims"."status" in ('PENDING', 'PAID', 'FAILED', 'HELD'));

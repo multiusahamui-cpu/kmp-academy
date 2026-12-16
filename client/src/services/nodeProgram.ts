@@ -72,7 +72,7 @@ export interface NodeRuleVersion {
 export type PayoutMode = "AUTO" | "MANUAL";
 
 export interface BonusClaim {
-  id: string; amount: number; status: "PENDING" | "PAID" | "FAILED"; source: "AUTO" | "MANUAL";
+  id: string; amount: number; status: "PENDING" | "PAID" | "FAILED" | "HELD"; source: "AUTO" | "MANUAL";
   businessDate: string | null; failReason: string | null; createdAt: string;
 }
 
@@ -161,6 +161,17 @@ export interface EscrowData extends EscrowSummary {
   poolPosition?: number | null;
 }
 
+/** Cakupan dana NODE POOL terhadap kewajiban bonus (lihat shared/escrow-coverage). */
+export interface EscrowCoverage {
+  level: "OK" | "WARN" | "CRITICAL" | "UNKNOWN";
+  funds: number | null; liability: number; pct: number | null; shortfall: number; warnPct: number;
+  poolBalance: number | null; undeposited: number; outstanding: number;
+  pending: { count: number; amount: number }; held: { count: number; amount: number };
+  hold: boolean; holding: boolean;
+  heldClaims: { id: string; userName: string; amount: number; createdAt: string }[];
+  warnRange: { min: number; max: number; def: number };
+}
+
 export interface NodeSponsorInfo {
   firstPurchase: boolean;
   suggestedCode: string | null;
@@ -216,6 +227,10 @@ export const nodeProgramApi = {
   superSetPairingInterval: (minutes: number) => api.put("/superadmin/node-pairing-interval", { minutes }),
   superTreeOverview: () => api.get("/superadmin/node-tree"),
   superEscrow: () => api.get("/superadmin/node-escrow"),
+  superCoverage: async () => (await api.get("/superadmin/node-escrow/coverage")).data.data as EscrowCoverage,
+  superCoverageSave: (data: { warnPct: number; hold: boolean }) => api.put("/superadmin/node-escrow/coverage", data),
+  superReleaseClaim: (id: string) => api.post(`/superadmin/node-claims/${id}/release`),
+  superCancelClaim: (id: string, note: string) => api.post(`/superadmin/node-claims/${id}/cancel`, { note }),
   superEscrowDeposit: (data: { amount: number; reference: string; note?: string }) => api.post("/superadmin/node-escrow/deposits", data),
   superEscrowWithdraw: (data: { amount: number; reference: string; note?: string }) => api.post("/superadmin/node-escrow/withdrawals", data),
   superSetTreeRoot: (userId: string) => api.post("/superadmin/node-tree/root", { userId, confirm: "TETAPKAN ROOT" }),

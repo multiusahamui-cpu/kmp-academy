@@ -84,7 +84,7 @@ export default function BonusWithdrawal() {
 
 function HistoryRow({ item, t }: { item: BonusClaim; t: (k: string, v?: any) => string }) {
   const tone = item.status === "PAID" ? "bg-digitalcoop-100 text-digitalcoop-800 dark:bg-slate-800 dark:text-digitalcoop-200"
-    : item.status === "PENDING" ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"
+    : item.status === "PENDING" || item.status === "HELD" ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"
     : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300";
   return (
     <div className="flex flex-wrap justify-between gap-3 rounded-xl border p-3 dark:border-slate-700">
@@ -92,6 +92,7 @@ function HistoryRow({ item, t }: { item: BonusClaim; t: (k: string, v?: any) => 
         <p className="font-semibold">{rupiah(item.amount)} <span className="text-xs font-normal text-gray-500">· {item.source === "AUTO" ? t('wal.bwSrcAuto', { d: item.businessDate ?? "" }) : t('wal.bwSrcManual')}</span></p>
         <p className="text-xs text-gray-500">{new Date(item.createdAt).toLocaleString("id-ID")}</p>
         {item.status === "FAILED" && item.failReason && <p className="text-xs text-red-600">{t('wal.bwFailedNote', { r: item.failReason })}</p>}
+        {item.status === "HELD" && <p className="text-xs text-amber-700 dark:text-amber-300">{t('wal.bwHeldNote')}</p>}
       </div>
       <span className={`h-fit rounded px-2 py-1 text-xs font-bold ${tone}`}>{t(`wal.bwSt${item.status}`)}</span>
     </div>

@@ -2,6 +2,8 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "../db";
 import { nodeAccounts, nodeBonusClaims, nodeBonusLedger, nodeRuleVersions, nodeSettings, users } from "../schema/schema";
 import { BridgeError, bridge } from "./digitalcoop-bridge";
+import { payoutsOnHold } from "./escrow-coverage";
+import { getSetting, setSetting } from "./node-settings";
 
 /**
  * Pencairan Bonus Node: saldo bonus (bonus_ledger) → dompet digitalcoop.id anggota, dibayar oleh dompet NODE POOL.
@@ -9,6 +11,8 @@ import { BridgeError, bridge } from "./digitalcoop-bridge";
  *  - berhasil          → PAID
  *  - gagal pasti (4xx) → FAILED + saldo bonus dikembalikan
  *  - tidak pasti       → tetap PENDING; job rekonsiliasi menanyakan status ke digitalcoop.id
+ * Bila dana NODE POOL kurang dari kewajiban bonus (lihat escrow-coverage), pencairan manual dicatat HELD (saldo bonus
+ * sudah didebit) dan menunggu Superadmin: dibayar (releaseHeldClaim) atau dibatalkan dengan saldo dikembalikan (cancelHeldClaim).
  */
 const DEFINITE_FAIL = new Set([400, 401, 403, 404, 409, 423, 503]);
 /** PENDING yang tidak ditemukan di digitalcoop.id setelah selama ini dianggap gagal (permintaan tidak pernah sampai). */
@@ -32,26 +36,29 @@ const markPaid = (claimId: string, txId: string) =>
     .where(and(eq(nodeBonusClaims.id, claimId), eq(nodeBonusClaims.status, "PENDING")));
 
 /** Gagal: tandai FAILED dan kembalikan saldo bonus (sekali saja, lewat idempotency_key). */
-const markFailed = (claimId: string, reason: string) =>
+const markFailed = (claimId: string, reason: string, from: "PENDING" | "HELD" = "PENDING") =>
   db.transaction(async (tx) => {
     const [c] = await tx.update(nodeBonusClaims).set({ status: "FAILED", failReason: reason.slice(0, 300), settledAt: new Date() })
-      .where(and(eq(nodeBonusClaims.id, claimId), eq(nodeBonusClaims.status, "PENDING"))).returning();
-    if (!c) return;
+      .where(and(eq(nodeBonusClaims.id, claimId), eq(nodeBonusClaims.status, from))).returning();
+    if (!c) return false;
     const ruleId = await ruleIdFor(tx, c.userId);
     await tx.insert(nodeBonusLedger).values({
       userId: c.userId, ruleVersionId: ruleId!, kind: "REVERSAL", direction: "CREDIT", amount: c.amount, points: 0,
       sourceType: "WALLET_CLAIM", sourceId: c.id, idempotencyKey: `NODE-CLAIM-REVERSAL:${c.id}`,
       note: `Pencairan gagal, saldo bonus dikembalikan: ${reason.slice(0, 120)}`,
     }).onConflictDoNothing({ target: nodeBonusLedger.idempotencyKey });
+    return true;
   });
 
 export type ClaimOutcome =
-  | { status: "PAID" | "PENDING"; claimId: string }
+  | { status: "PAID" | "PENDING" | "HELD"; claimId: string }
   | { status: "REJECTED"; code: number; message: string };
 
 export const claimBonus = async (userId: string, amount: number, auto?: { businessDate: string }): Promise<ClaimOutcome> => {
   const [u] = await db.select({ dc: users.digitalcoopUserId }).from(users).where(eq(users.id, userId)).limit(1);
   if (!u?.dc) return { status: "REJECTED", code: 400, message: "Pencairan bonus ke dompet digitalcoop.id hanya untuk akun yang tertaut digitalcoop.id." };
+  // Posting EOD sudah dihentikan di runAutoPayouts selama penahanan; di sini hanya pencairan manual.
+  const hold = !auto && (await payoutsOnHold());
 
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
@@ -59,7 +66,7 @@ export const claimBonus = async (userId: string, amount: number, auto?: { busine
     if (amount > balance) return { ok: false as const, balance };
     const ruleId = await ruleIdFor(tx, userId);
     if (!ruleId) return { ok: false as const, balance: 0 };
-    const [claim] = await tx.insert(nodeBonusClaims).values({ userId, amount, source: auto ? "AUTO" : "MANUAL", businessDate: auto?.businessDate ?? null }).returning({ id: nodeBonusClaims.id });
+    const [claim] = await tx.insert(nodeBonusClaims).values({ userId, amount, status: hold ? "HELD" : "PENDING", source: auto ? "AUTO" : "MANUAL", businessDate: auto?.businessDate ?? null }).returning({ id: nodeBonusClaims.id });
     await tx.insert(nodeBonusLedger).values({
       userId, ruleVersionId: ruleId, kind: "WITHDRAWAL", direction: "DEBIT", amount, points: 0,
       sourceType: "WALLET_CLAIM", sourceId: claim.id, idempotencyKey: `NODE-CLAIM:${claim.id}`,
@@ -68,19 +75,44 @@ export const claimBonus = async (userId: string, amount: number, auto?: { busine
     return { ok: true as const, claimId: claim.id };
   });
   if (!created.ok) return { status: "REJECTED", code: 400, message: `Saldo bonus tersedia hanya Rp ${new Intl.NumberFormat("id-ID").format(created.balance)}.` };
+  if (hold) return { status: "HELD", claimId: created.claimId };
+  return payClaim(created.claimId, u.dc, amount, auto ? `Bonus Node ${auto.businessDate} (otomatis) KMP-ADNG Academy` : "Pencairan Bonus Node KMP-ADNG Academy");
+};
 
+/** Bayar pencairan PENDING lewat bridge (NODE POOL → dompet anggota). */
+const payClaim = async (claimId: string, digitalcoopUserId: string, amount: number, description: string): Promise<ClaimOutcome> => {
   try {
-    const r = await bridge.bonusPayout({ digitalcoopUserId: u.dc, amount, idempotencyKey: created.claimId, description: auto ? `Bonus Node ${auto.businessDate} (otomatis) KMP-ADNG Academy` : "Pencairan Bonus Node KMP-ADNG Academy" });
-    await markPaid(created.claimId, r.txId);
-    return { status: "PAID", claimId: created.claimId };
+    const r = await bridge.bonusPayout({ digitalcoopUserId, amount, idempotencyKey: claimId, description });
+    await markPaid(claimId, r.txId);
+    return { status: "PAID", claimId };
   } catch (err) {
     if (err instanceof BridgeError && DEFINITE_FAIL.has(err.status)) {
-      await markFailed(created.claimId, err.message);
+      await markFailed(claimId, err.message);
       return { status: "REJECTED", code: err.status === 409 ? 409 : 400, message: err.message };
     }
-    console.error(`[node-claim] jawaban bridge tidak pasti claim=${created.claimId}: ${(err as any)?.message}`);
-    return { status: "PENDING", claimId: created.claimId };
+    console.error(`[node-claim] jawaban bridge tidak pasti claim=${claimId}: ${(err as any)?.message}`);
+    return { status: "PENDING", claimId };
   }
+};
+
+/** Superadmin melepas pencairan yang ditahan: dibayar sekarang oleh NODE POOL. null bila tidak (lagi) berstatus HELD. */
+export const releaseHeldClaim = async (claimId: string): Promise<{ outcome: ClaimOutcome; userId: string; amount: number } | null> => {
+  const [c] = await db.update(nodeBonusClaims).set({ status: "PENDING" })
+    .where(and(eq(nodeBonusClaims.id, claimId), eq(nodeBonusClaims.status, "HELD"))).returning();
+  if (!c) return null;
+  const [u] = await db.select({ dc: users.digitalcoopUserId }).from(users).where(eq(users.id, c.userId)).limit(1);
+  if (!u?.dc) {
+    await markFailed(c.id, "Akun tidak lagi tertaut digitalcoop.id");
+    return { outcome: { status: "REJECTED", code: 400, message: "Akun anggota tidak lagi tertaut digitalcoop.id; saldo bonus dikembalikan." }, userId: c.userId, amount: c.amount };
+  }
+  return { outcome: await payClaim(c.id, u.dc, c.amount, "Pencairan Bonus Node KMP-ADNG Academy"), userId: c.userId, amount: c.amount };
+};
+
+/** Superadmin membatalkan pencairan yang ditahan: saldo bonus anggota dikembalikan. */
+export const cancelHeldClaim = async (claimId: string, reason: string) => {
+  const [c] = await db.select({ userId: nodeBonusClaims.userId, amount: nodeBonusClaims.amount }).from(nodeBonusClaims).where(eq(nodeBonusClaims.id, claimId)).limit(1);
+  if (!c || !(await markFailed(claimId, reason, "HELD"))) return null;
+  return c;
 };
 
 /** Job: pastikan pencairan PENDING (jawaban bridge tidak pasti) menjadi PAID atau FAILED. */
@@ -112,6 +144,8 @@ export const runAutoPayouts = async (): Promise<number> => {
       exists (select 1 from academy_node.pairing_runs where business_date = (now() at time zone 'Asia/Jakarta')::date - 1) as closed`));
   if ((await getPayoutMode()) !== "AUTO") return 0;
   if (!d?.closed) return 0; // tunggu sampai pairing kemarin ditutup
+  // Dana NODE POOL kurang dari kewajiban bonus: posting ditunda (diulang tiap putaran job) sampai dana cukup atau Superadmin mematikan penahanan.
+  if (await payoutsOnHold()) { console.warn("[node-auto-payout] ditahan: dana NODE POOL kurang dari kewajiban bonus"); return 0; }
   const day: string = d.day;
   if ((await getSetting(EOD_DONE_KEY)) >= day) return 0; // EOD hari ini sudah selesai
   let posted = 0;
@@ -147,11 +181,6 @@ export const runAutoPayouts = async (): Promise<number> => {
 };
 
 const EOD_DONE_KEY = "auto_payout_done_day";
-const getSetting = async (key: string): Promise<string> =>
-  (await db.select({ v: nodeSettings.value }).from(nodeSettings).where(eq(nodeSettings.key, key)).limit(1))[0]?.v ?? "";
-const setSetting = (key: string, value: string, by: string | null) =>
-  db.insert(nodeSettings).values({ key, value, updatedBy: by, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: nodeSettings.key, set: { value, updatedBy: by, updatedAt: new Date() } });
 
 /**
  * Mode Otomatis: Join Node (dan pembelian node lama) ditutup tegas setiap hari pukul 00.00–01.00 WIB (jendela posting EOD), supaya yang

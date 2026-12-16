@@ -1367,6 +1367,7 @@ export const nodeBonusClaims = nodeProgramSchema.table("bonus_claims", {
   status: varchar("status", { length: 10 }).notNull().default("PENDING"),
   bridgeTxId: varchar("bridge_tx_id", { length: 64 }),
   failReason: text("fail_reason"),
+  // HELD = ditahan karena dana NODE POOL kurang dari kewajiban bonus (saldo bonus sudah didebit), menunggu Superadmin.
   // MANUAL = ditekan anggota; AUTO = posting EOD untuk hari bisnis `businessDate`.
   source: varchar("source", { length: 6 }).notNull().default("MANUAL"),
   businessDate: date("business_date"),
@@ -1376,7 +1377,7 @@ export const nodeBonusClaims = nodeProgramSchema.table("bonus_claims", {
   index("node_bonus_claims_user_idx").on(t.userId, t.createdAt),
   index("node_bonus_claims_status_idx").on(t.status, t.createdAt),
   check("node_bonus_claims_amount_ck", sql`${t.amount} > 0`),
-  check("node_bonus_claims_status_ck", sql`${t.status} in ('PENDING', 'PAID', 'FAILED')`),
+  check("node_bonus_claims_status_ck", sql`${t.status} in ('PENDING', 'PAID', 'FAILED', 'HELD')`),
   // Posting otomatis paling banyak sekali per anggota per hari (yang gagal boleh diulang).
   uniqueIndex("node_bonus_claims_auto_day_uq").on(t.userId, t.businessDate).where(sql`${t.source} = 'AUTO' and ${t.status} <> 'FAILED'`),
 ]);
