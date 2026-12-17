@@ -6,7 +6,7 @@
 
 ## English
 
-KMP - ADNG Academy (academy.digitalcoop.id) is the learning platform of the digitalcoop.id ecosystem. It covers courses, classes, reviews, revenue sharing, the wallet and administration, plus the **Program Node** (binary matrix with node bonuses). Payments and wallets are bridged to digitalcoop.id.
+KMP - ADNG Academy (academy.digitalcoop.id) is the learning platform of the digitalcoop.id ecosystem. It covers courses, classes, reviews, revenue sharing, the wallet and administration, plus the **Program Node** — a binary sales network powered by **KMP Vouchers** earned from product sales. Payments and wallets are bridged to digitalcoop.id.
 
 ### Technology stack
 
@@ -63,21 +63,26 @@ Never commit `.env`.
 | `pnpm verify` | All of the above plus build, run before committing |
 | `pnpm db:generate` / `pnpm db:migrate` | Create a migration from the schema / apply migrations |
 
-### Program Node
+### Program Node (KMP Vouchers)
 
-- **Binary matrix.** The root is a Superadmin, set once from the *Matriks Binary Node* menu and permanent. New members are placed automatically into the sponsor's smaller leg (left on a tie), at the outermost empty slot.
-- **Sponsor.** Taken from the member's referrer at digitalcoop.id registration. If there is none, a Program Node referral code is required on the first purchase.
+- **KMP Vouchers, not node purchases.** Academy has three product types: self-paced Courses, mentor-led Workshops, and E-Books (read in the Learning Room only — no exam, no certificate). The sales network runs on **KMP Vouchers** (1 voucher = Rp50,000 = 1 node).
+  - **Earn.** A **paid** purchase grants reward points by content type (E-Book: 50% of the amount paid, at Rp1,000 = 1 point — e.g. a Rp200,000 E-Book → 100 points; Courses and Workshops default to 0, configurable). Free, 100%-promo or admin-granted purchases give 0 points, and an author buying their own E-Book earns none. **50 points convert to 1 KMP Voucher.**
+  - **Buy.** Members can also buy KMP Vouchers from the *Atur Node* menu, paid from the Voluntary Savings (Simpanan Sukarela) wallet on digitalcoop.id. The money goes to the institution first; NODE POOL escrow is set aside only when a bought voucher is used for Join Node.
+  - **Use.** 1 voucher = one Join Node in the sales network; or pay for courses/E-Books (1 voucher = Rp50,000, in multiples, remainder paid normally); or rent a Studio stall (vouchers only). The voucher-paid part of a course earns no reward points.
+- **Join Node.** From *Atur Node*, members place vouchers into the network via **Join Node**. The first Join Node sets the sponsor from a referral code (empty → root). Join Node is for members linked to digitalcoop.id (SSO), because bonuses are paid to the digitalcoop.id wallet.
+- **Binary matrix.** The root is a Superadmin, set once from the *Matriks Binary Node* menu and permanent. New nodes are placed automatically into the sponsor's smaller leg (left on a tie), at the outermost empty slot.
 - **Bonuses.**
-  - Sponsor 20% and Rank 1% for up to 10 ranks, both credited instantly. Rank bonus goes only to sponsors with active nodes.
+  - Sponsor 20% and Rank 1% for up to 10 ranks, both credited instantly, on a base value of Rp50,000 per node. Rank bonus goes only to sponsors with active nodes.
   - Pairing is closed daily (WIB) with carry-forward of the strong leg.
   - BANNED accounts receive no bonus; SUSPENDED accounts still do.
-- **Funds.** Node purchases are paid into the **NODE POOL** wallet on digitalcoop.id, and bonus withdrawals are paid from it.
+- **Escrow.** A share of the money paid for Courses, Workshops and E-Books is recorded as NODE POOL escrow (E-Book: 65% by default, per content type, configurable); the remainder is split between the Creator and the institution. The institution deposits escrow into the NODE POOL wallet manually, and the Superadmin records each deposit in *Analisa Jaringan*. All percentages are set in *Konfigurasi Sistem → Bagi Hasil*.
+- **Funds.** Bonus withdrawals are paid from the **NODE POOL** wallet on digitalcoop.id.
 - **Superadmin settings** are in *Aturan Program Node*:
   - **Bonus withdrawal method**, for all members:
-    - **Automatic (EOD):** the whole bonus balance is posted to members' wallets after the day changes. Node purchases are closed daily 00.00–01.00 WIB so the posting covers earnings up to the previous day only.
-    - **Manual:** members withdraw any amount up to their balance, and purchases are open 24 hours.
+    - **Automatic (EOD):** the whole bonus balance is posted to members' wallets after the day changes. Join Node is closed daily 00.00–01.00 WIB so the posting covers earnings up to the previous day only.
+    - **Manual:** members withdraw any amount up to their balance, and Join Node is open 24 hours.
   - **Pairing bonus calculation:** interval 1–240 minutes, default 30. Keep it at 60 minutes or less when the method is Automatic.
-- **Reference numbers.** Wallet transactions use the digitalcoop.id standard `{CODE}-{YY}-{SEQ8}`: `ACA` for course payments, `NOD` for node purchases and bonus payouts.
+- **Reference numbers.** Wallet transactions use the digitalcoop.id standard `{CODE}-{YY}-{SEQ8}`: `ACA` for course payments, `NOD` for bonus payouts.
 
 ### Background jobs
 
@@ -105,7 +110,7 @@ The script backs up, pulls `origin/main`, installs, builds, restarts pm2, health
 
 ## Bahasa Indonesia
 
-KMP - ADNG Academy (academy.digitalcoop.id) adalah platform pembelajaran ekosistem digitalcoop.id. Cakupannya kursus, kelas, review, bagi hasil, dompet dan administrasi, ditambah **Program Node** (matriks biner dengan bonus node). Pembayaran dan dompet terhubung lewat bridge ke digitalcoop.id.
+KMP - ADNG Academy (academy.digitalcoop.id) adalah platform pembelajaran ekosistem digitalcoop.id. Cakupannya kursus, kelas, review, bagi hasil, dompet dan administrasi, ditambah **Program Node** — jaringan penjualan matriks biner yang digerakkan oleh **Voucher KMP** dari hasil penjualan produk. Pembayaran dan dompet terhubung lewat bridge ke digitalcoop.id.
 
 ### Teknologi
 
@@ -162,30 +167,26 @@ Jangan pernah meng-commit `.env`.
 | `pnpm verify` | Semua di atas ditambah build, jalankan sebelum commit |
 | `pnpm db:generate` / `pnpm db:migrate` | Membuat migration dari skema / menerapkan migration |
 
-### Program Node
+### Program Node (Voucher KMP)
 
-- **Node dari poin E-Book.** Node tidak dibeli. Produk Academy terbagi tiga: Kursus Mandiri, Workshop (didampingi Mentor), dan E-Book (hanya dibaca di Ruang Belajar, tanpa ujian dan sertifikat).
-  - Setiap E-Book yang **dibayar** memberi poin reward 50% dari uang yang dibayar, dengan Rp1.000 = 1 poin. Contoh: E-Book Rp200.000 memberi 100 poin. Pembelian tanpa bayar (gratis, promo 100%, akses dari admin) memberi 0 poin. Penulis yang membeli E-Book-nya sendiri tidak mendapat poin.
-  - 50 poin ditukar menjadi 1 **Node Cadangan**. Di menu **Atur Node**, anggota memasang Node Cadangan ke jaringan lewat **Join Node**, dan node itu menjadi node aktif.
-  - Join pertama menetapkan sponsor dari kode referral. Bila kode kosong, sponsornya root.
-  - Bonus dihitung sama seperti sebelumnya, dengan nilai dasar Rp50.000 per node.
-  - Join Node khusus anggota tertaut digitalcoop.id (SSO).
-- **Escrow E-Book.** 65% dari uang yang dibayar untuk E-Book dicatat sebagai escrow NODE POOL. Sisanya dibagi Creator (persentase Creator) dan Lembaga.
-  - Lembaga menyetor escrow ke dompet NODE POOL secara manual, lalu Superadmin mencatat setorannya di *Analisa Jaringan* (kartu Escrow E-Book).
-  - Semua persentase diatur di *Konfigurasi Sistem → Bagi Hasil*.
-- **Matriks biner.** Root adalah Superadmin, ditetapkan sekali dari menu *Matriks Binary Node* dan permanen. Anggota baru ditempatkan otomatis ke kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
-- **Sponsor.** Diambil dari perujuk anggota saat mendaftar di digitalcoop.id. Bila tidak ada, kode referral diisi pada Join Node pertama. Bila dikosongkan, sponsornya root.
+- **Voucher KMP, bukan beli node.** Produk Academy terbagi tiga: Kursus Mandiri, Workshop (didampingi Mentor), dan E-Book (hanya dibaca di Ruang Belajar, tanpa ujian dan sertifikat). Jaringan penjualan digerakkan oleh **Voucher KMP** (1 voucher = Rp50.000 = 1 node).
+  - **Dapat.** Pembelian yang **dibayar** memberi poin reward sesuai jenis konten (E-Book: 50% dari uang yang dibayar, Rp1.000 = 1 poin — contoh E-Book Rp200.000 memberi 100 poin; Kursus Mandiri dan Workshop bawaan 0, bisa diatur). Pembelian tanpa bayar (gratis, promo 100%, akses dari admin) memberi 0 poin, dan penulis yang membeli E-Book-nya sendiri tidak mendapat poin. **50 poin ditukar menjadi 1 Voucher KMP.**
+  - **Beli.** Anggota juga dapat membeli Voucher KMP dari menu **Atur Node**, dibayar dari dompet Simpanan Sukarela (digitalcoop.id). Uangnya masuk ke Lembaga lebih dulu; escrow NODE POOL baru disisihkan ketika voucher beli dipakai untuk Join Node.
+  - **Pakai.** 1 voucher = satu Join Node di jaringan; atau membayar kursus/E-Book (1 voucher = Rp50.000, kelipatan, sisanya dibayar cara biasa); atau menyewa Lapak Studio (hanya dengan voucher). Bagian kursus yang dibayar voucher tidak memberi poin reward.
+- **Join Node.** Di menu **Atur Node**, anggota memasang voucher ke jaringan lewat **Join Node**. Join pertama menetapkan sponsor dari kode referral (bila kosong, sponsornya root). Join Node khusus anggota tertaut digitalcoop.id (SSO), karena bonus dibayar ke dompet digitalcoop.id.
+- **Matriks biner.** Root adalah Superadmin, ditetapkan sekali dari menu *Matriks Binary Node* dan permanen. Node baru ditempatkan otomatis ke kaki sponsor yang lebih kecil (kiri bila sama), di slot kosong terluar.
 - **Bonus.**
-  - Sponsor 20% dan Pangkat 1% hingga 10 pangkat, keduanya dikreditkan seketika. Bonus Pangkat hanya untuk sponsor yang punya node aktif.
+  - Sponsor 20% dan Pangkat 1% hingga 10 pangkat, keduanya dikreditkan seketika, atas nilai dasar Rp50.000 per node. Bonus Pangkat hanya untuk sponsor yang punya node aktif.
   - Pairing ditutup harian (WIB), dengan sisa kaki kuat dibawa ke hari berikutnya.
   - Akun BANNED tidak menerima bonus; akun SUSPENDED tetap menerima.
-- **Dana.** Pencairan bonus dibayar dari dompet **NODE POOL** di digitalcoop.id, yang diisi dari setoran escrow E-Book. Pembelian node lewat Simpanan Sukarela sudah ditutup; riwayatnya tetap tampil sebagai arsip.
+- **Escrow.** Sebagian uang yang dibayar untuk Kursus Mandiri, Workshop dan E-Book dicatat sebagai escrow NODE POOL (E-Book bawaan 65%, per jenis konten, bisa diatur). Sisanya dibagi Creator dan Lembaga. Lembaga menyetor escrow ke dompet NODE POOL secara manual, lalu Superadmin mencatat tiap setoran di *Analisa Jaringan*. Semua persentase diatur di *Konfigurasi Sistem → Bagi Hasil*.
+- **Dana.** Pencairan bonus dibayar dari dompet **NODE POOL** di digitalcoop.id.
 - **Pengaturan Superadmin** ada di *Aturan Program Node*:
   - **Cara pencairan bonus**, berlaku untuk semua anggota:
     - **Otomatis (EOD):** seluruh saldo bonus diposting ke dompet anggota setelah pergantian hari. Join Node ditutup setiap hari pukul 00.00–01.00 WIB, supaya yang diposting hanya penghasilan sampai hari kemarin.
     - **Manual:** anggota mencairkan sendiri nominal berapa pun hingga sebesar saldonya, dan Join Node terbuka 24 jam.
   - **Perhitungan Bonus Pairing:** interval 1–240 menit, bawaan 30. Bila cara pencairannya Otomatis, pertahankan paling lama 60 menit.
-- **Nomor referensi.** Transaksi dompet memakai standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` untuk pembayaran kursus, `NOD` untuk pencairan bonus (dan pembelian node lama).
+- **Nomor referensi.** Transaksi dompet memakai standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` untuk pembayaran kursus, `NOD` untuk pencairan bonus.
 
 ### Job latar belakang
 
