@@ -151,23 +151,26 @@ Disalin lalu disesuaikan (bukan di-import lintas repo), dengan tes ikut dipindah
 - **Infrastruktur:** guard rute (`server/lib/route-guards.ts`), graceful shutdown, timeout fetch default,
   pagination, sanitasi dokumen HTML (`server/lib/html-document.ts`).
 
-## 9. Program Node (per 30 Nov 2026)
+## 9. Program Node (per 30 Nov 2026; Voucher KMP per 16 Des 2026)
 
 Program bonus berbasis node, skema DB `academy_node`. Logika: `server/lib/node-*.ts`,
-`shared/node-program.ts`.
+`server/lib/voucher.ts`, `shared/node-program.ts`, `shared/voucher.ts`.
 
-- **Node dari poin E-Book (per 7 Des 2026).** Node tidak lagi dibeli (`POST /node-program/topups` → 410).
+- **Node dari Voucher KMP (per 7 Des 2026; Voucher KMP per 16 Des 2026).** Node tidak dibeli langsung (`POST /node-program/topups` → 410). Node diperoleh dari **Voucher KMP** (1 voucher = Rp50.000 = 1 node), yang didapat dari poin reward atau dibeli.
   - Tipe kursus `EBOOK`: hanya modul PDF, tanpa ujian dan sertifikat (`shared/course.ts`, `shared/learning.ts`).
   - Pemenuhan pendaftaran E-Book (`server/lib/enrollment.ts`) mencatat dua hal di `server/lib/node-reward.ts`:
     - poin reward = floor(dibayar × `ebook_point_percent` / 100 / 1000), di `academy_node.reward_ledger` kind EBOOK;
     - escrow = dibayar × `ebook_escrow_percent`, di `academy_node.escrow_ledger` kind ACCRUE.
   - Sisa sesudah escrow dibagi Creator (`creator_share_percent`) dan Lembaga; `enrollments.escrow_share` menyimpan bagian escrow.
   - Tidak membayar → 0 poin dan 0 escrow. Penulis yang membeli bukunya sendiri → 0 poin.
-  - Tukar poin: `node_points_per_node` poin = 1 Node Cadangan (kind REDEEM).
+  - Tukar poin: `node_points_per_node` poin = 1 Voucher KMP (kind REDEEM).
+  - Beli Voucher KMP: order checkout `kind: VOUCHER` (`server/controllers/paymentController.ts`), nominal = jumlah × nilai voucher, dibayar dari Simpanan Sukarela (digitalcoop.id), uang masuk ke Lembaga. Saat order lunas, voucher ditambah (kind BELI di `server/lib/voucher.ts`); escrow NODE POOL belum dicatat. Satu order beli terbuka per anggota, dibatasi `VOUCHER_MAX_BUY`.
   - Join Node: `POST /node-program/join` membuat `node_lots` dengan source JOIN dan `topup_order_id` null (kind JOIN).
+    Voucher dari poin dipakai lebih dulu; voucher hasil beli mencatat escrow NODE POOL terutang senilai voucher saat Join (`accrueBoughtJoin`).
     Join pertama memakai `resolveSponsor` dan `placeMemberInTree`, lalu bonus dikreditkan seperti lot biasa dengan
     nilai lot = node × `node_price` aturan aktif.
-  - Saldo poin dan cadangan = jumlah delta. Kunci advisory per anggota mencegah saldo dipakai dua kali.
+  - Voucher KMP juga dipakai di luar jaringan: membayar kursus/E-Book (1 voucher = Rp50.000, kelipatan) dan menyewa Lapak Studio (1 voucher = 1 Lapak); voucher hasil beli dipakai lebih dulu (`takeVouchers`).
+  - Saldo poin dan voucher = jumlah delta. Kunci advisory per anggota mencegah saldo dipakai dua kali.
   - Escrow disetor manual ke NODE POOL; Superadmin mencatatnya (kind DEPOSIT) lewat `POST /superadmin/node-escrow/deposits`.
 
 - **Matriks biner.** Root = Superadmin, ditetapkan sekali lewat menu *Matriks Binary Node*; permanen kecuali
@@ -179,9 +182,10 @@ Program bonus berbasis node, skema DB `academy_node`. Logika: `server/lib/node-*
 - **Bonus.** Sponsor 20% dan Pangkat 1% hingga 10 pangkat (hanya sponsor yang punya node aktif), dikreditkan
   seketika. Pairing ditutup per hari bisnis WIB dengan carry-forward kaki kuat. Akun BANNED tidak menerima
   bonus; SUSPENDED tetap menerima.
-- **Dana.** Escrow E-Book disetor manual ke dompet **NODE POOL** di digitalcoop.id; pencairan bonus dibayar dari
-  NODE POOL ke dompet anggota. Pembelian node dari Simpanan Sukarela sudah ditutup (riwayat lama tetap ada). Nomor referensi mengikuti standar digitalcoop.id
-  `{KODE}-{YY}-{URUT8}`: `ACA` pembayaran kursus, `NOD` pencairan bonus (dan pembelian node lama).
+- **Dana.** Escrow (Kursus Mandiri, Workshop, E-Book) disetor manual ke dompet **NODE POOL** di digitalcoop.id;
+  pencairan bonus dibayar dari NODE POOL ke dompet anggota. Pembelian *node* langsung sudah ditutup; yang dibeli
+  dari Simpanan Sukarela sekarang adalah **Voucher KMP** (uang ke Lembaga; riwayat beli node lama tetap ada). Nomor
+  referensi mengikuti standar digitalcoop.id `{KODE}-{YY}-{URUT8}`: `ACA` pembayaran kursus, `NOD` pencairan bonus.
 - **Pengaturan Superadmin** (*Aturan Program Node*, tabel `academy_node.settings`):
   - *Cara pencairan bonus* (berlaku semua anggota, anggota tidak memilih sendiri):
     **Otomatis (EOD)**: seluruh saldo bonus diposting setelah pergantian hari, Join Node ditutup setiap
@@ -189,9 +193,9 @@ Program bonus berbasis node, skema DB `academy_node`. Logika: `server/lib/node-*
     tampil tetapi nonaktif, dengan notice kapital. **Manual**: anggota mencairkan nominal ≤ saldo bonus,
     Join Node terbuka 24 jam.
   - *Perhitungan Bonus Pairing*: interval job 1–240 menit (bawaan 30); untuk mode Otomatis sebaiknya ≤ 60.
-- **Layar anggota:** Atur Node (poin, Tukar Poin, Join Node), Bonus Harian Saya (kredit hari berjalan), Jaringan Saya (pohon pairing
+- **Layar anggota:** Atur Node (poin, Tukar Poin, Beli Voucher KMP, Join Node), Bonus Harian Saya (kredit hari berjalan), Jaringan Saya (pohon pairing
   dan bonus hari ini), Cairkan Bonus. **Layar Superadmin:** Aturan Program Node, Matriks Binary Node,
-  Analisa Jaringan (termasuk kartu Escrow E-Book).
+  Analisa Jaringan (termasuk kartu Escrow konten untuk NODE POOL).
 - **Manajemen akun & persetujuan:** Suspend / Blokir tetap / Aktifkan dengan alasan tercatat
   (`user_status_events`); persetujuan KYC dan role menampilkan hasil pemeriksaan, dengan pilihan
   Tolak-dan-ajukan-ulang atau Setujui-paksa dengan alasan.
