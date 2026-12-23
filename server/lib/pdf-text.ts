@@ -61,7 +61,8 @@ const segmentWords = (s: string, locale: string): string[] => {
   return Array.from(seg.segment(s), (x) => x.segment);
 };
 
-export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boolean, segment?: string): Omit<Tok, "w">[] => {
+/** rtlScript: aksara kanan-ke-kiri di dalam paragraf kiri-ke-kanan (kata Arab di naskah berhuruf Latin). */
+export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boolean, segment?: string, rtlScript?: RegExp): Omit<Tok, "w">[] => {
   const out: (Omit<Tok, "w" | "dir"> & { cls: "L" | "R" | "N" })[] = [];
   const scrG = new RegExp(`(${script.source}+)`, "u");
   let gap = false;
@@ -79,7 +80,7 @@ export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boole
         script.test(s) ? [s] : (/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su.exec(s) ?? [s, "", s, ""]).slice(1).flatMap((g, k) => (k === 1 ? [g] : Array.from(g))).filter(Boolean));
       pieces.forEach((s, i) => {
         const scr = script.test(s);
-        const cls = scr ? (rtl ? "R" : "L") : /[\p{L}\p{N}]/u.test(s) ? "L" : "N";
+        const cls = scr ? (rtl || rtlScript?.test(s) ? "R" : "L") : /[\p{L}\p{N}]/u.test(s) ? "L" : "N";
         if (scr && segment) {
           segmentWords(s, segment).forEach((w, k) => out.push({ s: w, bold, scr, gap: i === 0 && k === 0 && gap, brk: k > 0 || (i === 0 && gap), cls }));
           return;
@@ -117,7 +118,7 @@ export const tokenize = (text: string, script: RegExp, rtl: boolean, rich: boole
       const next = b < out.length ? out[b].cls : base;
       dir = prev === next ? (prev as "L" | "R") : base;
     }
-    const s = rtl && dir === "R" && !t.scr ? Array.from(t.s, (c) => MIRROR[c] ?? c).reverse().join("") : t.s;
+    const s = dir === "R" && !t.scr ? Array.from(t.s, (c) => MIRROR[c] ?? c).reverse().join("") : t.s;
     return { s, bold: t.bold, scr: t.scr, gap: t.gap, brk: t.brk, dir };
   });
 };
@@ -158,8 +159,17 @@ export const placeLine = (line: Tok[], left: number, width: number, space: numbe
     : (align === "right") === rtl ? left : left + width - lw;
   const xs = new Array<number>(line.length);
   if (!rtl) {
+    // Deretan kata kanan-ke-kiri (Arab) di dalam baris kiri-ke-kanan ditata terbalik di tempatnya.
     let c = startLeft;
-    line.forEach((t, i) => { if (i > 0 && t.gap) c += g; xs[i] = c; c += t.w; });
+    for (let i = 0; i < line.length;) {
+      if (line[i].dir !== "R") { if (i > 0 && line[i].gap) c += g; xs[i] = c; c += line[i].w; i++; continue; }
+      let j = i; while (j < line.length && line[j].dir === "R") j++;
+      if (i > 0 && line[i].gap) c += g;
+      const runW = line.slice(i, j).reduce((s, t, k) => s + t.w + (k > 0 && t.gap ? g : 0), 0);
+      let x = c + runW;
+      for (let k = i; k < j; k++) { if (k > i && line[k].gap) x -= g; x -= line[k].w; xs[k] = x; }
+      c += runW; i = j;
+    }
     return xs;
   }
   let c = startLeft + lw;
@@ -194,7 +204,16 @@ export interface Writer {
 export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Writer => {
   const fontName = (role: FontRole) => (lf.mode === "std" ? STD[role] : `KMP-${role}`);
   if (lf.fonts) for (const r of Object.keys(lf.fonts) as FontRole[]) doc.registerFont(fontName(r), lf.fonts[r].file, lf.fonts[r].family as string);
-  const safe = lf.mode === "std" ? pdfSafe : uniSafe;
+  // Huruf cadangan Arab/CJK untuk edisi berhuruf Latin: teks yang memuatnya ditata per kata seperti mode "mixed".
+  const extras = lf.mode === "std" ? lf.extras ?? [] : [];
+  extras.forEach((e, i) => { for (const r of Object.keys(e.fonts) as FontRole[]) doc.registerFont(`KMPx${i}-${r}`, e.fonts[r].file, e.fonts[r].family as string); });
+  const exScript = extras.length ? new RegExp(`(?:${extras.map((e) => e.script.source).join("|")})`, "u") : null;
+  const exRtl = extras.find((e) => e.rtl)?.script;
+  const perWord = (s: string) => lf.mode === "mixed" || (!!exScript && exScript.test(s));
+  const script = lf.mode === "mixed" ? lf.script! : exScript;
+  const segment = lf.mode === "mixed" ? lf.segment : extras.length ? "zh" : undefined;
+  const pdfSafeKeep = (s: string) => (exScript ? Array.from(s, (ch) => (exScript.test(ch) ? ch : pdfSafe(ch))).join("") : pdfSafe(s));
+  const safe = lf.mode === "std" ? pdfSafeKeep : uniSafe;
   const rtl = lf.rtl;
   const mx = (x: number, w: number) => (rtl ? 2 * doc.page.margins.left + (doc.page.width - doc.page.margins.left - doc.page.margins.right) - x - w : x);
 
@@ -205,12 +224,21 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
   // ---- mode "mixed"
   const tokFont = (role: FontRole, t: { bold: boolean; scr: boolean }) => {
     const r: FontRole = t.bold && role === "body" ? "bodyB" : role;
-    return t.scr ? fontName(r) : STD[r];
+    if (!t.scr) return STD[r];
+    if (lf.mode === "mixed") return fontName(r);
+    const i = extras.findIndex((e) => e.script.test((t as { s?: string }).s ?? ""));
+    return `KMPx${Math.max(i, 0)}-${r}`;
+  };
+  /** Semua huruf yang mungkin dipakai satu peran (untuk tinggi baris). */
+  const roleFonts = (role: FontRole) => {
+    const rb: FontRole = role === "body" ? "bodyB" : role;
+    if (lf.mode === "mixed") return [fontName(role), STD[role], fontName(rb)];
+    return [STD[role], ...extras.flatMap((_, i) => [`KMPx${i}-${role}`, `KMPx${i}-${rb}`])];
   };
   const asc = () => ((doc as unknown as { _font: { ascender: number } })._font.ascender / 1000) * (doc as unknown as { _fontSize: number })._fontSize;
   const metrics = (role: FontRole, size: number) => {
     let lh = 0, a = 0;
-    for (const f of new Set([tokFont(role, { bold: false, scr: true }), tokFont(role, { bold: false, scr: false }), tokFont(role, { bold: true, scr: true })])) {
+    for (const f of new Set(roleFonts(role))) {
       doc.font(f).fontSize(size);
       lh = Math.max(lh, doc.currentLineHeight(true)); a = Math.max(a, asc());
     }
@@ -222,7 +250,7 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
     // Baris baru di teks = paragraf baru (baris kosong tetap memakan satu baris).
     const lines: { toks: Tok[]; last: boolean }[] = [];
     for (const para of s.split("\n")) {
-      const toks: Tok[] = tokenize(para, lf.script!, rtl, rich, lf.segment).map((t) => {
+      const toks: Tok[] = tokenize(para, script!, rtl, rich, segment, lf.mode === "std" ? exRtl : undefined).map((t) => {
         const text = t.scr ? t.s : pdfSafe(t.s);
         doc.font(tokFont(role, t)).fontSize(size);
         return { ...t, s: text, w: doc.widthOfString(text) };
@@ -255,14 +283,14 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
   return {
     rtl, safe, mx,
     text(role, size, s, o = {}) {
-      if (lf.mode === "mixed") return draw(role, size, s, o, false);
+      if (perWord(s)) return draw(role, size, s, o, false);
       doc.font(fontName(role)).fontSize(size);
       if (o.x === undefined && o.y === undefined) doc.text(safe(s), pdfOpts(o));
       else doc.text(safe(s), o.x ?? doc.x, o.y ?? doc.y, pdfOpts(o));
     },
     rich(s, o0) {
       const o = { ...o0, align: o0.align === "justify" && !lf.justify ? "left" as const : o0.align };
-      if (lf.mode === "mixed") return draw("body", o.size, s, o, true);
+      if (perWord(s)) return draw("body", o.size, s, o, true);
       const parts = safe(s).split(/(\*\*[^*]+\*\*)/g).filter((p) => p.length > 0)
         .map((p) => (p.length > 4 && p.startsWith("**") && p.endsWith("**") ? { t: p.slice(2, -2), bold: true } : { t: p, bold: false }));
       // pdfkit membuang spasi di awal potongan lanjutan (continued), jadi "**tebal** lalu" menjadi "teballalu":
@@ -281,12 +309,12 @@ export const makeWriter = (doc: Doc, lf: LangFonts, onPageBreak: () => void): Wr
       if (parts.length === 0) doc.text("", o.x, doc.y);
     },
     height(role, size, s, o) {
-      if (lf.mode === "mixed") { const { m, lines } = layout(role, size, s, o.width, false); return lines.length * (m.lh + (o.lineGap ?? 0)); }
+      if (perWord(s)) { const { m, lines } = layout(role, size, s, o.width, false); return lines.length * (m.lh + (o.lineGap ?? 0)); }
       doc.font(fontName(role)).fontSize(size);
       return doc.heightOfString(safe(s), { width: o.width, lineGap: o.lineGap });
     },
     widthOf(role, size, s) {
-      if (lf.mode === "mixed") { const { lines } = layout(role, size, s, 1e9, false); return (lines[0]?.toks ?? []).reduce((a, t, i) => a + t.w + (i > 0 && t.gap ? doc.widthOfString(" ") : 0), 0); }
+      if (perWord(s)) { const { lines } = layout(role, size, s, 1e9, false); return (lines[0]?.toks ?? []).reduce((a, t, i) => a + t.w + (i > 0 && t.gap ? doc.widthOfString(" ") : 0), 0); }
       doc.font(fontName(role)).fontSize(size);
       return doc.widthOfString(safe(s));
     },

@@ -74,8 +74,19 @@ const SAMPLE: Record<string, [string, string]> = {
 
 describe("huruf PDF per bahasa", () => {
   it("bahasa berhuruf Latin memakai huruf standar", () => {
-    expect(langFonts("id")).toEqual({ mode: "std", rtl: false, justify: true });
+    expect(langFonts("id")).toMatchObject({ mode: "std", rtl: false, justify: true });
+    expect(Array.isArray(langFonts("id")!.extras)).toBe(true);
     expect(pdfFontsReady("en")).toBe(true);
+  });
+  it("kata Arab di paragraf Latin ditandai kanan-ke-kiri, kata Latin tetap kiri-ke-kanan", () => {
+    const toks = tokenize("Tha (ط) dan عَلِمَ", /(?:[\u0600-\u06ff])/u, false, false, undefined, /[\u0600-\u06ff]/);
+    expect(toks.find((t) => t.s === "Tha")!.dir).toBe("L");
+    expect(toks.filter((t) => t.scr).every((t) => t.dir === "R")).toBe(true);
+  });
+  it("deretan kata kanan-ke-kiri di baris kiri-ke-kanan ditata terbalik", () => {
+    const mk = (s: string, dir: "L" | "R", gap: boolean) => ({ s, bold: false, scr: dir === "R", gap, brk: gap, dir, w: 10 });
+    const xs = placeLine([mk("a", "L", false), mk("x", "R", true), mk("y", "R", true), mk("b", "L", true)], 0, 1000, 2, false, "left", true);
+    expect(xs).toEqual([0, 24, 12, 36]);
   });
   // ja dan ko memakai jalur yang sama dengan zh (huruf CJK); cukup satu agar tes tidak berat.
   for (const lang of ["ar", "zh", "th", "vi"]) {

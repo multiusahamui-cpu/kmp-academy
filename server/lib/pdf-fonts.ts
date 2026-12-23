@@ -19,6 +19,11 @@ export interface LangFonts {
   /** Paragraf boleh rata kanan-kiri. CJK tidak: spasi di sekitar kata Latin melebar. */
   justify: boolean;
   fonts?: FontSet;
+  /**
+   * Bahasa berhuruf Latin (mode "std"): huruf aksara cadangan untuk kata Arab/CJK yang muncul di naskah
+   * (mis. "Tha (ط)" di buku belajar bahasa Arab). Tanpa ini kata tersebut tercetak "?".
+   */
+  extras?: { script: RegExp; rtl: boolean; fonts: FontSet }[];
 }
 
 const NOTO = "/usr/share/fonts/truetype/noto/";
@@ -88,9 +93,27 @@ const exists = (f: string) => { try { return fs.statSync(f).isFile(); } catch { 
 const cache = new Map<string, LangFonts | null>();
 
 /** Huruf PDF untuk sebuah bahasa; null bila berkas hurufnya belum terpasang di server. */
+const ARABIC = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/;
+const CJK_CHARS = /[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+
+/** Huruf cadangan Arab dan CJK untuk edisi berhuruf Latin; yang berkasnya tidak ada dilewati. */
+const stdExtras = (): NonNullable<LangFonts["extras"]> => {
+  const roles: FontRole[] = ["body", "bodyB", "head", "sans"];
+  const pick = (list: FontFile[]) => list.find((f) => exists(f.file));
+  const out: NonNullable<LangFonts["extras"]> = [];
+  for (const [script, rtl, c] of [[ARABIC, true, CHOICES.ar!], [CJK_CHARS, false, CHOICES.zh!]] as const) {
+    const chosen = roles.map((r) => pick(c.choice[r]));
+    if (chosen.every(Boolean)) out.push({ script, rtl, fonts: Object.fromEntries(roles.map((r, i) => [r, chosen[i]!])) as FontSet });
+  }
+  return out;
+};
+
 export const langFonts = (lang: string): LangFonts | null => {
   const c = CHOICES[lang];
-  if (!c) return { mode: "std", rtl: false, justify: true };
+  if (!c) {
+    if (!cache.has("std")) cache.set("std", { mode: "std", rtl: false, justify: true, extras: stdExtras() });
+    return cache.get("std")!;
+  }
   if (cache.has(lang)) return cache.get(lang)!;
   const pick = (list: FontFile[]) => list.find((f) => exists(f.file));
   const roles: FontRole[] = ["body", "bodyB", "head", "sans"];
