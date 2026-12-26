@@ -1,6 +1,7 @@
 // Masuk dari digitalcoop.id (menu "KMP-ADNG Academy"): academy.digitalcoop.id/sso#t=<tiket>.
 // Akun tertaut → langsung masuk. Belum → persetujuan penyalinan identitas, pilihan peran, pilihan password.
 // Email sudah punya akun Academy lokal → tautkan akun itu (bukti: password Academy atau kode email), bukan buat baru.
+import { PasswordInput } from "../components/PasswordInput";
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
@@ -200,7 +201,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
             <input type="radio" checked={bukti === 'OTP'} onChange={() => { setBukti('OTP'); setError(''); }} /> {t('sso.linkByOtp', { e: akunLama.emailSamar })}
           </label>}
           {bukti === 'PASSWORD' ? (
-            <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
+            <PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
               placeholder={t('sso.linkPwPlaceholder')} className="w-full rounded-lg border px-3 py-2 text-sm" />
           ) : (
             <div className="flex gap-2">
@@ -211,7 +212,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
           )}
           {info && <p className="mt-2 text-sm text-digitalcoop-700">{info}</p>}
           <label className="mt-3 block text-sm font-medium">{t('sso.linkDcPw')}</label>
-          <input type="password" required autoComplete="off" value={passwordDc} onChange={(e) => setPasswordDc(e.target.value)}
+          <PasswordInput required autoComplete="off" value={passwordDc} onChange={(e) => setPasswordDc(e.target.value)}
             placeholder={t('sso.pwSamePlaceholder')} className="w-full rounded-lg border px-3 py-2 text-sm" data-testid="in-password-dc" />
           <p className="mt-2 text-xs text-gray-500">{t('sso.linkKeep')}</p>
         </section>
@@ -239,8 +240,7 @@ const DigitalcoopSso: React.FC<{ onDone: (role: UserRole) => void; onCancel: () 
         <label className="mb-2 flex items-center gap-2 text-sm">
           <input type="radio" checked={modePassword === 'BARU'} onChange={() => setModePassword('BARU')} /> {t('sso.pwNew')}
         </label>
-        <input
-          type="password"
+        <PasswordInput
           required
           autoComplete={modePassword === 'SAMA' ? 'current-password' : 'new-password'}
           minLength={modePassword === 'BARU' ? ob.passwordMinLength : undefined}

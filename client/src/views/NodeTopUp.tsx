@@ -1,3 +1,4 @@
+import { PasswordInput } from "../components/PasswordInput";
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, ArrowRightLeft, BookOpen, CheckCircle2, Coins, Info, Landmark, Loader2, Network, ShoppingCart, Store, Users, XCircle } from "lucide-react";
 import { nodeProgramApi, type NodeReward, type NodeSponsorInfo, type NodeSummary, type NodeTopupOrder } from "../services/nodeProgram";
@@ -217,7 +218,7 @@ export default function NodeTopUp({ onNavigate }: { onNavigate?: (view: string) 
           <input type="number" min={1} max={maxBuy} value={buyCount} onChange={(e) => setBuyCount(Math.min(maxBuy, wholeNodes(e.target.value)))} className="mt-1 w-full rounded-xl border p-3 dark:border-slate-700 dark:bg-slate-800" />
           <div className="mt-3 flex items-center justify-between rounded-xl bg-digitalcoop-50/60 p-4 text-sm dark:bg-slate-800"><span>{t('wal.vcBuyTotal')}</span><strong className="text-lg text-digitalcoop-700 dark:text-digitalcoop-400">{rupiah(buyTotal)}</strong></div>
           {dcWallet && <p className={`mt-2 text-xs ${dcWallet.saldo < buyTotal ? "text-red-600" : "text-gray-500 dark:text-slate-400"}`}>{t('wal.vcBuySaldo', { a: rupiah(dcWallet.saldo) })}{dcWallet.saldo < buyTotal ? ` ${t('wal.vcBuyShort')}` : ""}</p>}
-          <input type="password" inputMode="numeric" autoComplete="off" value={buyPin} onChange={(e) => setBuyPin(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder={t('shop.pinPlaceholder')} className="mt-3 w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
+          <PasswordInput inputMode="numeric" autoComplete="off" value={buyPin} onChange={(e) => setBuyPin(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder={t('shop.pinPlaceholder')} wrapperClassName="mt-3" className="w-full rounded-xl border p-3 tracking-widest dark:border-slate-700 dark:bg-slate-800" />
           {dcWallet && !dcWallet.pinSet && <p className="mt-1 text-xs text-amber-600">{t('shop.pinNotSet')}</p>}
           <button disabled={working !== "" || buyPin.length < 4 || (!!dcWallet && dcWallet.saldo < buyTotal)} onClick={() => void buy()} className="btn-primary mt-4 w-full disabled:cursor-not-allowed disabled:opacity-50">{working === "buy" ? t('wal.nuProcessing') : t('wal.vcBuyBtn', { a: rupiah(buyTotal) })}</button>
           <p className="mt-2 text-[11px] text-gray-400">{t('wal.vcBuyNote')}</p>

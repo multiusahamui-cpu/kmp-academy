@@ -2795,6 +2795,8 @@ const locale: Record<string, unknown> = {
     "fpCodePlaceholder": "Mã 6 chữ số",
     "fpNewPw": "Mật khẩu mới (tối thiểu {{n}} ký tự)",
     "fpRepeatPw": "Nhập lại mật khẩu mới",
+    "showPw": "Hiện mật khẩu",
+    "hidePw": "Ẩn mật khẩu",
     "fpChangePw": "Đổi mật khẩu",
     "fpResend": "Gửi lại mã",
     "fpSpam": "Không nhận được email? Kiểm tra thư mục spam hoặc liên hệ {{email}}."

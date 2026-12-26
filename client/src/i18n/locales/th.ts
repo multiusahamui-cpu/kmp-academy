@@ -2795,6 +2795,8 @@ const locale: Record<string, unknown> = {
     "fpCodePlaceholder": "รหัส 6 หลัก",
     "fpNewPw": "รหัสผ่านใหม่ (อย่างน้อย {{n}} ตัวอักษร)",
     "fpRepeatPw": "ยืนยันรหัสผ่านใหม่",
+    "showPw": "แสดงรหัสผ่าน",
+    "hidePw": "ซ่อนรหัสผ่าน",
     "fpChangePw": "เปลี่ยนรหัสผ่าน",
     "fpResend": "ส่งรหัสอีกครั้ง",
     "fpSpam": "ไม่ได้รับอีเมล? ตรวจโฟลเดอร์สแปมหรือติดต่อ {{email}}"

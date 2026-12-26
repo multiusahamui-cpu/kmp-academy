@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import React, { useState } from 'react';
 import { authApi } from '../services/api';
 import { usePublicConfig } from '../services/publicConfig';
@@ -46,18 +47,18 @@ const ChangePasswordForm: React.FC = () => {
       <h3 className="font-bold text-gray-900 dark:text-white">{t('acct.cpTitle')}</h3>
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('acct.cpCurrent')}</label>
-        <input type="password" autoComplete="current-password" required className={inputClass}
+        <PasswordInput autoComplete="current-password" required className={inputClass}
           value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
       </div>
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('acct.cpNew')}</label>
-        <input type="password" autoComplete="new-password" required className={inputClass}
+        <PasswordInput autoComplete="new-password" required className={inputClass}
           value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         <p className="text-xs text-gray-500 mt-1">{t('acct.cpMinHint', { n: passwordMinLength })}</p>
       </div>
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('acct.cpRepeat')}</label>
-        <input type="password" autoComplete="new-password" required className={inputClass}
+        <PasswordInput autoComplete="new-password" required className={inputClass}
           value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
       </div>
       {result && (

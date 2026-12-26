@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle, Landmark, Loader2, Tag, Ticket, Wallet, X, CreditCard, Building2 } from 'lucide-react';
 import { Course } from '../types';
@@ -201,7 +202,7 @@ const CheckoutModal: React.FC<CheckoutModalProps> = ({ course, onClose, onEnroll
                 )}
                 {method === 'DC_WALLET' && (
                   <div>
-                    <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder={t('shop.pinPlaceholder')}
+                    <PasswordInput inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder={t('shop.pinPlaceholder')}
                       className="w-full rounded-lg border border-gray-300 p-2 text-sm tracking-widest dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
                     {dcWallet && !dcWallet.pinSet && <p className="mt-1 text-xs text-amber-600">{t('shop.pinNotSet')}</p>}
                   </div>
