@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import React, { useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { authApi } from '../services/api';
@@ -63,8 +64,8 @@ const ForgotPasswordForm: React.FC<{ onBack: () => void; onDone: (msg: string) =
         <form onSubmit={reset} className="space-y-4">
           {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.text}</p>}
           <input inputMode="numeric" required pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder={t('auth.fpCodePlaceholder')} autoComplete="one-time-code" className={input} />
-          <input type="password" required minLength={config.passwordMinLength} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={t('auth.fpNewPw', { n: config.passwordMinLength })} className={input} />
-          <input type="password" required autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('auth.fpRepeatPw')} className={input} />
+          <PasswordInput required minLength={config.passwordMinLength} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={t('auth.fpNewPw', { n: config.passwordMinLength })} className={input} />
+          <PasswordInput required autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('auth.fpRepeatPw')} className={input} />
           <button disabled={busy} type="submit" className="w-full py-3 bg-digitalcoop-600 text-white rounded-lg font-bold disabled:opacity-50 inline-flex items-center justify-center">{busy ? <Loader2 size={18} className="animate-spin" /> : t('auth.fpChangePw')}</button>
           <button type="button" disabled={busy} onClick={() => { setStep('email'); setMsg(null); setCode(''); }} className="text-sm text-digitalcoop-600 font-bold">{t('auth.fpResend')}</button>
         </form>

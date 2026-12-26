@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import React, { useCallback, useEffect, useState } from 'react';
 import { authApi } from '../services/api';
 import { DeletionStatus, TEXT_MAX, TEXT_MIN } from '@shared/account-deletion';
@@ -115,7 +116,7 @@ const DeleteAccountPanel: React.FC = () => {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('acct.cpCurrent')}</label>
-                <input type="password" required autoComplete="current-password" className={inputClass}
+                <PasswordInput required autoComplete="current-password" className={inputClass}
                   value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
               <div className="flex gap-3">

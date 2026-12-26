@@ -2795,6 +2795,8 @@ const locale: Record<string, unknown> = {
     "fpCodePlaceholder": "Kod 6 digit",
     "fpNewPw": "Kata laluan baharu (min. {{n}} aksara)",
     "fpRepeatPw": "Ulang kata laluan baharu",
+    "showPw": "Tunjukkan kata laluan",
+    "hidePw": "Sembunyikan kata laluan",
     "fpChangePw": "Tukar kata laluan",
     "fpResend": "Hantar semula kod",
     "fpSpam": "Tidak menerima e-mel? Semak folder spam atau hubungi {{email}}."

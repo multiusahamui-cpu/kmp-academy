@@ -1,3 +1,4 @@
+import { PasswordInput } from "./PasswordInput";
 import React, { useState } from 'react';
 import { authApi } from '../services/api';
 import { notifyProfileChanged, useProfile } from '../services/profile';
@@ -83,7 +84,7 @@ const EmailChangeForm: React.FC = () => {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('acct.cpCurrent')}</label>
-            <input type="password" required autoComplete="current-password" className={inputClass}
+            <PasswordInput required autoComplete="current-password" className={inputClass}
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           <button type="submit" disabled={busy}
